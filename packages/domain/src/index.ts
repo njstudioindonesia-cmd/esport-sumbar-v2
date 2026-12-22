@@ -4,3 +4,4 @@ export * from "./audit";
 export * from "./ecosystem";
 export * from "./card";
 export * from "./cms";
+export * from "./rating";

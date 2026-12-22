@@ -22,7 +22,7 @@ const SITE_URL = (
 ).replace(/\/$/, "");
 
 export const viewport: Viewport = {
-  themeColor: "#05051A",
+  themeColor: "#060814",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -126,7 +126,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
         />
       </head>
-      <body className="min-h-screen bg-[#05051A] text-white font-sans antialiased selection:bg-[#D91147]/35 selection:text-white relative">
+      <body className="min-h-screen bg-[#060814] text-white font-sans antialiased selection:bg-[#D91147]/35 selection:text-white relative">
         <StagingDemoBanner />
         {children}
       </body>

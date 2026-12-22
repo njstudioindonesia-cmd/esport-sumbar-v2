@@ -1344,6 +1344,99 @@ export function DynamicEntityFields({
       )}
 
       {/* ==================================================================== */}
+      {/* 8. ATRIBUT EVENT ORGANIZER (EO)                                      */}
+      {/* ==================================================================== */}
+      {entityType === "organizer" && (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[11px] font-mono uppercase tracking-wider text-white/70">
+                  Jenis Event Organizer
+                </label>
+                <FieldBadge required={true} visibility="PB" />
+              </div>
+              <select
+                value={attributes.organization_type || "Event Organizer Independen"}
+                onChange={(e) => onChange("organization_type", e.target.value)}
+                className="w-full h-11 bg-[#161A24] border border-white/[0.08] focus:border-[#D4AF37] rounded-xl px-3.5 text-xs text-white outline-none"
+              >
+                <option value="Event Organizer Independen">Event Organizer Independen</option>
+                <option value="EO Komunitas / Daerah">EO Komunitas / Daerah</option>
+                <option value="EO Kampus / BEM / UKM">EO Kampus / BEM / UKM</option>
+                <option value="EO Venue / Arena Esport">EO Venue / Arena Esport</option>
+                <option value="Agensi / Brand Turnamen">Agensi / Brand Turnamen</option>
+              </select>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[11px] font-mono uppercase tracking-wider text-white/70">
+                  Fokus Game Utama
+                </label>
+                <FieldBadge required={false} visibility="PB" />
+              </div>
+              <select
+                value={attributes.focus_game || ""}
+                onChange={(e) => onChange("focus_game", e.target.value)}
+                className="w-full h-11 bg-[#161A24] border border-white/[0.08] focus:border-[#D4AF37] rounded-xl px-3.5 text-xs text-white outline-none"
+              >
+                <option value="">Multi-Game (Semua Cabang)</option>
+                {OFFICIAL_GAMES.map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[11px] font-mono uppercase tracking-wider text-white/70">
+                  Nama Penanggung Jawab EO
+                </label>
+                <FieldBadge required={true} visibility="PB" />
+              </div>
+              <input
+                type="text"
+                value={attributes.manager_name || ""}
+                onChange={(e) => onChange("manager_name", e.target.value)}
+                placeholder="mis. Riko Pratama (Project Lead)"
+                maxLength={80}
+                className="w-full h-11 bg-[#161A24] border border-white/[0.08] focus:border-[#D4AF37] rounded-xl px-3.5 text-xs text-white placeholder-white/30 outline-none"
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[11px] font-mono uppercase tracking-wider text-white/70">
+                  WhatsApp Panitia Resmi
+                </label>
+                <FieldBadge required={true} visibility="P" />
+              </div>
+              <input
+                type="text"
+                value={attributes.official_contact || ""}
+                onChange={(e) => onChange("official_contact", e.target.value)}
+                placeholder="0812xxxxxxxx"
+                maxLength={20}
+                className="w-full h-11 bg-[#161A24] border border-white/[0.08] focus:border-[#D4AF37] rounded-xl px-3.5 text-xs text-white placeholder-white/30 outline-none font-mono"
+              />
+            </div>
+          </div>
+
+          <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-center gap-2.5 text-xs text-emerald-200">
+            <Info className="w-4 h-4 shrink-0 text-emerald-400" />
+            <span className="text-[11px] leading-relaxed">
+              <strong>Hak Penyelenggara Turnamen:</strong> Setelah kartu EO terbit, Anda langsung bisa membuat turnamen terbuka. Ajukan Verifikasi Emas EO agar turnamen Anda dihitung ke Sistem Rating OVR Resmi.
+            </span>
+          </div>
+        </>
+      )}
+
+      {/* ==================================================================== */}
       {/* BIO SINGKAT UMUM (MAKSIMAL 160 KARAKTER)                             */}
       {/* ==================================================================== */}
       <div className="mt-2">

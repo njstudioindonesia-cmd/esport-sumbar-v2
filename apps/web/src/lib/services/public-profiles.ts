@@ -9,6 +9,21 @@ import {
 import { getProfileManagerRole } from "@/lib/services/managed-profiles";
 import { searchDirectory } from "@/lib/services/directory";
 
+export interface ProfileRatingSummary {
+  ovr: number;
+  esbrPoints: number;
+  peakOvr: number;
+  matchesPlayed: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  mvpCount: number;
+  podiumCount: number;
+  isProvisional: boolean;
+  subStats: Record<string, number>;
+  lastMatchAt?: string | null;
+}
+
 export interface UnifiedProfileDetail {
   id: string;
   accountId: string;
@@ -72,6 +87,7 @@ export interface UnifiedProfileDetail {
     caption?: string;
     sortOrder: number;
   }[];
+  rating?: ProfileRatingSummary;
   isOwner?: boolean;
 }
 
@@ -192,6 +208,35 @@ export async function getPublicProfileBySlug(
         .eq("kind", "gallery")
         .order("sort_order", { ascending: true });
 
+      // 4b. Ambil rating ESBR live (graceful fallback bila migrasi V4 belum dijalankan)
+      let ratingSummary: ProfileRatingSummary | undefined;
+      try {
+        const { data: ratingRow } = await (supabase as any)
+          .from("profile_ratings")
+          .select("*")
+          .eq("profile_id", profileRecord.id)
+          .maybeSingle();
+
+        if (ratingRow) {
+          ratingSummary = {
+            ovr: Number(ratingRow.ovr) || 58,
+            esbrPoints: Number(ratingRow.esbr_points) || 1200,
+            peakOvr: Number(ratingRow.peak_ovr) || Number(ratingRow.ovr) || 58,
+            matchesPlayed: Number(ratingRow.matches_played) || 0,
+            wins: Number(ratingRow.wins) || 0,
+            losses: Number(ratingRow.losses) || 0,
+            draws: Number(ratingRow.draws) || 0,
+            mvpCount: Number(ratingRow.mvp_count) || 0,
+            podiumCount: Number(ratingRow.podium_count) || 0,
+            isProvisional: Boolean(ratingRow.is_provisional),
+            subStats: (ratingRow.sub_stats_jsonb as Record<string, number>) || {},
+            lastMatchAt: ratingRow.last_match_at || null,
+          };
+        }
+      } catch {
+        ratingSummary = undefined;
+      }
+
       // 5. Cek kepemilikan atau hak Co-Manager
       let isOwner = false;
       if (currentUserId) {
@@ -242,6 +287,7 @@ export async function getPublicProfileBySlug(
           caption: g.caption,
           sortOrder: g.sort_order,
         })),
+        rating: ratingSummary,
         isOwner,
       };
     }
@@ -410,6 +456,34 @@ export async function getPublicProfilesList(
           bulkRelationsMap = new Map();
         }
 
+        const bulkRatingsMap = new Map<string, ProfileRatingSummary>();
+        try {
+          if (profileIds.length > 0) {
+            const { data: ratingRows } = await (supabase as any)
+              .from("profile_ratings")
+              .select("*")
+              .in("profile_id", profileIds);
+            for (const row of ratingRows || []) {
+              bulkRatingsMap.set(row.profile_id, {
+                ovr: Number(row.ovr) || 58,
+                esbrPoints: Number(row.esbr_points) || 1200,
+                peakOvr: Number(row.peak_ovr) || Number(row.ovr) || 58,
+                matchesPlayed: Number(row.matches_played) || 0,
+                wins: Number(row.wins) || 0,
+                losses: Number(row.losses) || 0,
+                draws: Number(row.draws) || 0,
+                mvpCount: Number(row.mvp_count) || 0,
+                podiumCount: Number(row.podium_count) || 0,
+                isProvisional: Boolean(row.is_provisional),
+                subStats: (row.sub_stats_jsonb as Record<string, number>) || {},
+                lastMatchAt: row.last_match_at || null,
+              });
+            }
+          }
+        } catch {
+          // Graceful fallback before V4 migration runs
+        }
+
         const mapped = data.map((p: any) => {
           const flatRelations = bulkRelationsMap.get(p.id) || [];
           const groupedRelations: Record<string, ActiveRelationItem[]> = {};
@@ -449,6 +523,7 @@ export async function getPublicProfilesList(
             isDemo: p.is_demo ?? false,
             createdAt: p.created_at,
             updatedAt: p.updated_at,
+            rating: bulkRatingsMap.get(p.id),
             groupedRelations,
             relations: flatRelations.map((item) => ({
               id: item.id,

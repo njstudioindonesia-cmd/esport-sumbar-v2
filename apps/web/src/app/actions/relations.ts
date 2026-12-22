@@ -8,6 +8,7 @@ import {
   getProfileManagerRole,
 } from "@/lib/services/managed-profiles";
 import { getTargetQuotaForRule } from "@/lib/services/relations";
+import { recalculateTeamRating } from "@/lib/services/ratings";
 
 export interface RequestRelationInput {
   targetProfileId: string;
@@ -560,6 +561,14 @@ export async function respondRelationAction(
     if (src?.id) await upgradeRaritySafely(src.id, src.completeness_score, src.rarity_tier);
     if (tgt?.id) await upgradeRaritySafely(tgt.id, tgt.completeness_score, tgt.rarity_tier);
 
+    // Sinkronisasi Rating Tim & Pelatih otomatis saat roster berubah
+    if (src?.entity_type === "team" && src?.id) {
+      await recalculateTeamRating(src.id);
+    }
+    if (tgt?.entity_type === "team" && tgt?.id) {
+      await recalculateTeamRating(tgt.id);
+    }
+
     await admin.from("audit_logs").insert({
       actor_account_id: userId,
       actor_role: "user",
@@ -665,6 +674,12 @@ export async function endRelationAction(
     });
 
     revalidateRelationPaths(relation.source as any, relation.target as any);
+    if ((relation.source as any)?.entity_type === "team") {
+      await recalculateTeamRating(relation.source_profile_id);
+    }
+    if ((relation.target as any)?.entity_type === "team") {
+      await recalculateTeamRating(relation.target_profile_id);
+    }
     return {
       success: true,
       message: "Koneksi telah diakhiri dan dipindahkan ke riwayat. Anda tetap dapat terhubung kembali di lain waktu.",
@@ -720,6 +735,12 @@ export async function cancelRelationAction(relationId: string): Promise<Relation
       .eq("id", relationId);
 
     revalidateRelationPaths(relation.source as any, relation.target as any);
+    if ((relation.source as any)?.entity_type === "team") {
+      await recalculateTeamRating(relation.source_profile_id);
+    }
+    if ((relation.target as any)?.entity_type === "team") {
+      await recalculateTeamRating(relation.target_profile_id);
+    }
     return { success: true, message: "Pengajuan berhasil dibatalkan." };
   } catch (err: any) {
     return { success: false, error: err.message || "Gagal membatalkan pengajuan." };

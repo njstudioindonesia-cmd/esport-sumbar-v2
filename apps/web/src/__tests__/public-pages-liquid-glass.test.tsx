@@ -97,7 +97,7 @@ const mockProfiles: UnifiedProfileDetail[] = [
 
 describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
   describe("7.1 Beranda (HomePageClient)", () => {
-    it("harus merender panggung sinematik liquid glass, headline ala brand, dan ekosistem 7 bidang", () => {
+    it("harus merender panggung Dynamic Esports Arena, headline brand, dan ekosistem 8 pilar", () => {
       const html = renderToString(
         <HomePageClient
           stats={mockStats}
@@ -106,26 +106,27 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
         />
       );
 
-      // Headline
-      expect(html).toContain("Identitas Resmi");
-      expect(html).toContain("Esport Sumbar");
+      // Headline V4
+      expect(html).toContain("EKOSISTEM &amp; RATING");
+      expect(html).toContain("ESPORT SUMBAR");
 
-      // Tombol Aksi Hero (Anggaran Kata Minimalis)
+      // Tombol Aksi Hero
       expect(html).toContain("Buat Kartu");
-      expect(html).toContain("Jelajahi");
+      expect(html).toContain("Lihat Turnamen Live");
 
-      // Ekosistem 7 Entitas
-      expect(html).toContain("Ekosistem 7 Entitas Terhubung");
+      // Ekosistem 8 Pilar termasuk Event Organizer
+      expect(html).toContain("8 Pilar Terhubung");
       expect(html).toContain("Atlet");
       expect(html).toContain("Pelatih");
       expect(html).toContain("Tim");
+      expect(html).toContain("Event Organizer");
       expect(html).toContain("Komunitas");
       expect(html).toContain("Venue");
       expect(html).toContain("Kampus");
       expect(html).toContain("Sekolah");
     });
 
-    it("harus menampilkan kartu pengguna dan tombol 'Lihat Kartu Saya' ketika pengguna sudah terdaftar", () => {
+    it("harus menampilkan sapaan pengguna dan tombol 'Lihat Kartu Saya' ketika pengguna sudah terdaftar", () => {
       const html = renderToString(
         <HomePageClient
           stats={mockStats}
@@ -135,16 +136,9 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
         />
       );
 
-      // Kartu digital dan sapaan personal pengguna
       expect(html).toContain("Selamat datang kembali, Randi Pratama");
-
-      // Tombol hero adaptif
       expect(html).toContain("Lihat Kartu Saya");
-      expect(html).not.toContain("Buat Kartu ESPORT ID");
-
-      // Badge kartu Anda & tautan ke Pusat Ekosistem
-      expect(html).toContain("Kartu Anda");
-      expect(html).toContain("Pusat Ekosistem");
+      expect(html).toContain("Hub Ekosistem");
       expect(html).toContain('href="/me/ecosystem"');
     });
 
@@ -184,7 +178,7 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
       expect(html).toContain("Sekolah");
     });
 
-    it("harus menampilkan kartu pengguna dan tombol 'Lihat Kartu Saya' ketika pengguna sudah terdaftar", () => {
+    it("harus menampilkan sapaan pengguna dan tautan Hub Ekosistem ketika pengguna sudah terdaftar", () => {
       const html = renderToString(
         <HomePageClient
           stats={mockStats}
@@ -196,11 +190,10 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
 
       expect(html).toContain("Selamat datang kembali, Randi Pratama");
       expect(html).toContain("Lihat Kartu Saya");
-      expect(html).toContain("Kartu Anda");
       expect(html).toContain('href="/me/ecosystem"');
     });
 
-    it("EntityDirectoryView harus merender direktori dengan EsportCard 5:7 dan status verifikasi tunggal", () => {
+    it("EntityDirectoryView harus merender direktori dengan EsportCard EA FC dan status verifikasi tunggal", () => {
       const html = renderToString(
         <EntityDirectoryView
           entityType="player"
@@ -213,7 +206,7 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
       expect(html).toContain("Direktori Atlet Esport");
       expect(html).toContain("Randi Pratama");
       expect(html).toContain("FalconX");
-      expect(html).toContain("PUBG Mobile");
+      expect(html).toContain("PUBGM");
       expect(html).toContain("Kota Padang");
     });
   });

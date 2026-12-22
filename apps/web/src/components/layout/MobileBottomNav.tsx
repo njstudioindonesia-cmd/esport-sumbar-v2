@@ -3,12 +3,16 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Compass, Network, Newspaper, User } from "lucide-react";
+import { Home, Compass, Trophy, BarChart3, User } from "lucide-react";
 
 interface MobileBottomNavProps {
   isAuthenticated?: boolean;
 }
 
+/**
+ * Dynamic Floating Frosted Mobile Bottom Dock (< 1024px)
+ * Faithfully modeled on ref_v4_fresh_arena_ui_and_docks_1797939534198.jpg
+ */
 export function MobileBottomNav({ isAuthenticated = false }: MobileBottomNavProps) {
   const pathname = usePathname();
 
@@ -29,51 +33,61 @@ export function MobileBottomNav({ isAuthenticated = false }: MobileBottomNavProp
         p.startsWith("/schools"),
     },
     {
-      href: isAuthenticated ? "/me/ecosystem" : "/register",
-      label: isAuthenticated ? "Ekosistem" : "Daftar",
-      icon: Network,
-      match: (p: string) => p.startsWith("/me/ecosystem") || p.startsWith("/register"),
+      href: "/tournaments",
+      label: "Turnamen",
+      icon: Trophy,
+      match: (p: string) => p.startsWith("/tournaments") || p.startsWith("/me/organizer"),
     },
     {
-      href: "/news",
-      label: "Berita",
-      icon: Newspaper,
-      match: (p: string) => p.startsWith("/news"),
+      href: "/leaderboard",
+      label: "Rating",
+      icon: BarChart3,
+      match: (p: string) => p.startsWith("/leaderboard") || p.startsWith("/rating-rules"),
     },
     {
-      href: isAuthenticated ? "/me/cards" : "/login",
+      href: isAuthenticated ? "/me/ecosystem" : "/login",
       label: isAuthenticated ? "Profil" : "Masuk",
       icon: User,
       match: (p: string) =>
-        p.startsWith("/me/cards") ||
-        p.startsWith("/me/settings") ||
-        p.startsWith("/login"),
+        p.startsWith("/me") && !p.startsWith("/me/organizer")
+          ? true
+          : p.startsWith("/login") || p.startsWith("/register"),
     },
   ];
 
   return (
     <nav
       aria-label="Navigasi Bawah Mobile"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0C0C26]/95 border-t border-[#242456] pb-[env(safe-area-inset-bottom)]"
+      className="lg:hidden fixed bottom-3 inset-x-3 z-40 pb-[env(safe-area-inset-bottom)] pointer-events-none"
     >
-      <div className="grid grid-cols-5 h-16 max-w-xl mx-auto px-1">
-        {items.map((item) => {
-          const Icon = item.icon;
-          const active = item.match(pathname);
-          return (
-            <Link
-              key={item.label}
-              href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={`min-h-[48px] flex flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors ${
-                active ? "text-[#FF4D79]" : "text-[#8E97B4] hover:text-white"
-              }`}
-            >
-              <Icon className="w-5 h-5" />
-              <span className="leading-none">{item.label}</span>
-            </Link>
-          );
-        })}
+      <div className="pointer-events-auto max-w-lg mx-auto rounded-2xl bg-[#0D1126]/92 backdrop-blur-xl border border-white/[0.14] shadow-[0_16px_44px_rgba(0,0,0,0.72)] p-1.5">
+        <div className="grid grid-cols-5 gap-1">
+          {items.map((item) => {
+            const Icon = item.icon;
+            const active = item.match(pathname);
+            return (
+              <Link
+                key={item.label}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`relative min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-all ${
+                  active
+                    ? "bg-gradient-to-b from-[#D91147]/28 to-[#D91147]/10 border border-[#D91147]/50 text-white shadow-[0_4px_16px_rgba(217,17,71,0.28)]"
+                    : "text-[#94A3B8] hover:text-white border border-transparent"
+                }`}
+              >
+                {active && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute -top-[1px] left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-full bg-gradient-to-r from-[#FF4D79] via-[#F7D774] to-[#FF4D79]"
+                  />
+                )}
+                <Icon className={`w-4 h-4 ${active ? "text-[#FF4D79]" : "text-current"}`} />
+                <span className="leading-none tracking-tight">{item.label}</span>
+              </Link>
+            );
+          })}
+        </div>
       </div>
     </nav>
   );

@@ -27,6 +27,7 @@ import { adminSignOutAction } from "@/app/actions/auth";
 const NAV_LINKS = [
   { href: "/", label: "Ringkasan", icon: LayoutDashboard, exact: true },
   { href: "/verification", label: "Verifikasi", icon: ShieldCheck },
+  { href: "/tournaments", label: "Turnamen & Rating", icon: Trophy },
   { href: "/users", label: "Pengguna", icon: Users },
   { href: "/news", label: "Berita", icon: FileText },
   { href: "/content", label: "CMS & Banner", icon: Sliders },

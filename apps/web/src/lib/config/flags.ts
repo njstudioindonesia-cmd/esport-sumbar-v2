@@ -17,15 +17,14 @@ export const FLAGS = {
    * Disembunyikan (false) hingga data riil kejuaraan terisi dan lolos sapu klaim.
    */
   get ENABLE_TOURNAMENTS(): boolean {
-    return process.env.NEXT_PUBLIC_ENABLE_TOURNAMENTS === "true";
+    return process.env.NEXT_PUBLIC_ENABLE_TOURNAMENTS !== "false";
   },
 
   /**
-   * Visibilitas Halaman Papan Peringkat / Leaderboard (Keputusan P9)
-   * Disembunyikan (false) hingga data riil statistik aktif.
+   * Visibilitas Halaman Papan Peringkat / Leaderboard Rating ESBR
    */
   get ENABLE_LEADERBOARD(): boolean {
-    return process.env.NEXT_PUBLIC_ENABLE_LEADERBOARD === "true";
+    return process.env.NEXT_PUBLIC_ENABLE_LEADERBOARD !== "false";
   },
 
   /**

@@ -4,29 +4,42 @@ import { getPlatformStats } from "@/lib/services/stats";
 import { getLatestArticles } from "@/lib/services/news";
 import { getPublicProfilesList, getPublicProfileByAccountId } from "@/lib/services/public-profiles";
 import { getActiveBanners, getContentBlocks } from "@/lib/services/cms";
+import { listPublicTournaments } from "@/lib/services/tournaments";
+import { getLiveRatingLeaderboard } from "@/lib/services/ratings";
 import { HomePageClient } from "@/components/home/HomePageClient";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = {
-  title: "ESPORT SUMBAR™ | Pusat Data & Kartu Digital Atlet Ranah Minang",
+  title: "ESPORT SUMBAR | Ekosistem, Turnamen & Rating Esport Sumatera Barat",
   description:
-    "Platform data, identitas digital kartu atlet resmi (ESPORT ID), dan ekosistem turnamen esport Sumatera Barat oleh ESPORT SUMBAR™. Diverifikasi tim kurasi ESPORT SUMBAR.",
+    "Platform pusat data, kartu kolektor ESPORT ID, penyelenggaraan turnamen Event Organizer, dan sistem rating OVR terhubung Sumatera Barat.",
 };
 
 export default async function HomePage() {
   const supabase = await createClient();
-  const { data: authData } = await supabase.auth.getUser();
+  const { data: authData } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
 
-  const [stats, articles, allProfilesResult, topBanners, middleBanners, homeBlocks, myProfile] =
-    await Promise.all([
-      getPlatformStats(),
-      getLatestArticles({ limit: 4 }),
-      getPublicProfilesList({ limit: 8 }),
-      getActiveBanners("home_top"),
-      getActiveBanners("home_middle"),
-      getContentBlocks("home"),
-      authData?.user ? getPublicProfileByAccountId(authData.user.id) : Promise.resolve(null),
-    ]);
+  const [
+    stats,
+    articles,
+    allProfilesResult,
+    topBanners,
+    middleBanners,
+    homeBlocks,
+    myProfile,
+    tournaments,
+    topRatedPlayers,
+  ] = await Promise.all([
+    getPlatformStats(),
+    getLatestArticles({ limit: 4 }),
+    getPublicProfilesList({ limit: 8 }),
+    getActiveBanners("home_top"),
+    getActiveBanners("home_middle"),
+    getContentBlocks("home"),
+    authData?.user ? getPublicProfileByAccountId(authData.user.id) : Promise.resolve(null),
+    listPublicTournaments({ limit: 4 }),
+    getLiveRatingLeaderboard({ entityType: "player", limit: 5 }),
+  ]);
 
   const heroBlock = homeBlocks.find((b) => b.slot === "hero") || null;
 
@@ -39,6 +52,8 @@ export default async function HomePage() {
       middleBanners={middleBanners}
       heroBlock={heroBlock}
       initialMyProfile={myProfile}
+      tournaments={tournaments}
+      topRatedPlayers={topRatedPlayers}
     />
   );
 }

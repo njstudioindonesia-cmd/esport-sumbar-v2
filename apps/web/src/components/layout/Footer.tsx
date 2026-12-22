@@ -9,7 +9,7 @@ const CURRENT_YEAR = 2026;
 
 export function Footer() {
   return (
-    <footer className="relative w-full bg-[#0C0C26] border-t border-[#242456] pt-14 pb-24 lg:pb-12 text-[#8E97B4] font-sans">
+    <footer className="relative w-full bg-[#080B1A] border-t border-white/10 pt-14 pb-28 lg:pb-12 text-[#94A3B8] font-sans">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-10">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 lg:gap-10">
           {/* Brand Column */}
@@ -17,8 +17,8 @@ export function Footer() {
             <BrandLogo variant="lockup" size="md" withLink={true} />
 
             <p className="text-xs text-[#C8CEEA] max-w-sm leading-relaxed">
-              Platform identitas digital (ESPORT ID), pangkalan data 7 entitas, dan ekosistem
-              esport Sumatera Barat independen oleh{" "}
+              Platform kartu kolektor ESPORT ID, direktori 8 entitas, turnamen Event Organizer, dan
+              sistem rating OVR Sumatera Barat independen oleh{" "}
               <strong className="text-white">ESPORT SUMBAR</strong>.
             </p>
 
@@ -60,7 +60,7 @@ export function Footer() {
           {/* Col 1: Direktori 7 Entitas */}
           <div className="flex flex-col gap-2.5 text-xs">
             <span className="font-heading font-bold text-white uppercase tracking-wider text-sm mb-1">
-              Direktori 7 Entitas
+              Direktori 8 Entitas
             </span>
             <Link href="/players" className="hover:text-white transition-colors">
               Atlet / Pemain
@@ -70,6 +70,9 @@ export function Footer() {
             </Link>
             <Link href="/coaches" className="hover:text-white transition-colors">
               Pelatih
+            </Link>
+            <Link href="/tournaments" className="hover:text-white transition-colors">
+              Event Organizer &amp; Turnamen
             </Link>
             <Link href="/communities" className="hover:text-white transition-colors">
               Komunitas
@@ -91,8 +94,20 @@ export function Footer() {
           {/* Col 2: Ekosistem & Verifikasi */}
           <div className="flex flex-col gap-2.5 text-xs">
             <span className="font-heading font-bold text-white uppercase tracking-wider text-sm mb-1">
-              Ekosistem &amp; Warta
+              Turnamen &amp; Rating
             </span>
+            <Link href="/tournaments" className="hover:text-white transition-colors">
+              Turnamen Aktif
+            </Link>
+            <Link href="/me/organizer" className="hover:text-white transition-colors">
+              Workspace Event Organizer
+            </Link>
+            <Link href="/leaderboard" className="hover:text-white transition-colors">
+              Papan Peringkat OVR
+            </Link>
+            <Link href="/rating-rules" className="hover:text-white transition-colors">
+              Ketentuan &amp; Formula Rating
+            </Link>
             <Link href="/explore" className="hover:text-white transition-colors">
               Jelajah Direktori
             </Link>

@@ -131,6 +131,29 @@ export interface UnifiedCardData {
     studentCount?: number;
     coachedGames?: string[];
   };
+
+  // Event Organizer (Entity #8) specific
+  organizer?: {
+    organizationType?: string;
+    totalEvents?: number;
+    ratedEvents?: number;
+    totalParticipants?: number;
+  };
+
+  // Connected ESBR Rating System (Player / Team / Coach / EO)
+  rating?: {
+    ovr: number;
+    esbrPoints: number;
+    peakOvr?: number;
+    matchesPlayed?: number;
+    wins?: number;
+    losses?: number;
+    draws?: number;
+    mvpCount?: number;
+    podiumCount?: number;
+    isProvisional?: boolean;
+    subStats?: Record<string, number>;
+  };
 }
 
 export interface CardVariantItem {

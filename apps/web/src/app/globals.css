@@ -2,13 +2,13 @@
 
 :root {
   /* ==========================================================================
-     ESPORT SUMBAR V3 DESIGN TOKENS (DESIGN.md - Editorial Sports Dark Matte)
+     ESPORT SUMBAR V4 DESIGN TOKENS (Dynamic Esports Arena + EA FC Collector)
      ========================================================================== */
-  --bg-base: #05051A;
-  --ink-base: #05051A;
-  --surface-1: #0C0C26;
-  --surface-2: #14143A;
-  --surface-3: #1D1D4A;
+  --bg-base: #060814;
+  --ink-base: #060814;
+  --surface-1: #0D1124;
+  --surface-2: #141933;
+  --surface-3: #1D2345;
 
   --border-subtle: rgba(255, 255, 255, 0.08);
   --border-interactive: #6A7396;

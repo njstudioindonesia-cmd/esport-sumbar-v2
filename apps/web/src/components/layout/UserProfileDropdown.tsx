@@ -43,6 +43,7 @@ const ENTITY_LABEL: Record<string, string> = {
   venue: "Venue",
   campus: "Kampus",
   school: "Sekolah",
+  organizer: "Event Organizer",
 };
 
 const ADMIN_PORTAL_URL =
@@ -257,12 +258,20 @@ export function UserProfileDropdown({
             </Link>
           ))}
           <Link
+            href="/me/organizer"
+            onClick={closeAll}
+            className="min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#F7D774] hover:bg-[#14143A] transition-colors"
+          >
+            <Building2 className="w-4 h-4" />
+            <span>Workspace Event Organizer</span>
+          </Link>
+          <Link
             href="/onboarding?mode=org"
             onClick={closeAll}
             className="min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FF4D79] hover:bg-[#14143A] transition-colors"
           >
             <Plus className="w-4 h-4" />
-            <span>Daftarkan Organisasi</span>
+            <span>Daftarkan Organisasi / EO</span>
           </Link>
         </div>
 

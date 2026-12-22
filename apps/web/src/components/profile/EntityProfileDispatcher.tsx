@@ -15,14 +15,20 @@ import { CommunityProfileTemplate } from "./templates/CommunityProfileTemplate";
 import { VenueProfileTemplate } from "./templates/VenueProfileTemplate";
 import { CampusProfileTemplate } from "./templates/CampusProfileTemplate";
 import { SchoolProfileTemplate } from "./templates/SchoolProfileTemplate";
+import { OrganizerProfileTemplate } from "./templates/OrganizerProfileTemplate";
+import type { TournamentSummary } from "@/lib/services/tournaments";
 import { DemoBanner } from "@/components/ui/DemoBanner";
 import { OwnerControlBar } from "./OwnerControlBar";
 
 interface EntityProfileDispatcherProps {
   profile: UnifiedProfileDetail;
+  hostedTournaments?: TournamentSummary[];
 }
 
-export function EntityProfileDispatcher({ profile }: EntityProfileDispatcherProps) {
+export function EntityProfileDispatcher({
+  profile,
+  hostedTournaments,
+}: EntityProfileDispatcherProps) {
   const router = useRouter();
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [previewAsPublic, setPreviewAsPublic] = useState(false);
@@ -64,6 +70,13 @@ export function EntityProfileDispatcher({ profile }: EntityProfileDispatcherProp
         return <CampusProfileTemplate profile={effectiveProfile} />;
       case "school":
         return <SchoolProfileTemplate profile={effectiveProfile} />;
+      case "organizer":
+        return (
+          <OrganizerProfileTemplate
+            profile={effectiveProfile}
+            hostedTournaments={hostedTournaments}
+          />
+        );
       default:
         return <PlayerProfileTemplate profile={effectiveProfile} />;
     }
@@ -85,6 +98,8 @@ export function EntityProfileDispatcher({ profile }: EntityProfileDispatcherProp
         return { href: "/campuses", label: "Kampus" };
       case "school":
         return { href: "/schools", label: "Sekolah" };
+      case "organizer":
+        return { href: "/tournaments", label: "Turnamen & EO" };
       default:
         return { href: "/explore", label: "Jelajah" };
     }

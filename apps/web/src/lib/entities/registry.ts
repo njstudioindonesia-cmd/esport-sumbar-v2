@@ -22,6 +22,7 @@ const DEFAULT_ENABLED_TYPES: EntityType[] = [
   "venue",
   "campus",
   "school",
+  "organizer",
 ];
 
 export function getEnabledEntityTypes(): EntityType[] {

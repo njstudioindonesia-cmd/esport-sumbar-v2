@@ -34,6 +34,7 @@ const ENTITY_LABEL: Record<string, string> = {
   venue: "Venue",
   campus: "Kampus",
   school: "Sekolah",
+  organizer: "Event Organizer",
 };
 
 interface EcosystemApiResponse {

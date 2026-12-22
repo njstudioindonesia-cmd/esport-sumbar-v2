@@ -60,18 +60,26 @@ const ENTITY_CHOICES: {
   { type: "venue", label: "Venue", icon: Building, code: "VN" },
   { type: "campus", label: "Kampus", icon: Landmark, code: "CP" },
   { type: "school", label: "Sekolah", icon: Award, code: "SC" },
+  { type: "organizer", label: "Event Organizer", icon: Trophy, code: "EO" },
 ];
 
 export function DesktopCardWizard() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isOrgMode = searchParams.get("mode") === "org";
+  const requestedType = searchParams.get("type") as EntityType | null;
 
   // Wizard Steps (1 - 6): Progress bar tipis emas di paling atas
   const [step, setStep] = useState<number>(1);
 
   // Form State
-  const [entityType, setEntityType] = useState<EntityType>(isOrgMode ? "team" : "player");
+  const [entityType, setEntityType] = useState<EntityType>(
+    requestedType && ENTITY_CHOICES.some((c) => c.type === requestedType)
+      ? requestedType
+      : isOrgMode
+      ? "team"
+      : "player"
+  );
   const [birthDate, setBirthDate] = useState<string>("");
   const [guardianName, setGuardianName] = useState<string>("");
   const [guardianContact, setGuardianContact] = useState<string>("");

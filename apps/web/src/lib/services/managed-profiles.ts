@@ -8,6 +8,7 @@ export const ORGANIZATION_ENTITY_TYPES: readonly EntityType[] = [
   "venue",
   "campus",
   "school",
+  "organizer",
 ];
 
 export interface ManagedProfileSummary {

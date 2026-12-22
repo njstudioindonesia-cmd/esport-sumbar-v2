@@ -8,22 +8,28 @@ import {
   X,
   Compass,
   Newspaper,
-  MapPin,
-  Info,
+  Trophy,
+  BarChart3,
   LogIn,
-  UserPlus,
+  PlusCircle,
   Search,
   Network,
   ShieldCheck,
   ChevronRight,
+  MapPin,
+  BookOpen,
 } from "lucide-react";
-import { BrandLogo, BrandBar } from "@/components/brand";
+import { BrandLogo } from "@/components/brand";
 import { CommandPalette } from "@/components/shared/CommandPalette";
 import { UserProfileDropdown } from "@/components/layout/UserProfileDropdown";
 import { NotificationPanel } from "@/components/layout/NotificationPanel";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { createClient } from "@/lib/supabase/client";
 
+/**
+ * Dynamic Floating Frosted Capsule Top Hotbar
+ * Faithfully modeled on ref_v4_fresh_arena_ui_and_docks_1797939534198.jpg
+ */
 export function Navbar() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isCommandOpen, setIsCommandOpen] = useState(false);
@@ -34,14 +40,13 @@ export function Navbar() {
   const navLinks = [
     { href: "/", label: "Beranda" },
     { href: "/explore", label: "Jelajah", icon: Compass },
-    ...(currentUser ? [{ href: "/me/ecosystem", label: "Ekosistem", icon: Network }] : []),
+    { href: "/tournaments", label: "Turnamen", icon: Trophy },
+    { href: "/leaderboard", label: "Peringkat", icon: BarChart3 },
     { href: "/news", label: "Berita", icon: Newspaper },
-    { href: "/regions", label: "Daerah", icon: MapPin },
-    { href: "/about", label: "Tentang", icon: Info },
   ];
 
   useEffect(() => {
-    const handleScroll = () => setIsScrolled(window.scrollY > 10);
+    const handleScroll = () => setIsScrolled(window.scrollY > 12);
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
@@ -93,179 +98,198 @@ export function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full select-none">
-        <BrandBar glow={false} />
-
+      <header className="sticky top-0 z-40 w-full select-none pt-2.5 px-3 sm:px-5 lg:px-6 pointer-events-none">
         <div
-          className={`w-full h-14 lg:h-16 transition-colors duration-200 border-b flex items-center ${
+          className={`pointer-events-auto max-w-7xl mx-auto h-14 lg:h-[62px] px-3.5 sm:px-5 rounded-2xl transition-all duration-300 flex items-center justify-between gap-3 backdrop-blur-xl ${
             isScrolled
-              ? "bg-[#0C0C26]/95 border-[#242456] shadow-lg shadow-black/40"
-              : "bg-[#05051A]/95 border-[#242456]/70"
+              ? "bg-[#0A0E22]/90 border border-white/[0.14] shadow-[0_14px_40px_rgba(0,0,0,0.58)]"
+              : "bg-[#0B0F24]/78 border border-white/[0.10] shadow-[0_8px_28px_rgba(0,0,0,0.35)]"
           }`}
         >
-          <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
-            {/* Brand Logo */}
-            <div className="flex items-center shrink-0">
-              <BrandLogo variant="responsive" size="md" priority={true} />
-            </div>
+          {/* Left: Brand Lockup */}
+          <div className="flex items-center shrink-0">
+            <BrandLogo variant="responsive" size="md" priority={true} />
+          </div>
 
-            {/* Desktop Navigation */}
-            <nav aria-label="Navigasi Utama" className="hidden lg:flex items-center gap-1">
-              {navLinks.map((link) => {
-                const isActive =
-                  link.href === "/" ? pathname === "/" : pathname.startsWith(link.href);
+          {/* Center: Floating Pill Navigation Track (Desktop) */}
+          <nav
+            aria-label="Navigasi Utama"
+            className="hidden lg:flex items-center gap-1 p-1 rounded-xl bg-white/[0.04] border border-white/[0.08]"
+          >
+            {navLinks.map((link) => {
+              const isActive =
+                link.href === "/"
+                  ? pathname === "/"
+                  : pathname.startsWith(link.href) ||
+                    (link.href === "/leaderboard" && pathname.startsWith("/rating-rules"));
 
-                return (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    aria-current={isActive ? "page" : undefined}
-                    className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors flex items-center ${
-                      isActive
-                        ? "bg-[#14143A] text-white border border-[#242456]"
-                        : "text-[#C8CEEA] hover:text-white hover:bg-[#14143A]/60"
-                    }`}
-                  >
-                    <span>{link.label}</span>
-                  </Link>
-                );
-              })}
-            </nav>
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`relative min-h-[38px] px-4 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                    isActive
+                      ? "bg-gradient-to-b from-[#D91147]/30 to-[#D91147]/12 text-white border border-[#D91147]/55 shadow-[0_4px_14px_rgba(217,17,71,0.28)]"
+                      : "text-[#CBD5E1] hover:text-white hover:bg-white/[0.06] border border-transparent"
+                  }`}
+                >
+                  <span>{link.label}</span>
+                  {isActive && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute -bottom-[1px] left-3 right-3 h-[2px] rounded-full bg-gradient-to-r from-[#FF4D79] via-[#F7D774] to-[#FF4D79]"
+                    />
+                  )}
+                </Link>
+              );
+            })}
+          </nav>
 
-            {/* Desktop Right Actions */}
-            <div className="hidden lg:flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setIsCommandOpen(true)}
-                className="min-h-[40px] flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-xs text-[#C8CEEA] hover:text-white transition-colors cursor-pointer"
-                aria-label="Cari profil atlet, tim, atau berita (Ctrl+K)"
+          {/* Right: Command Actions (Desktop) */}
+          <div className="hidden lg:flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setIsCommandOpen(true)}
+              className="w-10 h-10 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/[0.1] text-[#CBD5E1] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              aria-label="Cari profil, tim, turnamen, atau berita (Ctrl+K)"
+              title="Pencarian Cepat (Ctrl+K)"
+            >
+              <Search className="w-4 h-4" />
+            </button>
+
+            <Link
+              href={currentUser ? "/me/organizer" : "/register"}
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition-all shadow-[0_6px_20px_rgba(217,17,71,0.35)]"
+            >
+              <PlusCircle className="w-3.5 h-3.5" />
+              <span>{currentUser ? "Buat Event" : "Buat Kartu"}</span>
+            </Link>
+
+            {currentUser ? (
+              <div className="flex items-center gap-2">
+                <NotificationPanel />
+                <UserProfileDropdown />
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/[0.12] text-xs font-bold text-white inline-flex items-center gap-1.5 transition-colors"
               >
-                <Search className="w-3.5 h-3.5 text-[#FF4D79]" />
-                <span>Cari...</span>
-                <kbd className="px-1.5 py-0.5 rounded bg-[#0C0C26] border border-[#242456] text-[11px] font-mono text-[#8E97B4]">
-                  Ctrl K
-                </kbd>
-              </button>
+                <LogIn className="w-3.5 h-3.5 text-[#F7D774]" />
+                <span>Masuk</span>
+              </Link>
+            )}
+          </div>
 
-              {currentUser ? (
-                <div className="flex items-center gap-2">
-                  <NotificationPanel />
-                  <UserProfileDropdown />
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
-                  <Link
-                    href="/login"
-                    className="min-h-[40px] px-4 py-2 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <LogIn className="w-3.5 h-3.5 text-[#8E97B4]" />
-                    <span>Masuk</span>
-                  </Link>
+          {/* Mobile Right Controls */}
+          <div className="flex lg:hidden items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsCommandOpen(true)}
+              aria-label="Cari profil atau turnamen"
+              className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-[#CBD5E1] hover:text-white cursor-pointer"
+            >
+              <Search className="w-4 h-4" />
+            </button>
 
-                  <Link
-                    href="/register"
-                    className="min-h-[40px] px-4 py-2 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-xs font-bold text-white inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <UserPlus className="w-3.5 h-3.5" />
-                    <span>Daftar</span>
-                  </Link>
-                </div>
-              )}
-            </div>
+            {currentUser && <NotificationPanel />}
 
-            {/* Mobile Header Controls */}
-            <div className="flex lg:hidden items-center gap-2">
-              {currentUser && <NotificationPanel />}
-
-              <button
-                type="button"
-                onClick={() => setIsCommandOpen(true)}
-                className="w-10 h-10 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-[#C8CEEA] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                aria-label="Buka pencarian"
-              >
-                <Search className="w-4 h-4 text-[#FF4D79]" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className="w-10 h-10 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-[#C8CEEA] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                aria-label="Menu lainnya"
-                aria-expanded={mobileMenuOpen}
-              >
-                {mobileMenuOpen ? (
-                  <X className="w-5 h-5 text-[#FF4D79]" />
-                ) : (
-                  <Menu className="w-5 h-5" />
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label={mobileMenuOpen ? "Tutup menu navigasi" : "Buka menu lainnya"}
+              aria-expanded={mobileMenuOpen}
+              className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/[0.1] flex items-center justify-center text-white cursor-pointer"
+            >
+              {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            </button>
           </div>
         </div>
+      </header>
 
-        {/* Mobile Secondary Drawer */}
-        {mobileMenuOpen && (
-          <div className="lg:hidden fixed inset-x-0 top-[58px] bottom-16 z-50 bg-[#05051A] px-4 py-5 flex flex-col gap-5 overflow-y-auto border-t border-[#242456]">
-            {currentUser ? (
-              <UserProfileDropdown
-                isMobileDrawer={true}
-                onClose={() => setMobileMenuOpen(false)}
-              />
-            ) : (
-              <div className="grid grid-cols-2 gap-2.5">
+      {/* Mobile Secondary Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 lg:hidden bg-[#060814]/92 backdrop-blur-xl flex flex-col pt-4 px-4 pb-28 overflow-y-auto"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu Navigasi Tambahan"
+        >
+          <div className="flex items-center justify-between pb-4 border-b border-white/10">
+            <BrandLogo variant="responsive" size="md" />
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              aria-label="Tutup menu"
+              className="w-10 h-10 rounded-xl bg-white/[0.06] border border-white/12 flex items-center justify-center text-white cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="flex flex-col gap-2 py-5">
+            {[
+              { href: "/me/organizer", label: "Workspace Event Organizer (Buat Turnamen)", icon: Trophy },
+              { href: "/me/ecosystem", label: "Hub Ekosistem & Co-Manager", icon: Network },
+              { href: "/rating-rules", label: "Ketentuan & Formula Sistem Rating ESBR", icon: BookOpen },
+              { href: "/verify", label: "Cek Keaslian Kartu (Verifikasi QR)", icon: ShieldCheck },
+              { href: "/regions", label: "19 Wilayah Sumatera Barat", icon: MapPin },
+              { href: "/news", label: "Berita & Warta Esport", icon: Newspaper },
+            ].map((item) => {
+              const Icon = item.icon;
+              return (
                 <Link
-                  href="/login"
+                  key={item.href}
+                  href={item.href}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#14143A] border border-[#242456] text-xs font-semibold text-white flex items-center justify-center gap-2"
+                  className="min-h-[48px] px-4 py-3 rounded-xl bg-white/[0.04] border border-white/10 text-sm font-semibold text-white flex items-center justify-between"
                 >
-                  <LogIn className="w-4 h-4 text-[#8E97B4]" />
-                  <span>Masuk</span>
+                  <span className="flex items-center gap-3">
+                    <Icon className="w-4 h-4 text-[#F7D774]" />
+                    <span>{item.label}</span>
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-[#94A3B8]" />
                 </Link>
+              );
+            })}
+          </div>
+
+          <div className="mt-auto flex flex-col gap-2.5 pt-4 border-t border-white/10">
+            {currentUser ? (
+              <Link
+                href="/me/organizer/tournaments/new"
+                onClick={() => setMobileMenuOpen(false)}
+                className="min-h-[48px] rounded-xl bg-[#D91147] text-white text-sm font-extrabold flex items-center justify-center gap-2"
+              >
+                <PlusCircle className="w-4 h-4" />
+                <span>Buat Turnamen Baru</span>
+              </Link>
+            ) : (
+              <>
                 <Link
                   href="/register"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D91147] text-xs font-bold text-white flex items-center justify-center gap-2"
+                  className="min-h-[48px] rounded-xl bg-[#D91147] text-white text-sm font-extrabold flex items-center justify-center gap-2"
                 >
-                  <UserPlus className="w-4 h-4" />
-                  <span>Daftar</span>
+                  <PlusCircle className="w-4 h-4" />
+                  <span>Daftar &amp; Buat Kartu ESPORT ID</span>
                 </Link>
-              </div>
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="min-h-[48px] rounded-xl bg-white/[0.06] border border-white/15 text-white text-sm font-bold flex items-center justify-center gap-2"
+                >
+                  <LogIn className="w-4 h-4 text-[#F7D774]" />
+                  <span>Masuk Akun</span>
+                </Link>
+              </>
             )}
-
-            <nav aria-label="Menu Tambahan Mobile" className="flex flex-col gap-1.5">
-              {[
-                { href: "/regions", label: "19 Daerah Sumatera Barat", icon: MapPin },
-                { href: "/games", label: "Katalog Cabang Game", icon: Compass },
-                { href: "/verification-standard", label: "Standar Verifikasi Resmi", icon: ShieldCheck },
-                { href: "/verify", label: "Cek Keaslian ESPORT ID", icon: Search },
-                { href: "/about", label: "Tentang ESPORT SUMBAR", icon: Info },
-                { href: "/faq", label: "Pertanyaan Umum (FAQ)", icon: Info },
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="min-h-[46px] px-4 py-3 rounded-xl bg-[#0C0C26] border border-[#242456] hover:bg-[#14143A] text-xs font-semibold text-[#C8CEEA] hover:text-white flex items-center justify-between transition-colors"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Icon className="w-4 h-4 text-[#FF4D79]" />
-                      {item.label}
-                    </span>
-                    <ChevronRight className="w-4 h-4 text-[#8E97B4]" />
-                  </Link>
-                );
-              })}
-            </nav>
           </div>
-        )}
-      </header>
+        </div>
+      )}
 
-      {/* Fixed Mobile Bottom Navigation Bar (< 1024px) */}
       <MobileBottomNav isAuthenticated={Boolean(currentUser)} />
-
-      {/* Global Ctrl+K Command Palette */}
       <CommandPalette isOpen={isCommandOpen} onClose={() => setIsCommandOpen(false)} />
     </>
   );

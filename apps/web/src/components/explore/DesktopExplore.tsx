@@ -179,6 +179,7 @@ export function DesktopExplore() {
     { id: "player", label: "Atlet", icon: Gamepad2 },
     { id: "coach", label: "Pelatih", icon: Award },
     { id: "team", label: "Tim", icon: Trophy },
+    { id: "organizer", label: "Event Organizer", icon: Trophy },
     { id: "community", label: "Komunitas", icon: Flame },
     { id: "venue", label: "Venue", icon: Building },
     { id: "campus", label: "Kampus", icon: GraduationCap },

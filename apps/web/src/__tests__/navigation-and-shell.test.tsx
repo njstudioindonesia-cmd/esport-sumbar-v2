@@ -27,41 +27,38 @@ vi.mock("next/navigation", () => ({
 }));
 
 describe("Kerangka Aplikasi dan Navigasi V3 (Bagian 6)", () => {
-  describe("1. Navbar (Liquid Glass)", () => {
-    it("harus merender navigasi utama dengan tautan V3 lengkap", () => {
+  describe("1. Navbar (Dynamic Floating Hotbar)", () => {
+    it("harus merender navigasi utama V4 lengkap", () => {
       const html = renderToString(<Navbar />);
       expect(html).toContain('aria-label="Navigasi Utama"');
       expect(html).toContain("Beranda");
       expect(html).toContain("Jelajah");
-      expect(html).not.toContain("Ekosistem");
-      if (FLAGS.ENABLE_TOURNAMENTS) {
-        expect(html).toContain("Turnamen");
-      }
+      expect(html).toContain("Turnamen");
+      expect(html).toContain("Peringkat");
       expect(html).toContain("Berita");
-      expect(html).toContain("Daerah");
-      expect(html).toContain("Tentang");
     });
 
-    it("harus menyertakan pintasan pencarian CommandPalette (Ctrl K)", () => {
+    it("harus menyertakan pintasan pencarian CommandPalette (Ctrl+K)", () => {
       const html = renderToString(<Navbar />);
-      expect(html).toContain("Cari...");
-      expect(html).toContain("Ctrl K");
-      expect(html).toContain('aria-label="Cari profil atlet, tim, atau berita (Ctrl+K)"');
+      expect(html).toContain("Ctrl+K");
+      expect(html).toContain('aria-label="Cari profil, tim, turnamen, atau berita (Ctrl+K)"');
     });
 
-    it("harus merender tombol Masuk dan Daftar saat pengguna berstatus tamu", () => {
+    it("harus merender tombol Masuk dan Buat Kartu saat pengguna berstatus tamu", () => {
       const html = renderToString(<Navbar />);
       expect(html).toContain("Masuk");
-      expect(html).toContain("Daftar");
+      expect(html).toContain("Buat Kartu");
     });
   });
 
-  describe("2. Footer (Liquid Glass)", () => {
-    it("harus merender tautan direktori 7 entitas dan wilayah", () => {
+  describe("2. Footer (8 Entitas & Rating)", () => {
+    it("harus merender tautan direktori 8 entitas, turnamen, rating dan wilayah", () => {
       const html = renderToString(<Footer />);
-      expect(html).toContain("Direktori 7 Entitas");
+      expect(html).toContain("Direktori 8 Entitas");
       expect(html).toContain("Atlet / Pemain");
       expect(html).toContain("Tim Esport");
+      expect(html).toContain("Event Organizer");
+      expect(html).toContain("Papan Peringkat OVR");
       expect(html).toContain("19 Wilayah Sumbar");
     });
 

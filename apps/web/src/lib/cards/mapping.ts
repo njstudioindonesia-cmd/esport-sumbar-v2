@@ -1,4 +1,5 @@
 import { OFFICIAL_GAMES } from "@/data/games";
+import { resolveCardRarityFromOvr } from "@esport-sumbar/domain";
 import {
   type UnifiedCardData,
   type CardVariantItem,
@@ -21,8 +22,8 @@ export function resolveGameName(gameIdentifier?: string | null): string {
 }
 
 /**
- * Memetakan profil Supabase (termasuk relasi aktif entity_relations) ke UnifiedCardData
- * untuk EsportCard 5:7, ShareCardModal, Beranda, Jelajah, dan Halaman Profil.
+ * Memetakan profil Supabase (termasuk relasi aktif entity_relations & rating ESBR)
+ * ke UnifiedCardData untuk EsportCard EA FC Collector, ShareCardModal, Beranda, Jelajah, dan Profil.
  */
 export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
   if (!profile) {
@@ -31,6 +32,7 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
       displayName: "Atlet Esport",
       region: { name: "Sumatera Barat", code: "SB" },
       game: "Esport",
+      rating: { ovr: 58, esbrPoints: 1200, isProvisional: true },
     };
   }
 
@@ -64,6 +66,10 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
     );
   } else if (entityType === "venue") {
     resolvedGame = (attrs.venue_type || "Gaming Arena").toUpperCase();
+  } else if (entityType === "organizer") {
+    resolvedGame = attrs.focus_game
+      ? resolveGameName(attrs.focus_game)
+      : "Multi-Game EO";
   } else {
     resolvedGame = resolveGameName(
       profile.mainGameName ||
@@ -79,30 +85,33 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
   if (!resolvedRole) {
     switch (entityType) {
       case "team":
-        resolvedRole = "Divisi Tim";
+        resolvedRole = "SQUAD";
         break;
       case "community":
-        resolvedRole = "Komunitas";
+        resolvedRole = "KOMUNITAS";
         break;
       case "venue":
-        resolvedRole = attrs.venue_type || "Venue";
+        resolvedRole = attrs.venue_type || "ARENA";
         break;
       case "campus":
-        resolvedRole = "UKM Kampus";
+        resolvedRole = "KAMPUS";
         break;
       case "school":
-        resolvedRole = "Ekskul Sekolah";
+        resolvedRole = "SEKOLAH";
         break;
       case "coach":
-        resolvedRole = "Pelatih";
+        resolvedRole = "COACH";
+        break;
+      case "organizer":
+        resolvedRole = "EO";
         break;
       default:
-        resolvedRole = "Pemain";
+        resolvedRole = "PLAYER";
         break;
     }
   }
 
-  // 3. Ekstrak relasi nyata dari entity_relations (groupedRelations atau relations)
+  // 3. Ekstrak relasi nyata dari entity_relations
   const rawRelations: Array<{
     roleInRelation: string;
     targetProfile: any;
@@ -162,9 +171,49 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
     ? profile.achievements.map((a: any) => ({
         title: a.title,
         year: String(a.year || ""),
-        tier: a.level || "daerah",
+        level: a.level || "provinsi",
+        placement: a.placement || "Juara",
       }))
     : undefined;
+
+  // 5. Resolusi Rating ESBR (live dari profile_ratings atau baseline terukur)
+  const rawRating = profile.rating;
+  const fallbackOvr =
+    profile.rarityTier === "legend"
+      ? 90
+      : profile.rarityTier === "elite"
+      ? 82
+      : profile.rarityTier === "contender"
+      ? 71
+      : 58;
+
+  const mappedRating = rawRating
+    ? {
+        ovr: Number(rawRating.ovr) || fallbackOvr,
+        esbrPoints: Number(rawRating.esbrPoints ?? rawRating.esbr_points) || 1200,
+        peakOvr: Number(rawRating.peakOvr ?? rawRating.peak_ovr) || Number(rawRating.ovr) || fallbackOvr,
+        matchesPlayed: Number(rawRating.matchesPlayed ?? rawRating.matches_played) || 0,
+        wins: Number(rawRating.wins) || 0,
+        losses: Number(rawRating.losses) || 0,
+        draws: Number(rawRating.draws) || 0,
+        mvpCount: Number(rawRating.mvpCount ?? rawRating.mvp_count) || 0,
+        podiumCount: Number(rawRating.podiumCount ?? rawRating.podium_count) || 0,
+        isProvisional: Boolean(rawRating.isProvisional ?? rawRating.is_provisional),
+        subStats: rawRating.subStats || rawRating.sub_stats_jsonb || undefined,
+      }
+    : {
+        ovr: fallbackOvr,
+        esbrPoints: 1200,
+        peakOvr: fallbackOvr,
+        matchesPlayed: 0,
+        wins: 0,
+        losses: 0,
+        draws: 0,
+        mvpCount: 0,
+        podiumCount: 0,
+        isProvisional: true,
+        subStats: undefined,
+      };
 
   return {
     slug: profile.slug,
@@ -188,7 +237,10 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
     teamTag: attrs.team_tag || undefined,
     ign: profile.ign || undefined,
     avatarUrl: profile.avatarUrl || profile.avatar_url || undefined,
-    logoUrl: entityType === "team" ? profile.avatarUrl || profile.avatar_url || undefined : undefined,
+    logoUrl:
+      entityType === "team" || entityType === "organizer"
+        ? profile.avatarUrl || profile.avatar_url || undefined
+        : undefined,
     role: resolvedRole,
     team: activeTeamName ? { name: activeTeamName } : undefined,
     rosterCount:
@@ -243,16 +295,33 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
       studentCount: activeSchoolCount || attrs.student_count,
       coachedGames: Array.isArray(attrs.coached_games) ? attrs.coached_games : undefined,
     },
+
+    organizer: {
+      organizationType: attrs.organization_type || "Event Organizer",
+      totalEvents: Number(attrs.total_events_hosted) || 0,
+      ratedEvents: Number(attrs.rated_events_hosted) || 0,
+      totalParticipants: Number(attrs.total_participants_served) || 0,
+    },
+
+    rating: mappedRating,
   };
 }
 
 export function mapProfileToCardVariantItem(profile: any): CardVariantItem {
   const entityType = (profile.entityType || profile.entity_type || "player") as CardEntityType;
-  const rarity = (profile.rarityTier || profile.rarity_tier || "rookie") as CardRarity;
-  const verification = mapVerificationToCard(
-    profile.verificationStatus || profile.verification_status
-  );
+  const rawVerificationStatus = profile.verificationStatus || profile.verification_status;
+  const verification = mapVerificationToCard(rawVerificationStatus);
   const data = mapProfileToUnifiedCardData(profile);
+
+  // Sync rarity tier from live rating when available (respecting A3 Verified Gold Gate)
+  let rarity = (profile.rarityTier || profile.rarity_tier || "rookie") as CardRarity;
+  if (profile.rating && (profile.rating.matchesPlayed ?? 0) > 0) {
+    rarity = resolveCardRarityFromOvr(
+      profile.rating.ovr,
+      rawVerificationStatus,
+      profile.rating.matchesPlayed
+    );
+  }
 
   return {
     id: profile.id,
