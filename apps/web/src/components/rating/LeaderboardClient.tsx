@@ -95,6 +95,8 @@ export function LeaderboardClient({
           : undefined,
       game: entry.gameName,
       region: { name: entry.regionName, code: entry.regionCode },
+      team: entry.teamAffiliation,
+      communityAffiliation: entry.communityAffiliation,
       rating: {
         ovr: entry.ovr,
         esbrPoints: entry.esbrPoints,
@@ -132,9 +134,10 @@ export function LeaderboardClient({
               PERINGKAT &amp; <span className="text-[#D8A93A]">OVR RATING</span> SUMBAR
             </h1>
             <p className="text-sm sm:text-base text-[#A8ABB6] mt-3 leading-relaxed">
-              Papan peringkat resmi Atlet, Tim, Pelatih, dan Event Organizer berbasis sistem ESBR
-              V1. Rating Tim terhitung otomatis dari kekuatan roster Pemain aktif; Rating Pelatih
-              terhubung ke perkembangan OVR atlet dan rekor kemenangan tim asuhan.
+              Papan peringkat resmi Atlet, Tim, Pelatih, dan Event Organizer berbasis formula 4
+              pilar ESBR V2 (Mechanic 40%, Performance 30%, Macro 20%, Mentality 10%). Rating
+              berkembang seimbang dari performa event tanpa drop karena 1 game atau selisih rating
+              pemain lain.
             </p>
           </div>
 

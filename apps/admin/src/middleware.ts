@@ -1,9 +1,12 @@
 import { createServerClient } from "@supabase/ssr";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { type NextRequest, NextResponse } from "next/server";
-
-const ADMIN_VERIFY_COOKIE = "esb_adm_v";
-const ADMIN_VERIFY_TTL_SECONDS = 60;
+import {
+  ADMIN_VERIFY_COOKIE,
+  ADMIN_VERIFY_TTL_SECONDS,
+  signAdminCookieToken,
+  verifyAdminCookieToken,
+} from "@/lib/auth/edge-token";
 
 function applySecurityHeaders(response: NextResponse) {
   response.headers.set("X-Content-Type-Options", "nosniff");
@@ -21,55 +24,6 @@ function hasSupabaseAuthCookie(request: NextRequest): boolean {
   return request.cookies
     .getAll()
     .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token") && c.value.length > 10);
-}
-
-async function signVerifyToken(payload: string, secret: string): Promise<string> {
-  const enc = new TextEncoder();
-  const key = await crypto.subtle.importKey(
-    "raw",
-    enc.encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"]
-  );
-  const sigBuf = await crypto.subtle.sign("HMAC", key, enc.encode(payload));
-  const sigBytes = new Uint8Array(sigBuf);
-  let hex = "";
-  for (let i = 0; i < sigBytes.length; i++) {
-    hex += sigBytes[i].toString(16).padStart(2, "0");
-  }
-  return `${payload}.${hex}`;
-}
-
-async function verifyAdminCookie(
-  cookieVal: string | undefined,
-  secret: string
-): Promise<{ valid: boolean; userId?: string }> {
-  if (!cookieVal || !secret) return { valid: false };
-  const lastDot = cookieVal.lastIndexOf(".");
-  if (lastDot <= 0) return { valid: false };
-  const payload = cookieVal.slice(0, lastDot);
-  const sig = cookieVal.slice(lastDot + 1);
-  if (!/^[0-9a-f]{64}$/i.test(sig)) return { valid: false };
-
-  const expected = await signVerifyToken(payload, secret);
-  const expectedSig = expected.slice(expected.lastIndexOf(".") + 1);
-
-  // Constant-time string comparison
-  if (sig.length !== expectedSig.length) return { valid: false };
-  let diff = 0;
-  for (let i = 0; i < sig.length; i++) {
-    diff |= sig.charCodeAt(i) ^ expectedSig.charCodeAt(i);
-  }
-  if (diff !== 0) return { valid: false };
-
-  const [userId, expStr] = payload.split("|");
-  const exp = Number(expStr);
-  if (!userId || !Number.isFinite(exp) || Date.now() > exp) {
-    return { valid: false };
-  }
-
-  return { valid: true, userId };
 }
 
 export async function middleware(request: NextRequest) {
@@ -123,7 +77,7 @@ export async function middleware(request: NextRequest) {
   // on every sidebar tab click while keeping security strict (mutations always re-verify live DB).
   const hmacSecret = serviceKey || "";
   if (hmacSecret && !isLoginRoute) {
-    const verified = await verifyAdminCookie(
+    const verified = await verifyAdminCookieToken(
       request.cookies.get(ADMIN_VERIFY_COOKIE)?.value,
       hmacSecret
     );
@@ -222,8 +176,12 @@ export async function middleware(request: NextRequest) {
     : response;
 
   if (hmacSecret) {
-    const exp = Date.now() + ADMIN_VERIFY_TTL_SECONDS * 1000;
-    const token = await signVerifyToken(`${user.id}|${exp}`, hmacSecret);
+    const token = await signAdminCookieToken(
+      user.id,
+      user.email || "",
+      hmacSecret,
+      ADMIN_VERIFY_TTL_SECONDS
+    );
     targetResponse.cookies.set(ADMIN_VERIFY_COOKIE, token, {
       httpOnly: true,
       sameSite: "lax",

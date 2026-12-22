@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
+import { triggerTagRevalidation } from "@esport-sumbar/domain";
 
 export interface AdminTournamentRow {
   id: string;
@@ -21,6 +22,7 @@ export interface AdminTournamentRow {
   ratingApprovalStatus: string;
   organizerName: string;
   organizerVerified: boolean;
+  organizerApprovalStatus: string;
 }
 
 export async function listAdminTournamentsAction(): Promise<{
@@ -50,7 +52,7 @@ export async function listAdminTournamentsAction(): Promise<{
     if (orgIds.length > 0) {
       const { data: orgs } = await admin
         .from("profiles")
-        .select("id, display_name, verification_status")
+        .select("id, display_name, verification_status, approval_status")
         .in("id", orgIds);
       for (const o of orgs || []) orgMap.set(o.id, o);
     }
@@ -74,6 +76,7 @@ export async function listAdminTournamentsAction(): Promise<{
         ratingApprovalStatus: r.rating_approval_status || "not_applicable",
         organizerName: o?.display_name || "Event Organizer",
         organizerVerified: o?.verification_status === "verified",
+        organizerApprovalStatus: o?.approval_status || "approved",
       };
     });
 
@@ -87,7 +90,7 @@ export async function decideTournamentRatingApprovalAction(
   tournamentId: string,
   decision: "approved" | "rejected"
 ): Promise<{ success: boolean; error?: string }> {
-  const guard = await requirePlatformAdmin();
+  const guard = await requirePlatformAdmin({ fresh: true });
   if (!guard.ok) {
     return { success: false, error: guard.error };
   }
@@ -118,10 +121,17 @@ export async function decideTournamentRatingApprovalAction(
       target_type: "tournaments",
       target_id: tournamentId,
       new_status: decision,
-      reason: `Keputusan pengesahan rating turnamen Tier 1/2: ${decision}`,
+      reason: `Keputusan pengesahan rating turnamen ESBR: ${decision}`,
     });
 
+    try {
+      await triggerTagRevalidation({ tags: ["tournaments"] });
+    } catch {
+      // Best-effort cross-app revalidation
+    }
+
     revalidatePath("/tournaments");
+    revalidatePath("/");
     return { success: true };
   } catch (err: any) {
     return { success: false, error: err?.message || "Gagal memperbarui pengesahan turnamen." };

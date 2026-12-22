@@ -27,6 +27,8 @@ import {
   Command,
 } from "lucide-react";
 import { adminSignOutAction } from "@/app/actions/auth";
+import { getAdminNavBadgesAction, type AdminNavBadges } from "@/app/actions/dashboard";
+import { getAdminCache, setAdminCache } from "@/lib/cache/client-cache";
 
 export const AdminShellContext = createContext<boolean>(false);
 
@@ -171,9 +173,11 @@ const FLAT_NAV_ITEMS: AdminNavItem[] = ADMIN_NAV_GROUPS.flatMap((g) => g.items);
 export function AdminSidebarContent({
   onNavigate,
   onStartNav,
+  badges,
 }: {
   onNavigate?: () => void;
   onStartNav?: (href: string) => void;
+  badges?: AdminNavBadges;
 }) {
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
@@ -248,6 +252,15 @@ export function AdminSidebarContent({
                 : pathname === link.href || pathname.startsWith(`${link.href}/`);
               const Icon = link.icon;
 
+              const badgeCount =
+                link.href === "/verification"
+                  ? (badges?.pendingOrgApprovals || 0) + (badges?.pendingBadgeVerifications || 0)
+                  : link.href === "/tournaments"
+                  ? badges?.pendingTournamentApprovals || 0
+                  : link.href === "/reports"
+                  ? badges?.openReports || 0
+                  : 0;
+
               return (
                 <Link
                   key={link.href}
@@ -276,7 +289,15 @@ export function AdminSidebarContent({
                     }`}
                     aria-hidden={true}
                   />
-                  <span className="truncate">{link.label}</span>
+                  <span className="truncate flex-1">{link.label}</span>
+                  {badgeCount > 0 && (
+                    <span
+                      className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#D91147] text-white text-[10px] font-mono font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
+                      title={`${badgeCount} pengajuan menunggu tindakan`}
+                    >
+                      {badgeCount > 99 ? "99+" : badgeCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}
@@ -317,8 +338,39 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
   const [navigatingTo, setNavigatingTo] = useState<string | null>(null);
+  const [navBadges, setNavBadges] = useState<AdminNavBadges>(
+    () =>
+      getAdminCache<AdminNavBadges>("admin:nav:badges") || {
+        pendingOrgApprovals: 0,
+        pendingBadgeVerifications: 0,
+        pendingTournamentApprovals: 0,
+        openReports: 0,
+      }
+  );
 
   const isLoginRoute = pathname === "/login" || pathname.startsWith("/login/");
+
+  // Non-blocking background sync of sidebar live notification badges (cached 30s)
+  useEffect(() => {
+    if (isLoginRoute) return;
+    const cached = getAdminCache<AdminNavBadges>("admin:nav:badges");
+    if (cached) {
+      setNavBadges(cached);
+      return;
+    }
+    let cancelled = false;
+    getAdminNavBadgesAction()
+      .then((res) => {
+        if (!cancelled && res.success) {
+          setNavBadges(res.data);
+          setAdminCache("admin:nav:badges", res.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoginRoute, pathname]);
 
   // Clear navigation progress bar once pathname updates
   useEffect(() => {
@@ -386,7 +438,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         <div className="flex flex-1 pt-[3px]">
           {/* Persistent Desktop Sidebar (Never unmounts on navigation!) */}
           <aside className="hidden lg:flex w-[252px] shrink-0 bg-[#0F1117] border-r border-white/[0.08] sticky top-[3px] h-[calc(100vh-3px)] flex-col">
-            <AdminSidebarContent onStartNav={(href) => setNavigatingTo(href)} />
+            <AdminSidebarContent
+              onStartNav={(href) => setNavigatingTo(href)}
+              badges={navBadges}
+            />
           </aside>
 
           {/* Main Workspace Column */}
@@ -459,6 +514,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
               <AdminSidebarContent
                 onNavigate={() => setMobileOpen(false)}
                 onStartNav={(href) => setNavigatingTo(href)}
+                badges={navBadges}
               />
             </aside>
           </div>

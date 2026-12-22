@@ -8,18 +8,36 @@ import { RevealBlock } from "@/components/motion/EditorialMotion";
 import { TOURNAMENT_TIER_CONFIG } from "@esport-sumbar/domain";
 
 export const metadata: Metadata = {
-  title: "Ketentuan & Formula Sistem Rating ESBR V1",
+  title: "Ketentuan & Formula Sistem Rating ESBR V2",
   description:
-    "Panduan resmi dan rumus matematis perhitungan Player Rating, Team Rating, Coach Rating, bobot tier turnamen, serta regulasi anti-manipulasi ESPORT SUMBAR.",
+    "Panduan resmi dan rumus matematis 4 pilar perhitungan Player Rating (Mechanic 40%, Performance 30%, Macro 20%, Mentality 10%), Team Rating, dan Coach Rating ESPORT SUMBAR.",
 };
 
 const PLAYER_SUB_ATTRIBUTES = [
-  { code: "MEC", name: "Mechanics", desc: "Keterampilan individu & akurasi" },
-  { code: "IMP", name: "Impact", desc: "KDA, kontribusi kill & MVP" },
-  { code: "OBJ", name: "Objective", desc: "Kontrol objektif & clutch" },
-  { code: "CON", name: "Consistency", desc: "Stabilitas rasio kemenangan" },
-  { code: "EXP", name: "Experience", desc: "Volume pertandingan resmi" },
-  { code: "TWR", name: "Teamwork", desc: "Assist & sinergi tim" },
+  {
+    code: "MEC",
+    weight: "Bobot 40%",
+    name: "Mechanic",
+    desc: "Eksekusi mekanik individu, KDA, akurasi duel, dan efektivitas tempur di pertandingan.",
+  },
+  {
+    code: "PRF",
+    weight: "Bobot 30%",
+    name: "Performance",
+    desc: "Performa keseluruhan event, kontribusi kemenangan/peringkat lobby, skor 1-10, dan gelar MVP.",
+  },
+  {
+    code: "MAC",
+    weight: "Bobot 20%",
+    name: "Macro",
+    desc: "Kontrol objektif, rotasi peta, kontribusi assist, dan penguasaan tempo permainan tim.",
+  },
+  {
+    code: "MNT",
+    weight: "Bobot 10%",
+    name: "Mentality",
+    desc: "Ketenangan dalam turnamen, konsistensi lintas pertandingan, daya juang, dan pengalaman event.",
+  },
 ] as const;
 
 const CARD_TIER_GATES = [
@@ -61,18 +79,19 @@ export default function RatingRulesPage() {
         <section className="w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10 sm:pb-12">
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] block">
-              Dokumen Resmi Analitik Esport / ESBR V1
+              Dokumen Resmi Analitik Esport / ESBR V2 (4 Pilar Seimbang)
             </span>
             <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] mt-2">
               KETENTUAN &amp; FORMULA{" "}
               <span className="text-[#D8A93A]">SISTEM RATING</span>
             </h1>
             <p className="text-sm sm:text-base text-[#A8ABB6] mt-4 leading-relaxed max-w-3xl">
-              Sistem <strong className="text-[#F7F6F2]">ESPORT SUMBAR Rating (ESBR V1)</strong>{" "}
-              dirancang dengan kaidah analitik kompetitif modern agar setiap angka{" "}
+              Sistem <strong className="text-[#F7F6F2]">ESPORT SUMBAR Rating (ESBR V2)</strong>{" "}
+              menggunakan rumus 4 pilar seimbang agar setiap angka{" "}
               <strong className="text-[#F7F6F2]">OVR (40-99)</strong> pada kartu Atlet, Tim,
-              Pelatih, dan Event Organizer bersifat objektif, adil, saling terhubung, serta kebal
-              terhadap manipulasi atau boosting.
+              Pelatih, dan Event Organizer bersifat objektif, adil, menyesuaikan performa event,
+              tidak turun karena 1 pertandingan atau selisih rating lawan, serta bebas lonjakan
+              ekstrem.
             </p>
           </div>
         </section>
@@ -96,61 +115,65 @@ export default function RatingRulesPage() {
               <p className="text-sm sm:text-base text-[#4E5260] leading-relaxed">
                 Setiap atlet memulai dari titik awal{" "}
                 <strong className="text-[#111216]">
-                  1200 ESBR Points (OVR 58, status Provisional)
+                  OVR 58 (1200 ESBR Points, status Provisional)
                 </strong>
-                . Setiap pertandingan resmi di turnamen ber-rating menghitung probabilitas menang
-                berdasarkan selisih kekuatan lawan melalui kurva logistik Elo/Glicko-2:
+                . Nilai OVR dihitung langsung dari 4 pilar terukur sesuai performa aktual di
+                turnamen ber-rating:
               </p>
 
               {/* Clean Obsidian Monospace Formula Strip */}
               <div className="bg-[#0B0C10] text-[#D8A93A] px-5 py-4 rounded-lg border-l-[3px] border-[#D91147] font-mono text-xs sm:text-sm overflow-x-auto leading-relaxed">
-                <div>E_expected = 1 / (1 + 10 ^ ((R_lawan - R_pemain) / 400))</div>
-                <div>Delta_Match = K_tier * MOV_mult * (S_actual - E_expected) + IPI_bonus</div>
+                <div>
+                  OVR = (Mechanic x 0,4) + (Performance x 0,3) + (Macro x 0,2) + (Mentality x 0,1)
+                </div>
+                <div className="text-[#A8ABB6] text-xs mt-1">
+                  Bobot: Mechanic 40% | Performance 30% | Macro 20% | Mentality 10% (Skala 40-99)
+                </div>
               </div>
 
               {/* Open 2-Column Editorial Breakdown (Zero Nested Boxes) */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8 pt-2">
                 <div className="flex flex-col gap-1.5">
                   <h3 className="font-heading text-xl font-black uppercase text-[#111216]">
-                    Skor Hibrida Realistis (Match + IPI)
+                    Anti-Drop 1 Game &amp; Bebas Penalti Rating Lawan
                   </h3>
                   <p className="text-sm text-[#4E5260] leading-relaxed">
-                    Jika EO hanya memasukkan hasil skor pertandingan (menang/kalah atau peringkat
-                    lobby Battle Royale), rating tetap terhitung akurat dari kekuatan lawan dan
-                    bobot tier. Jika EO mengisi statistik K/D/A, objektif, skor 1-10, atau MVP,
-                    sistem menambahkan kalibrasi{" "}
-                    <strong className="text-[#111216]">Individual Performance Index (IPI)</strong>{" "}
-                    hingga +10 / -8 poin.
+                    Rating atlet <strong className="text-[#111216]">tidak akan turun</strong> hanya
+                    karena bermain 1 pertandingan, mengalami kekalahan tunggal, atau bertemu lawan
+                    dengan rating lebih rendah. Perubahan atribut menyesuaikan performa nyata atlet
+                    pada event tersebut.
                   </p>
                 </div>
 
                 <div className="flex flex-col gap-1.5 md:border-l md:border-[#111216]/16 md:pl-8">
                   <h3 className="font-heading text-xl font-black uppercase text-[#111216]">
-                    Bayesian Confidence Shrinkage (Anti-Smurf)
+                    Progres Kemenangan Seimbang (Anti-Spike)
                   </h3>
                   <p className="text-sm text-[#4E5260] leading-relaxed">
-                    Pemain baru tidak dapat melonjak ke OVR 90 hanya dari 1 kemenangan. Faktor
-                    keyakinan sampel{" "}
-                    <code className="font-mono text-xs px-1.5 py-0.5 rounded bg-[#111216]/10 text-[#111216]">
-                      1 - e^(-match/6)
-                    </code>{" "}
-                    membuat kenaikan OVR stabil dan menuntut konsistensi minimal 3 match untuk
-                    melepas status Provisional serta 15 match untuk syarat Legend.
+                    Pemain yang menang tetap naik secara proporsional tanpa lonjakan ekstrem
+                    (dibatasi maksimal <strong className="text-[#111216]">+1 hingga +3 OVR</strong>{" "}
+                    per pertandingan sesuai plafon Tier turnamen). Konsistensi lintas event menjadi
+                    kunci menuju Elite (77-87) dan Legend (88-99).
                   </p>
                 </div>
               </div>
 
-              {/* Open 6-Column Divided Metric Strip for 6 Sub-Attributes */}
+              {/* Open 4-Column Divided Metric Strip for 4 Weighted Pillars */}
               <div className="pt-2">
                 <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#4E5260] block mb-3">
-                  6 Atribut Statistik Kartu Marawa Monolith
+                  4 Pilar Atribut Resmi Kartu Marawa Monolith
                 </span>
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 border-y border-[#111216]/16 divide-y sm:divide-y-0 lg:divide-x divide-[#111216]/14">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-y border-[#111216]/16 divide-y sm:divide-y-0 lg:divide-x divide-[#111216]/14">
                   {PLAYER_SUB_ATTRIBUTES.map((stat) => (
                     <div key={stat.code} className="py-4 px-3 first:lg:pl-0 last:lg:pr-0">
-                      <span className="font-heading text-2xl font-black text-[#8A6208] block leading-none">
-                        {stat.code}
-                      </span>
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="font-heading text-2xl font-black text-[#8A6208] leading-none">
+                          {stat.code}
+                        </span>
+                        <span className="font-mono text-[11px] font-bold text-[#B80D3B] uppercase">
+                          {stat.weight}
+                        </span>
+                      </div>
                       <span className="text-xs font-extrabold text-[#111216] block mt-1.5">
                         {stat.name}
                       </span>

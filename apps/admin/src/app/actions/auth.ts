@@ -4,6 +4,11 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { invalidateAdminRoleCache } from "@/lib/auth/admin-guard";
+import {
+  ADMIN_VERIFY_COOKIE,
+  ADMIN_VERIFY_TTL_SECONDS,
+  signAdminCookieToken,
+} from "@/lib/auth/edge-token";
 import { checkAdminRateLimit } from "@/lib/security/hardening";
 
 export interface AdminLoginResult {
@@ -64,6 +69,29 @@ export async function adminSignInAction(
         success: false,
         error: "Akun ini tidak terdaftar sebagai Administrator Platform ESPORT SUMBAR.",
       };
+    }
+
+    // Issue 60s HMAC cookie immediately upon login so first dashboard navigation has 0 extra Auth roundtrips
+    const hmacSecret = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+    if (hmacSecret) {
+      try {
+        const token = await signAdminCookieToken(
+          data.user.id,
+          data.user.email || cleanEmail,
+          hmacSecret,
+          ADMIN_VERIFY_TTL_SECONDS
+        );
+        const cookieStore = await cookies();
+        cookieStore.set(ADMIN_VERIFY_COOKIE, token, {
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+          path: "/",
+          maxAge: ADMIN_VERIFY_TTL_SECONDS,
+        });
+      } catch {
+        // Non-blocking
+      }
     }
 
     return { success: true };

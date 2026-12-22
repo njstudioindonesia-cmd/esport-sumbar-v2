@@ -84,7 +84,36 @@ export default async function MyCardPage({
     })),
   ]);
 
-  const cardItem = mapProfileToCardVariantItem(detail || active);
+  const ecoMappedRelations = eco.active.map((item) => ({
+    id: item.id,
+    roleInRelation: item.relationType,
+    status: item.status,
+    targetProfile: {
+      id: item.otherProfile.id,
+      displayName: item.otherProfile.displayName,
+      ign: item.otherProfile.ign,
+      avatarUrl: item.otherProfile.avatarUrl,
+      slug: item.otherProfile.slug,
+      entityType: item.otherProfile.entityType,
+      rarityTier: item.otherProfile.rarityTier,
+      verificationStatus: item.otherProfile.verificationStatus,
+    },
+  }));
+
+  const mergedProfileForCard = detail
+    ? {
+        ...detail,
+        relations:
+          detail.relations && detail.relations.length > 0
+            ? detail.relations
+            : ecoMappedRelations,
+      }
+    : {
+        ...active,
+        relations: ecoMappedRelations,
+      };
+
+  const cardItem = mapProfileToCardVariantItem(mergedProfileForCard);
   const isVerified = active.verificationStatus === "verified";
   const hasRelations = eco.active.length > 0;
   const verCopy =

@@ -423,8 +423,12 @@ export function EsportCard({
       : type === "school"
       ? `${data.school?.educationLevel || "Sekolah"} • ${data.region.name}`
       : type === "coach"
-      ? `${data.region.name} • ${data.team?.name || data.displayName}`
-      : `${data.region.name} • ${data.team?.name || data.displayName}`;
+      ? `${data.region.name} • ${data.team?.name || data.communityAffiliation?.name || data.displayName}`
+      : `${data.region.name} • ${data.team?.name || data.communityAffiliation?.name || data.displayName}`;
+
+  const showAffiliationEmblems =
+    (type === "player" || type === "coach") &&
+    Boolean(data.team?.name || data.communityAffiliation?.name);
 
   const ovrValue =
     data.rating?.ovr ??
@@ -475,7 +479,7 @@ export function EsportCard({
       ? `Komunitas • ${data.region.name}`
       : type === "venue"
       ? data.venue?.venueType || "Gaming Arena"
-      : data.team?.name ||
+      : [data.team?.name, data.communityAffiliation?.name].filter(Boolean).join(" • ") ||
         data.campus?.campusName ||
         data.school?.schoolName ||
         "Independen Sumbar";
@@ -743,14 +747,94 @@ export function EsportCard({
                       className="w-full h-full object-cover object-top"
                       style={{
                         WebkitMaskImage:
-                          "linear-gradient(to bottom, rgba(0,0,0,1) 76%, rgba(0,0,0,0.08) 100%)",
+                          "linear-gradient(to bottom, rgba(0,0,0,1) 74%, rgba(0,0,0,0.08) 100%)",
                         maskImage:
-                          "linear-gradient(to bottom, rgba(0,0,0,1) 76%, rgba(0,0,0,0.08) 100%)",
+                          "linear-gradient(to bottom, rgba(0,0,0,1) 74%, rgba(0,0,0,0.08) 100%)",
                       }}
                       onError={(e) => {
                         (e.target as HTMLImageElement).src = DESIGNED_AVATAR_PLACEHOLDER;
                       }}
                     />
+
+                    {/* Connected Team & Community Logo Emblems (Zero clipping, docked on portrait bottom fade) */}
+                    {showAffiliationEmblems && (
+                      <div
+                        className="absolute bottom-1.5 left-1 right-1 z-20 flex flex-wrap items-center justify-center gap-1"
+                        aria-label="Afiliasi Tim dan Komunitas Terhubung"
+                      >
+                        {data.team?.name && (
+                          <div
+                            title={`Tim: ${data.team.name}`}
+                            className="inline-flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-md bg-[#0B0C10]/85 border border-white/20 backdrop-blur-[2px] max-w-[100%]"
+                          >
+                            {data.team.logoUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={data.team.logoUrl}
+                                alt={`Logo ${data.team.name}`}
+                                className={`${
+                                  isCompact ? "w-4 h-4" : "w-5 h-5"
+                                } rounded-[4px] object-cover shrink-0 bg-black/50`}
+                                onError={(e) => {
+                                  (e.target as HTMLImageElement).src = DESIGNED_TEAM_PLACEHOLDER;
+                                }}
+                              />
+                            ) : (
+                              <span
+                                className={`${
+                                  isCompact ? "w-4 h-4 text-[7px]" : "w-5 h-5 text-[8px]"
+                                } rounded-[4px] bg-[#D91147]/25 border border-[#D91147]/50 text-[#F7F6F2] font-heading font-extrabold flex items-center justify-center shrink-0`}
+                              >
+                                {data.team.name.slice(0, 2).toUpperCase()}
+                              </span>
+                            )}
+                            <span
+                              className={`font-heading font-bold uppercase tracking-wide text-[#F7F6F2] truncate leading-none ${
+                                isCompact ? "text-[8px] max-w-[66px]" : "text-[9px] max-w-[82px]"
+                              }`}
+                            >
+                              {data.team.name}
+                            </span>
+                          </div>
+                        )}
+
+                        {data.communityAffiliation?.name && (
+                          <div
+                            title={`Komunitas: ${data.communityAffiliation.name}`}
+                            className="inline-flex items-center gap-1 pl-0.5 pr-1.5 py-0.5 rounded-md bg-[#0B0C10]/85 border border-[#D8A93A]/45 backdrop-blur-[2px] max-w-[100%]"
+                          >
+                            {data.communityAffiliation.logoUrl ? (
+                              // eslint-disable-next-line @next/next/no-img-element
+                              <img
+                                src={data.communityAffiliation.logoUrl}
+                                alt={`Logo ${data.communityAffiliation.name}`}
+                                className={`${
+                                  isCompact ? "w-4 h-4" : "w-5 h-5"
+                                } rounded-[4px] object-cover shrink-0 bg-black/50`}
+                                onError={(e) => {
+                                  (e.target as HTMLImageElement).src = DESIGNED_TEAM_PLACEHOLDER;
+                                }}
+                              />
+                            ) : (
+                              <span
+                                className={`${
+                                  isCompact ? "w-4 h-4 text-[7px]" : "w-5 h-5 text-[8px]"
+                                } rounded-[4px] bg-[#D8A93A]/20 border border-[#D8A93A]/55 text-[#F6D776] font-heading font-extrabold flex items-center justify-center shrink-0`}
+                              >
+                                {data.communityAffiliation.name.slice(0, 2).toUpperCase()}
+                              </span>
+                            )}
+                            <span
+                              className={`font-heading font-bold uppercase tracking-wide text-[#F6D776] truncate leading-none ${
+                                isCompact ? "text-[8px] max-w-[62px]" : "text-[9px] max-w-[78px]"
+                              }`}
+                            >
+                              {data.communityAffiliation.name}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -854,12 +938,17 @@ export function EsportCard({
                         className="flex items-baseline justify-between gap-1 leading-none"
                       >
                         <span
-                          className={`font-heading font-bold uppercase tracking-wide ${
+                          className={`font-heading font-bold uppercase tracking-wide inline-flex items-baseline gap-1 ${
                             isCompact ? "text-[10px]" : "text-[11px]"
                           }`}
                           style={{ color: theme.labelInk }}
                         >
-                          {st.code}
+                          <span>{st.code}</span>
+                          {"weightLabel" in st && typeof st.weightLabel === "string" && st.weightLabel && (
+                            <span className="font-mono text-[7.5px] opacity-75">
+                              {st.weightLabel}
+                            </span>
+                          )}
                         </span>
                         <span
                           className={`font-heading font-extrabold tabular-nums ${
@@ -981,10 +1070,32 @@ export function EsportCard({
                     {row.label}
                   </span>
                   <span
-                    className="font-heading text-[12px] sm:text-[13px] font-bold uppercase tracking-wide truncate text-right"
+                    className="font-heading text-[12px] sm:text-[13px] font-bold uppercase tracking-wide truncate text-right inline-flex items-center justify-end gap-1.5 min-w-0"
                     style={{ color: theme.valueInk }}
                   >
-                    {row.val}
+                    {row.label === "AFILIASI" && showAffiliationEmblems ? (
+                      <>
+                        {data.team?.logoUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={data.team.logoUrl}
+                            alt={data.team.name}
+                            className="w-3.5 h-3.5 rounded-[3px] object-cover shrink-0 border border-white/20"
+                          />
+                        )}
+                        {data.communityAffiliation?.logoUrl && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={data.communityAffiliation.logoUrl}
+                            alt={data.communityAffiliation.name}
+                            className="w-3.5 h-3.5 rounded-[3px] object-cover shrink-0 border border-[#D8A93A]/45"
+                          />
+                        )}
+                        <span className="truncate">{row.val}</span>
+                      </>
+                    ) : (
+                      row.val
+                    )}
                   </span>
                 </div>
               ))}

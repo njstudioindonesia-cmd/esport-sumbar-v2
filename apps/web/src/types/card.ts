@@ -63,10 +63,16 @@ export interface UnifiedCardData {
   avatarUrl?: string;
   role?: string; // Player role (e.g. Roamer) or Coach role (e.g. Head Coach / Tactical Analyst)
 
-  // Team relationship
+  // Connected Ecosystem Affiliations (Team & Community badges shown on Player / Coach cards)
   team?: {
     name: string;
     logoUrl?: string;
+    slug?: string;
+  };
+  communityAffiliation?: {
+    name: string;
+    logoUrl?: string;
+    slug?: string;
   };
 
   // Coach specific

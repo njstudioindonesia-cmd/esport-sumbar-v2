@@ -203,3 +203,99 @@ export async function cropAndCompressToWebP(
     height: targetHeight,
   };
 }
+
+/**
+ * Kompresi & ubah ukuran gambar otomatis di browser (tanpa modal crop) sebelum dikirim ke Server Action.
+ * Menerima foto kamera HP hingga 12 MB, menghapus metadata EXIF/GPS via Canvas,
+ * lalu mengecilkannya ke WebP ringan (~60-220 KB) agar unggahan cepat (<300ms) dan anti HTTP 413.
+ */
+export async function compressImageFileForUpload(
+  file: File,
+  options?: {
+    maxWidth?: number;
+    maxHeight?: number;
+    quality?: number;
+    maxInputBytes?: number;
+  }
+): Promise<File> {
+  const maxWidth = options?.maxWidth ?? 1280;
+  const maxHeight = options?.maxHeight ?? 1280;
+  const quality = options?.quality ?? 0.82;
+  const maxInputBytes = options?.maxInputBytes ?? 12 * 1024 * 1024;
+
+  if (file.size > maxInputBytes) {
+    const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+    const limitMb = Math.round(maxInputBytes / (1024 * 1024));
+    throw new Error(
+      `Ukuran gambar (${sizeMb} MB) melebihi batas maksimal ${limitMb} MB. Harap pilih gambar lain.`
+    );
+  }
+
+  // Only compress browser-decodable raster images; return untouched if decoding fails (e.g. non-browser codec)
+  let objectUrl: string | null = null;
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      objectUrl = URL.createObjectURL(file);
+      const imageEl = new Image();
+      imageEl.onload = () => resolve(imageEl);
+      imageEl.onerror = () => reject(new Error("decode_failed"));
+      imageEl.src = objectUrl;
+    });
+
+    const natW = img.naturalWidth || img.width;
+    const natH = img.naturalHeight || img.height;
+    if (!natW || !natH) {
+      return file;
+    }
+
+    const scale = Math.min(1, maxWidth / natW, maxHeight / natH);
+    const targetW = Math.max(1, Math.round(natW * scale));
+    const targetH = Math.max(1, Math.round(natH * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+
+    let blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/webp", quality)
+    );
+    let outMime = "image/webp";
+    let outExt = "webp";
+
+    if (!blob || blob.type !== "image/webp") {
+      blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", quality)
+      );
+      outMime = "image/jpeg";
+      outExt = "jpg";
+    }
+
+    if (!blob) return file;
+
+    // Re-compress slightly if still > 900 KB
+    if (blob.size > 900 * 1024) {
+      const smaller = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, outMime, 0.7)
+      );
+      if (smaller) blob = smaller;
+    }
+
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "upload";
+    return new File([blob], `${baseName}.${outExt}`, {
+      type: outMime,
+      lastModified: Date.now(),
+    });
+  } catch {
+    return file;
+  } finally {
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+}

@@ -1,6 +1,6 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { validateImageMagicBytes } from "@/lib/security/magic-bytes";
 import {
   detectSafeEvidenceMime,
@@ -77,17 +77,35 @@ export async function uploadAvatarAction(formData: FormData): Promise<UploadAvat
         }
       }
 
-      // Ambil berkas lama untuk dihapus secara otomatis jika profil sudah ada
+      const admin = createAdminClient();
+
+      // Verifikasi izin pemilik/Co-Manager & ambil berkas lama jika profil sudah ada
       let oldUrl: string | null = null;
+      let existingSlug: string | null = null;
+      let existingEntityType: string | null = null;
       if (profileId && profileId !== "draft") {
-        const { data: currentProf } = await supabase
+        if (!isValidUuid(profileId)) {
+          return { success: false, error: "Identitas profil tidak valid." };
+        }
+        if (!isPlaceholder) {
+          const managerRole = await getProfileManagerRole(accountId, profileId);
+          if (!managerRole) {
+            return {
+              success: false,
+              error: "Akses ditolak: Anda tidak memiliki izin memperbarui media profil ini.",
+            };
+          }
+        }
+        const { data: currentProf } = await admin
           .from("profiles")
-          .select("avatar_url, cover_path")
+          .select("avatar_url, cover_path, slug, entity_type")
           .eq("id", profileId)
-          .single();
+          .maybeSingle();
 
         if (currentProf) {
           oldUrl = kind === "cover" ? currentProf.cover_path : currentProf.avatar_url;
+          existingSlug = currentProf.slug;
+          existingEntityType = currentProf.entity_type;
         }
       }
 
@@ -103,31 +121,47 @@ export async function uploadAvatarAction(formData: FormData): Promise<UploadAvat
           accountId,
           oldPublicUrl: oldUrl,
         },
-        supabase
+        admin
       );
 
       if (!mediaResult.success) {
         return { success: false, error: mediaResult.error };
       }
 
-      // Perbarui tabel profiles jika profileId valid
-      if (profileId && profileId !== "draft") {
+      // Perbarui tabel profiles dengan full publicUrl pada avatar_url & avatar_path secara konsisten
+      if (profileId && profileId !== "draft" && mediaResult.publicUrl) {
         const updateField =
           kind === "cover"
-            ? { cover_path: mediaResult.publicUrl }
-            : { avatar_url: mediaResult.publicUrl, avatar_path: mediaResult.storagePath };
+            ? { cover_url: mediaResult.publicUrl, cover_path: mediaResult.publicUrl }
+            : { avatar_url: mediaResult.publicUrl, avatar_path: mediaResult.publicUrl };
 
-        await supabase
-          .from("profiles")
+        const { error: updErr } = await (admin.from("profiles") as any)
           .update({
             ...updateField,
             updated_at: new Date().toISOString(),
           })
-          .eq("id", profileId)
-          .eq("account_id", accountId);
+          .eq("id", profileId);
 
-        revalidatePath(`/profile/${profileId}`);
+        if (updErr && kind === "cover") {
+          await admin
+            .from("profiles")
+            .update({
+              cover_path: mediaResult.publicUrl,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", profileId);
+        }
+
+        revalidatePath("/");
+        revalidatePath("/me");
+        revalidatePath("/me/card");
         revalidatePath("/me/cards");
+        revalidatePath("/me/edit");
+        revalidatePath("/explore");
+        revalidatePath(`/profile/${profileId}`);
+        if (existingSlug && existingEntityType) {
+          revalidatePath(`/${existingEntityType}/${existingSlug}`);
+        }
       }
 
       return {
@@ -314,14 +348,23 @@ export async function uploadGalleryPhotoAction(formData: FormData): Promise<Uplo
       };
     }
 
-    // 5. Unggah ke Bucket 'gallery'
+    // 5. Unggah ke Bucket 'gallery' menggunakan Admin Client (setelah otorisasi pemilik terverifikasi)
+    const admin = createAdminClient();
     const photoUuid = crypto.randomUUID();
-    const storagePath = `${accountId}/${profileId}/${photoUuid}.webp`;
+    const safeExt =
+      magicCheck.format === "png" ? "png" : magicCheck.format === "jpeg" ? "jpg" : "webp";
+    const safeMime =
+      magicCheck.format === "png"
+        ? "image/png"
+        : magicCheck.format === "jpeg"
+        ? "image/jpeg"
+        : "image/webp";
+    const storagePath = `${accountId}/${profileId}/${photoUuid}.${safeExt}`;
 
-    const { data: uploadData, error: uploadError } = await supabase.storage
+    const { data: uploadData, error: uploadError } = await admin.storage
       .from("gallery")
       .upload(storagePath, buffer, {
-        contentType: "image/webp",
+        contentType: safeMime,
         upsert: false,
       });
 
@@ -331,14 +374,14 @@ export async function uploadGalleryPhotoAction(formData: FormData): Promise<Uplo
       }
     }
 
-    const { data: publicUrlData } = supabase.storage
+    const { data: publicUrlData } = admin.storage
       .from("gallery")
       .getPublicUrl(uploadData?.path || storagePath);
 
     const publicUrl = publicUrlData.publicUrl;
 
     // 6. Simpan Metadata ke Tabel media_assets
-    const { data: assetRecord, error: dbError } = await supabase
+    const { data: assetRecord, error: dbError } = await admin
       .from("media_assets")
       .insert({
         profile_id: profileId,
@@ -523,8 +566,9 @@ export async function uploadEvidenceAction(formData: FormData): Promise<{
     const fileUuid = crypto.randomUUID();
     const storagePath = `${accountId}/${safeProfileSegment}/${fileUuid}.${safeExt}`;
 
-    // 5. Unggah ke Bucket Privat 'evidence'
-    const { error: uploadError } = await supabase.storage
+    // 5. Unggah ke Bucket Privat 'evidence' menggunakan Admin Client (setelah otorisasi pemilik terverifikasi)
+    const admin = createAdminClient();
+    const { error: uploadError } = await admin.storage
       .from("evidence")
       .upload(storagePath, buffer, {
         contentType: detectedMime,
@@ -536,7 +580,7 @@ export async function uploadEvidenceAction(formData: FormData): Promise<{
     }
 
     // 6. Terbitkan Signed URL berumur pendek (3600 detik / 1 jam)
-    const { data: signedData, error: signedError } = await supabase.storage
+    const { data: signedData, error: signedError } = await admin.storage
       .from("evidence")
       .createSignedUrl(storagePath, 3600);
 

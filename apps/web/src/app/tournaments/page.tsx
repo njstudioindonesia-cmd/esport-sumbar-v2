@@ -1,5 +1,6 @@
 import React from "react";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
@@ -15,23 +16,30 @@ export const metadata: Metadata = {
     "Daftar turnamen esport resmi Sumatera Barat oleh Event Organizer terdaftar, terhubung langsung dengan sistem rating OVR pemain, tim, dan pelatih.",
 };
 
-export default async function TournamentsPage() {
-  const [tournaments, premiumAds] = await Promise.all([
-    listPublicTournaments({ limit: 50 }),
-    getActiveAdsByPlacement(["tournaments_premium_top"]),
-  ]);
-
-  let hasOrganizerProfile = false;
+async function resolveHasOrganizerProfile(): Promise<boolean> {
   try {
+    const cookieStore = await cookies();
+    const hasAuthCookie = cookieStore
+      .getAll()
+      .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token") && c.value.length > 10);
+    if (!hasAuthCookie) return false;
+
     const supabase = await createClient();
     const { data: auth } = await supabase.auth.getUser();
-    if (auth?.user) {
-      const managed = await getManagedProfilesForAccount(auth.user.id);
-      hasOrganizerProfile = managed.some((p) => p.entityType === "organizer");
-    }
+    if (!auth?.user) return false;
+    const managed = await getManagedProfilesForAccount(auth.user.id);
+    return managed.some((p) => p.entityType === "organizer");
   } catch {
-    hasOrganizerProfile = false;
+    return false;
   }
+}
+
+export default async function TournamentsPage() {
+  const [tournaments, premiumAds, hasOrganizerProfile] = await Promise.all([
+    listPublicTournaments({ limit: 50 }),
+    getActiveAdsByPlacement(["tournaments_premium_top"]),
+    resolveHasOrganizerProfile(),
+  ]);
 
   return (
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans overflow-x-clip">

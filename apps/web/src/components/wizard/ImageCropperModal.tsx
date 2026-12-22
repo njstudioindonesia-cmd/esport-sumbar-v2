@@ -181,11 +181,14 @@ export function ImageCropperModal({
 
       setUploadProgress(65);
 
-      // 3. Susun FormData untuk Server Action
+      // 3. Susun FormData untuk Server Action (cocokkan ekstensi & MIME aktual hasil Canvas)
+      const isJpeg = blob.type === "image/jpeg";
+      const fileName = isJpeg ? "avatar.jpg" : "avatar.webp";
+      const mimeType = isJpeg ? "image/jpeg" : "image/webp";
       const formData = new FormData();
       formData.append(
         "file",
-        new File([blob], "avatar.webp", { type: "image/webp" })
+        new File([blob], fileName, { type: mimeType })
       );
       formData.append("kind", aspectRatioType === "cover" ? "cover" : "avatar");
 

@@ -14,21 +14,37 @@ import {
   Trophy,
   History,
   ArrowUpRight,
+  Building2,
+  CheckCircle2,
+  Loader2,
 } from "lucide-react";
 import { StatusBadge } from "@esport-sumbar/ui";
 import {
   getDashboardMetricsAction,
   type DashboardMetrics,
 } from "@/app/actions/dashboard";
-import { getAdminCache, setAdminCache } from "@/lib/cache/client-cache";
+import { decideOrganizationApprovalAction } from "@/app/actions/verification";
+import { getAdminCache, setAdminCache, invalidateAdminCache } from "@/lib/cache/client-cache";
+
+const ORG_TYPE_LABELS: Record<string, string> = {
+  organizer: "Event Organizer (EO)",
+  venue: "Venue / Warnet",
+  community: "Komunitas",
+  school: "Sekolah",
+  campus: "Kampus",
+};
 
 const EMPTY_METRICS: DashboardMetrics = {
   pendingVerifications: 0,
+  pendingOrgApprovals: 0,
+  pendingTournamentApprovals: 0,
   verifiedProfiles: 0,
   totalArticles: 0,
   totalReports: 0,
   totalAccounts: 0,
   totalProfiles: 0,
+  pendingOrgList: [],
+  pendingTournamentsList: [],
   recentQueue: [],
 };
 
@@ -41,6 +57,8 @@ export default function AdminDashboardPage() {
   const [isLoading, setIsLoading] = useState(() => !getAdminCache<DashboardMetrics>(CACHE_KEY));
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
+  const [approvingOrgId, setApprovingOrgId] = useState<string | null>(null);
+  const [quickToast, setQuickToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const loadMetrics = useCallback(async (force = false) => {
     const cached = !force ? getAdminCache<DashboardMetrics>(CACHE_KEY) : null;
@@ -73,6 +91,40 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     loadMetrics(false);
   }, [loadMetrics]);
+
+  const handleQuickApproveOrg = async (orgId: string, name: string, entityType: string) => {
+    setApprovingOrgId(orgId);
+    setQuickToast(null);
+    try {
+      const res = await decideOrganizationApprovalAction(
+        orgId,
+        "approved",
+        `Disetujui langsung dari Ringkasan Admin (${ORG_TYPE_LABELS[entityType] || entityType}).`
+      );
+      if (res.success) {
+        setQuickToast({
+          type: "ok",
+          text: `${name} (${ORG_TYPE_LABELS[entityType] || entityType}) berhasil disetujui dan aktif di ekosistem publik.`,
+        });
+        invalidateAdminCache("admin:dashboard:");
+        invalidateAdminCache("admin:verification:");
+        invalidateAdminCache("admin:nav:");
+        await loadMetrics(true);
+      } else {
+        setQuickToast({
+          type: "err",
+          text: res.error || "Gagal menyetujui pengajuan organisasi.",
+        });
+      }
+    } finally {
+      setApprovingOrgId(null);
+    }
+  };
+
+  const totalPendingActions =
+    (metrics.pendingOrgApprovals || 0) +
+    (metrics.pendingVerifications || 0) +
+    (metrics.pendingTournamentApprovals || 0);
 
   return (
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col lg:flex-row">
@@ -136,13 +188,13 @@ export default function AdminDashboardPage() {
           className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-y border-white/[0.09] bg-[#111319] divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08]"
         >
           <Link
-            href="/verification"
+            href={metrics.pendingOrgApprovals > 0 ? "/verification?tab=org" : "/verification"}
             prefetch={false}
             className="p-5 sm:p-6 flex flex-col gap-2 hover:bg-white/[0.025] transition-colors group"
           >
             <div className="flex items-center justify-between text-[#8B8F9C]">
               <span className="text-[11px] font-mono uppercase tracking-[0.12em] font-semibold">
-                Antrean Verifikasi
+                Pengajuan Menunggu
               </span>
               <ShieldCheck className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
             </div>
@@ -150,12 +202,17 @@ export default function AdminDashboardPage() {
               {isLoading ? (
                 <div className="h-9 w-16 rounded admin-skeleton" />
               ) : (
-                metrics.pendingVerifications
+                totalPendingActions
               )}
             </div>
             <div className="flex items-center justify-between text-xs text-[#8B8F9C] mt-1">
-              <span>Menunggu pemeriksaan tim</span>
-              <ArrowUpRight className="w-3.5 h-3.5 opacity-50 group-hover:opacity-100 group-hover:text-[#D8A93A] transition-opacity" />
+              <span>
+                {metrics.pendingOrgApprovals} EO/Venue &bull; {metrics.pendingVerifications} Lencana
+                {metrics.pendingTournamentApprovals > 0
+                  ? ` • ${metrics.pendingTournamentApprovals} Event`
+                  : ""}
+              </span>
+              <ArrowUpRight className="w-3.5 h-3.5 opacity-50 group-hover:opacity-100 group-hover:text-[#D8A93A] transition-opacity shrink-0" />
             </div>
           </Link>
 
@@ -236,6 +293,168 @@ export default function AdminDashboardPage() {
             </div>
           </Link>
         </section>
+
+        {quickToast && (
+          <div
+            className={`p-3.5 rounded-lg border text-xs flex items-center justify-between gap-3 ${
+              quickToast.type === "ok"
+                ? "bg-[#2BB673]/12 border-[#2BB673]/35 text-[#6EE7B7]"
+                : "bg-rose-500/12 border-rose-500/35 text-rose-200"
+            }`}
+          >
+            <span>{quickToast.text}</span>
+            <button
+              type="button"
+              onClick={() => setQuickToast(null)}
+              className="underline font-bold cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
+
+        {/* Actionable Live Submissions Strip: EO, Venue, Org & Tournament Approvals */}
+        {!isLoading &&
+          ((metrics.pendingOrgList && metrics.pendingOrgList.length > 0) ||
+            (metrics.pendingTournamentsList && metrics.pendingTournamentsList.length > 0)) && (
+            <section
+              aria-label="Pengajuan EO, Venue dan Turnamen Menunggu Persetujuan"
+              className="border-y border-[#D8A93A]/30 bg-[#14161D]/90 py-5 px-5 -mx-5 sm:mx-0 sm:rounded-xl sm:border flex flex-col gap-4"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-3.5">
+                <div className="flex items-center gap-2.5">
+                  <Building2 className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
+                  <div>
+                    <h2 className="font-display text-lg font-extrabold uppercase tracking-wide text-[#F7F6F2] leading-tight">
+                      Pengajuan Organisasi (EO / Venue) &amp; Event Menunggu Persetujuan
+                    </h2>
+                    <p className="text-xs text-[#A8ABB6]">
+                      Terhubung langsung dari pendaftaran EO, Venue, Komunitas, dan pengajuan Turnamen Rated.
+                    </p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3 text-xs font-bold">
+                  <Link
+                    href="/verification?tab=org"
+                    prefetch={false}
+                    className="text-[#D8A93A] hover:text-white inline-flex items-center gap-1"
+                  >
+                    <span>Kelola Semua Organisasi</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                  <Link
+                    href="/tournaments"
+                    prefetch={false}
+                    className="text-[#FF4D79] hover:text-white inline-flex items-center gap-1"
+                  >
+                    <span>Antrean Turnamen</span>
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                </div>
+              </div>
+
+              <div className="divide-y divide-white/[0.07]">
+                {(metrics.pendingOrgList || []).map((org) => (
+                  <div
+                    key={org.id}
+                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      {org.avatarUrl ? (
+                        <img
+                          src={org.avatarUrl}
+                          alt={org.displayName}
+                          className="w-9 h-9 rounded-lg object-cover border border-white/15 shrink-0"
+                        />
+                      ) : (
+                        <div className="w-9 h-9 rounded-lg bg-[#1C1F29] border border-[#D8A93A]/35 flex items-center justify-center text-xs font-extrabold text-[#D8A93A] shrink-0">
+                          {org.displayName.slice(0, 2).toUpperCase()}
+                        </div>
+                      )}
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm text-[#F7F6F2] truncate">
+                            {org.displayName}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-[#D8A93A]/15 border border-[#D8A93A]/40 text-[10px] font-mono font-bold uppercase text-[#F6D776]">
+                            {ORG_TYPE_LABELS[org.entityType] || org.entityType}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-amber-500/15 text-[10px] font-mono font-bold uppercase text-amber-300">
+                            Menunggu Persetujuan
+                          </span>
+                        </div>
+                        <span className="text-xs font-mono text-[#8B8F9C] block mt-0.5 truncate">
+                          {org.esportId} &bull; {org.region} &bull; {org.game}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      <button
+                        type="button"
+                        disabled={approvingOrgId === org.id}
+                        onClick={() =>
+                          handleQuickApproveOrg(org.id, org.displayName, org.entityType)
+                        }
+                        className="h-8 px-3 rounded-lg bg-[#2BB673]/20 hover:bg-[#2BB673]/30 border border-[#2BB673]/45 text-[#6EE7B7] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        {approvingOrgId === org.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        )}
+                        <span>Setujui</span>
+                      </button>
+                      <Link
+                        href="/verification?tab=org"
+                        prefetch={false}
+                        className="h-8 px-3 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-white/12 text-xs font-semibold text-[#F7F6F2] inline-flex items-center gap-1"
+                      >
+                        <span>Tinjau</span>
+                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                      </Link>
+                    </div>
+                  </div>
+                ))}
+
+                {(metrics.pendingTournamentsList || []).map((t) => (
+                  <div
+                    key={t.id}
+                    className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-lg bg-[#D91147]/15 border border-[#D91147]/40 flex items-center justify-center shrink-0">
+                        <Trophy className="w-4 h-4 text-[#FF4D79]" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-sm text-[#F7F6F2] truncate">
+                            {t.title}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-[#D91147]/15 border border-[#D91147]/40 text-[10px] font-mono font-bold uppercase text-[#FF4D79]">
+                            Event EO ({t.tier})
+                          </span>
+                        </div>
+                        <span className="text-xs font-mono text-[#8B8F9C] block mt-0.5 truncate">
+                          EO: {t.organizerName} &bull; {t.gameId.toUpperCase()} &bull; Menunggu
+                          Pengesahan Rating
+                        </span>
+                      </div>
+                    </div>
+
+                    <Link
+                      href="/tournaments"
+                      prefetch={false}
+                      className="h-8 px-3 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 self-end sm:self-center"
+                    >
+                      <span>Sahkan di Turnamen</span>
+                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </Link>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
         {/* Open Asymmetric Split: Queue List (8 cols) + Command Rail (4 cols) */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">

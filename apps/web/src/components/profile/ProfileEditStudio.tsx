@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { uploadProfileMediaAction } from "@/app/actions/profile-media";
 import { updateProfileAction, type ProfileSocialLinksInput } from "@/app/actions/profile";
+import { compressImageFileForUpload } from "@/lib/media/client-image";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
@@ -130,11 +131,11 @@ export function ProfileEditStudio({
     e.target.value = "";
     if (!file) return;
 
-    const maxBytes = kind === "cover" ? 4 * 1024 * 1024 : 2 * 1024 * 1024;
-    if (file.size > maxBytes) {
+    const maxInputBytes = 12 * 1024 * 1024; // Accept camera photos up to 12 MB, auto-compress in browser
+    if (file.size > maxInputBytes) {
       setMediaNotice({
         type: "error",
-        text: `Ukuran berkas melebihi batas maksimal ${kind === "cover" ? "4 MB" : "2 MB"}.`,
+        text: "Ukuran berkas awal melebihi 12 MB. Harap pilih gambar dengan ukuran lebih kecil.",
       });
       return;
     }
@@ -143,8 +144,15 @@ export function ProfileEditStudio({
     setMediaNotice(null);
 
     try {
+      const preparedFile = await compressImageFileForUpload(file, {
+        maxWidth: kind === "cover" ? 1440 : 720,
+        maxHeight: kind === "cover" ? 810 : 720,
+        quality: 0.82,
+        maxInputBytes,
+      });
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", preparedFile);
       formData.append("profileId", initialProfile.id);
       formData.append("kind", kind);
 
@@ -159,7 +167,7 @@ export function ProfileEditStudio({
           setCoverUrl(res.url);
           setMediaNotice({
             type: "success",
-            text: "Foto sampul berhasil diunggah dan langsung aktif di profil Anda.",
+            text: "Foto sampul berhasil dikompresi, diunggah, dan langsung aktif di profil Anda.",
           });
         } else {
           setAvatarUrl(res.url);
@@ -170,10 +178,13 @@ export function ProfileEditStudio({
         }
         router.refresh();
       }
-    } catch {
+    } catch (err: unknown) {
       setMediaNotice({
         type: "error",
-        text: "Terjadi kendala jaringan saat mengunggah gambar.",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Terjadi kendala jaringan saat mengunggah gambar.",
       });
     } finally {
       setUploadingKind(null);

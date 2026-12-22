@@ -1,5 +1,6 @@
 import React from "react";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { getPlatformStats } from "@/lib/services/stats";
 import { getLatestArticles } from "@/lib/services/news";
 import { getPublicProfilesList, getPublicProfileByAccountId } from "@/lib/services/public-profiles";
@@ -16,10 +17,24 @@ export const metadata: Metadata = {
     "Platform pusat data, kartu kolektor ESPORT ID, penyelenggaraan turnamen Event Organizer, dan sistem rating OVR terhubung Sumatera Barat.",
 };
 
-export default async function HomePage() {
-  const supabase = await createClient();
-  const { data: authData } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+async function resolveOptionalMyProfile() {
+  try {
+    const cookieStore = await cookies();
+    const hasAuthCookie = cookieStore
+      .getAll()
+      .some((c) => c.name.startsWith("sb-") && c.name.includes("-auth-token") && c.value.length > 10);
+    if (!hasAuthCookie) return null;
 
+    const supabase = await createClient();
+    const { data: authData } = await supabase.auth.getUser();
+    if (!authData?.user) return null;
+    return await getPublicProfileByAccountId(authData.user.id);
+  } catch {
+    return null;
+  }
+}
+
+export default async function HomePage() {
   const [
     stats,
     articles,
@@ -39,7 +54,7 @@ export default async function HomePage() {
     getActiveAdsByPlacement(["home_premium_prime", "home_top"]),
     getActiveAdsByPlacement(["home_standard_mid", "home_middle"]),
     getContentBlocks("home"),
-    authData?.user ? getPublicProfileByAccountId(authData.user.id) : Promise.resolve(null),
+    resolveOptionalMyProfile(),
     listPublicTournaments({ limit: 4 }),
     getLiveRatingLeaderboard({ entityType: "player", limit: 5 }),
   ]);

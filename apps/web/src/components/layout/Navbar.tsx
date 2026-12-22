@@ -85,9 +85,13 @@ export function Navbar() {
 
   useEffect(() => {
     const supabase = createClient();
-    supabase.auth.getUser().then(({ data }) => {
-      if (data?.user) {
-        setCurrentUser({ id: data.user.id, email: data.user.email || "" });
+    // Instant 0ms local session read for UI chrome (zero remote Auth HTTP RTT on every public page mount!)
+    supabase.auth.getSession().then(({ data }) => {
+      if (data?.session?.user) {
+        setCurrentUser({
+          id: data.session.user.id,
+          email: data.session.user.email || "",
+        });
       } else {
         setCurrentUser(null);
       }

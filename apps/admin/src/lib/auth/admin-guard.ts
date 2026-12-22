@@ -1,5 +1,10 @@
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import {
+  ADMIN_VERIFY_COOKIE,
+  verifyAdminCookieToken,
+} from "@/lib/auth/edge-token";
 
 export type AdminAuthResult =
   | {
@@ -73,15 +78,38 @@ const getSessionUserCached = cache(async () => {
 
 /**
  * Memverifikasi sesi pengguna aktif dan memastikan akun berstatus `platform_admin` aktif.
- * Menggunakan per-request React cache + short-TTL role cache (20 dtk) untuk operasi baca
- * agar navigasi antar modul admin responsif tanpa mengurangi keamanan.
- * Pass `{ fresh: true }` untuk mutasi sensitif bila ingin bypass cache peran.
+ * Fast-path (< 0.2ms, 0 HTTP roundtrip): untuk operasi BACA (`!options?.fresh`), verifikasi
+ * cookie `HttpOnly` HMAC-SHA256 berumur 60 detik (`esb_adm_v`) yang diterbitkan middleware/login.
+ * Semua mutasi sensitif wajib menyertakan `{ fresh: true }` agar memverifikasi langsung ke Auth & DB.
  */
 export async function requirePlatformAdmin(options?: {
   fresh?: boolean;
 }): Promise<AdminAuthResult> {
   try {
     const forceFresh = Boolean(options?.fresh);
+
+    // Ultra-fast cryptographic local verification for read-only Server Actions (eliminates 250-500ms Auth RTT)
+    if (!forceFresh) {
+      const hmacSecret = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
+      if (hmacSecret) {
+        try {
+          const cookieStore = await cookies();
+          const tokenVal = cookieStore.get(ADMIN_VERIFY_COOKIE)?.value;
+          const verified = await verifyAdminCookieToken(tokenVal, hmacSecret);
+          if (verified.valid && verified.userId) {
+            return {
+              ok: true,
+              adminId: verified.userId,
+              email: verified.email || "",
+              role: "platform_admin",
+            };
+          }
+        } catch {
+          // Fall through cleanly to live Supabase session verification
+        }
+      }
+    }
+
     const {
       data: { user },
       error: authErr,

@@ -20,7 +20,18 @@ import type {
 } from "./types";
 
 /**
- * Baseline constants for ESBR (ESPORT SUMBAR Rating) V1 Engine
+ * Official 4-Pillar OVR Weights (ESBR V2)
+ * OVR = (MEC * 0.40) + (PRF * 0.30) + (MAC * 0.20) + (MNT * 0.10)
+ */
+export const PLAYER_OVR_WEIGHTS = {
+  MEC: 0.4,
+  PRF: 0.3,
+  MAC: 0.2,
+  MNT: 0.1,
+} as const;
+
+/**
+ * Baseline constants for ESBR (ESPORT SUMBAR Rating) V2 Engine
  */
 export const ESBR_CONSTANTS = {
   INITIAL_POINTS: 1200,
@@ -45,11 +56,13 @@ export const TOURNAMENT_TIER_CONFIG: Record<TournamentTier, TournamentTierSpec> 
     kFactor: 0,
     tierWeight: 0,
     maxMatchDelta: 0,
+    performanceCeiling: 58,
+    maxPillarStep: 0,
     requiresVerifiedEo: false,
     requiresAdminApproval: false,
     podiumBonus: { first: 0, second: 0, thirdFourth: 0, mvp: 0 },
     description:
-      "Turnamen terbuka tanpa bobot rating resmi (EO belum terverifikasi atau mode latihan/fun match).",
+      "Turnamen terbuka tanpa bobot rating resmi (mode latihan, fun match, atau belum disahkan rated).",
   },
   tier_4_community: {
     id: "tier_4_community",
@@ -57,12 +70,14 @@ export const TOURNAMENT_TIER_CONFIG: Record<TournamentTier, TournamentTierSpec> 
     shortLabel: "Tier 4 Komunitas",
     kFactor: 20,
     tierWeight: 1.0,
-    maxMatchDelta: 24,
+    maxMatchDelta: 20,
+    performanceCeiling: 78,
+    maxPillarStep: 2,
     requiresVerifiedEo: true,
     requiresAdminApproval: false,
     podiumBonus: { first: 18, second: 10, thirdFourth: 5, mvp: 12 },
     description:
-      "Turnamen komunitas, kampus, sekolah, atau warnet yang diselenggarakan oleh EO terverifikasi.",
+      "Turnamen komunitas, kampus, sekolah, atau warnet oleh EO terverifikasi atau disahkan Admin.",
   },
   tier_3_regional: {
     id: "tier_3_regional",
@@ -70,12 +85,14 @@ export const TOURNAMENT_TIER_CONFIG: Record<TournamentTier, TournamentTierSpec> 
     shortLabel: "Tier 3 Regional",
     kFactor: 27,
     tierWeight: 1.35,
-    maxMatchDelta: 34,
+    maxMatchDelta: 26,
+    performanceCeiling: 85,
+    maxPillarStep: 2,
     requiresVerifiedEo: true,
     requiresAdminApproval: false,
     podiumBonus: { first: 24, second: 14, thirdFourth: 7, mvp: 16 },
     description:
-      "Kejuaraan tingkat Kota/Kabupaten se-Sumatera Barat oleh EO terverifikasi.",
+      "Kejuaraan tingkat Kota/Kabupaten se-Sumatera Barat oleh EO terverifikasi atau disahkan Admin.",
   },
   tier_2_provincial: {
     id: "tier_2_provincial",
@@ -83,7 +100,9 @@ export const TOURNAMENT_TIER_CONFIG: Record<TournamentTier, TournamentTierSpec> 
     shortLabel: "Tier 2 Provinsi",
     kFactor: 35,
     tierWeight: 1.75,
-    maxMatchDelta: 45,
+    maxMatchDelta: 34,
+    performanceCeiling: 92,
+    maxPillarStep: 3,
     requiresVerifiedEo: true,
     requiresAdminApproval: true,
     podiumBonus: { first: 32, second: 18, thirdFourth: 9, mvp: 21 },
@@ -96,7 +115,9 @@ export const TOURNAMENT_TIER_CONFIG: Record<TournamentTier, TournamentTierSpec> 
     shortLabel: "Tier 1 Pro",
     kFactor: 44,
     tierWeight: 2.2,
-    maxMatchDelta: 58,
+    maxMatchDelta: 42,
+    performanceCeiling: 99,
+    maxPillarStep: 3,
     requiresVerifiedEo: true,
     requiresAdminApproval: true,
     podiumBonus: { first: 40, second: 22, thirdFourth: 11, mvp: 26 },
@@ -110,7 +131,63 @@ export function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Expected win probability (Elo / Glicko core logistic curve)
+ * Exact Official 4-Pillar Player OVR Formula:
+ * OVR = round((MEC * 0.40) + (PRF * 0.30) + (MAC * 0.20) + (MNT * 0.10))
+ */
+export function computePlayerOvrFromFourPillars(sub: PlayerSubAttributes): number {
+  const weighted =
+    sub.MEC * PLAYER_OVR_WEIGHTS.MEC +
+    sub.PRF * PLAYER_OVR_WEIGHTS.PRF +
+    sub.MAC * PLAYER_OVR_WEIGHTS.MAC +
+    sub.MNT * PLAYER_OVR_WEIGHTS.MNT;
+  return Math.round(clamp(weighted, ESBR_CONSTANTS.MIN_OVR, ESBR_CONSTANTS.MAX_OVR));
+}
+
+/**
+ * Safely normalizes legacy 6-stat or partial JSONB sub_stats into the official 4-pillar format.
+ */
+export function normalizePlayerSubAttributes(
+  raw?: Partial<Record<string, number>> | PlayerSubAttributes | null,
+  fallbackOvr: number = ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR
+): PlayerSubAttributes {
+  const base = Math.round(clamp(fallbackOvr, ESBR_CONSTANTS.MIN_OVR, ESBR_CONSTANTS.MAX_OVR));
+  if (!raw || typeof raw !== "object") {
+    return { MEC: base, PRF: base, MAC: base, MNT: base };
+  }
+  const map = raw as Record<string, unknown>;
+
+  const pick = (v: unknown): number | null =>
+    typeof v === "number" && Number.isFinite(v) ? clamp(v, ESBR_CONSTANTS.MIN_OVR, ESBR_CONSTANTS.MAX_OVR) : null;
+
+  const mec = pick(map.MEC) ?? base;
+  const prf = pick(map.PRF) ?? pick(map.IMP) ?? base;
+
+  const legacyObj = pick(map.OBJ);
+  const legacyTwr = pick(map.TWR);
+  const mac =
+    pick(map.MAC) ??
+    (legacyObj !== null && legacyTwr !== null
+      ? (legacyObj + legacyTwr) / 2
+      : legacyObj ?? legacyTwr ?? base);
+
+  const legacyCon = pick(map.CON);
+  const legacyExp = pick(map.EXP);
+  const mnt =
+    pick(map.MNT) ??
+    (legacyCon !== null && legacyExp !== null
+      ? (legacyCon + legacyExp) / 2
+      : legacyCon ?? legacyExp ?? base);
+
+  return {
+    MEC: Math.round(clamp(mec, ESBR_CONSTANTS.MIN_OVR, ESBR_CONSTANTS.MAX_OVR)),
+    PRF: Math.round(clamp(prf, ESBR_CONSTANTS.MIN_OVR, ESBR_CONSTANTS.MAX_OVR)),
+    MAC: Math.round(clamp(mac, ESBR_CONSTANTS.MIN_OVR, ESBR_CONSTANTS.MAX_OVR)),
+    MNT: Math.round(clamp(mnt, ESBR_CONSTANTS.MIN_OVR, ESBR_CONSTANTS.MAX_OVR)),
+  };
+}
+
+/**
+ * Informational win probability curve (never used to subtract/drop player OVR).
  */
 export function calculateExpectedScore(ratingA: number, ratingB: number): number {
   const exponent = (ratingB - ratingA) / 400;
@@ -119,10 +196,6 @@ export function calculateExpectedScore(ratingA: number, ratingB: number): number
 
 /**
  * Sample confidence factor: prevents 1-win wonders from inflating to 90+ OVR.
- * 0 matches -> 0.00
- * 3 matches -> 0.39
- * 6 matches -> 0.63
- * 15 matches -> 0.92
  */
 export function calculateConfidenceFactor(matchesPlayed: number): number {
   const safeMatches = Math.max(0, matchesPlayed);
@@ -131,13 +204,10 @@ export function calculateConfidenceFactor(matchesPlayed: number): number {
 
 /**
  * Smooth calibrated mapping from ESBR Rating Points -> OVR (40 - 99)
- * with Bayesian shrinkage toward baseline (58) for low-sample players.
+ * Used for Team/Coach helpers and provisional reference calibration.
  */
 export function pointsToOvr(esbrPoints: number, matchesPlayed: number): number {
   const pts = clamp(esbrPoints, ESBR_CONSTANTS.MIN_POINTS, ESBR_CONSTANTS.MAX_POINTS);
-
-  // Calibrated curve:
-  // 800 -> ~50, 1000 -> ~58, 1200 -> 64, 1450 -> 74, 1700 -> 83, 1950 -> 91, 2250+ -> 97-99
   const rawOvr = 64 + ((pts - 1200) / 100) * 3.7;
   const boundedRaw = clamp(rawOvr, ESBR_CONSTANTS.MIN_OVR, ESBR_CONSTANTS.MAX_OVR);
 
@@ -156,11 +226,6 @@ export function pointsToOvr(esbrPoints: number, matchesPlayed: number): number {
 
 /**
  * Auto-sync Card Tier (Rookie, Contender, Elite, Legend) from OVR + Verified Gold Gate.
- * Approved Rule A3:
- * - Rookie: OVR 40-64 (or provisional < 3 matches)
- * - Contender: OVR 65-76 (or unverified accounts capped at Contender even if OVR >= 77)
- * - Elite: OVR 77-87 AND verified
- * - Legend: OVR 88-99 AND verified AND matchesPlayed >= 15
  */
 export function resolveCardRarityFromOvr(
   ovr: number,
@@ -188,8 +253,8 @@ export function resolveCardRarityFromOvr(
 }
 
 /**
- * Compute Individual Performance Index (IPI) modifier from optional EO stats.
- * Returns 0 when EO only inputs match result without individual stats (fair baseline).
+ * Compute Individual Performance telemetry from optional EO stats.
+ * Returns neutral 0 when EO only inputs match result without individual stats.
  */
 export function computeIndividualPerformanceDelta(
   stats?: OptionalPlayerMatchStats
@@ -209,19 +274,19 @@ export function computeIndividualPerformanceDelta(
 
   let derivedPerf = stats.performanceScore ?? null;
   if (derivedPerf === null && kdaRatio !== null) {
-    // Map KDA ~1.0 -> 5.0, ~2.5 -> 6.5, ~4.0 -> 8.0, ~6.0+ -> 9.2
-    derivedPerf = clamp(4.2 + Math.log2(kdaRatio + 1) * 1.9, 2.0, 9.8);
+    derivedPerf = clamp(4.4 + Math.log2(kdaRatio + 1) * 1.85, 2.5, 9.8);
   }
   if (derivedPerf === null && typeof stats.objectiveScore === "number") {
-    derivedPerf = clamp(3.0 + (stats.objectiveScore / 100) * 6.5, 2.0, 9.8);
+    derivedPerf = clamp(3.5 + (stats.objectiveScore / 100) * 6.0, 2.5, 9.8);
   }
 
   let delta = 0;
   if (derivedPerf !== null) {
-    delta += clamp((derivedPerf - 6.0) * 2.5, -8, 10);
+    // Non-punitive: exceptional play adds modest recognition without crashing rating on bad games
+    delta += clamp((derivedPerf - 5.5) * 1.6, 0, 8);
   }
   if (stats.isMvp) {
-    delta += 6;
+    delta += 4;
   }
 
   return {
@@ -232,60 +297,172 @@ export function computeIndividualPerformanceDelta(
 }
 
 /**
- * Update the 6 EA FC Player Sub-Attributes using exponential moving average (EMA)
- * so ratings feel responsive yet stable against noisy single matches.
+ * Balanced Event-Performance 4-Pillar Update (Anti-Drop, Anti-Spike, Zero Opponent Penalty)
+ * - Playing 1 game or losing NEVER drops a player's pillar or OVR below previous value.
+ * - Winning adjusts each pillar smoothly toward the event performance target with a strict
+ *   per-match step cap so progression stays steady and balanced without sudden spikes.
  */
 export function updatePlayerSubStats(
-  current: PlayerSubAttributes,
-  newOvr: number,
+  currentRaw: PlayerSubAttributes | Record<string, number>,
+  _referenceOvr: number,
   matchesPlayed: number,
   wins: number,
   outcome: "win" | "loss" | "draw",
-  stats?: OptionalPlayerMatchStats
+  stats?: OptionalPlayerMatchStats,
+  tier: TournamentTier = "tier_4_community",
+  eventScoreOverride?: number
 ): PlayerSubAttributes {
-  const alpha = matchesPlayed <= 5 ? 0.35 : 0.2;
-  const winRate = matchesPlayed > 0 ? wins / matchesPlayed : 0.5;
-  const { kdaRatio, perfScore } = computeIndividualPerformanceDelta(stats);
+  const spec = TOURNAMENT_TIER_CONFIG[tier] ?? TOURNAMENT_TIER_CONFIG.tier_4_community;
+  const current = normalizePlayerSubAttributes(
+    currentRaw as Record<string, number>,
+    _referenceOvr || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR
+  );
 
-  // Target values derived from match + optional telemetry
-  const perfTarget = perfScore !== null ? clamp(42 + perfScore * 5.6, 40, 99) : newOvr;
-  const kdaTarget =
-    kdaRatio !== null ? clamp(48 + Math.log2(kdaRatio + 1) * 15, 40, 99) : perfTarget;
-  const objTarget =
-    typeof stats?.objectiveScore === "number"
-      ? clamp(40 + stats.objectiveScore * 0.58, 40, 99)
+  if (spec.tierWeight === 0) {
+    return current;
+  }
+
+  const ceiling = spec.performanceCeiling;
+  const maxStep = spec.maxPillarStep;
+  const eventScore =
+    typeof eventScoreOverride === "number"
+      ? clamp(eventScoreOverride, 0, 1)
       : outcome === "win"
-      ? clamp(newOvr + 2, 40, 99)
-      : clamp(newOvr - 2, 40, 99);
+      ? 0.85
+      : outcome === "draw"
+      ? 0.55
+      : 0.3;
 
-  const conTarget = clamp(Math.round(45 + winRate * 46 + Math.min(8, matchesPlayed * 0.3)), 40, 99);
-  const expTarget = clamp(Math.round(44 + Math.min(54, Math.log2(matchesPlayed + 1) * 10.5)), 40, 99);
-  const twrTarget =
+  const { kdaRatio, perfScore } = computeIndividualPerformanceDelta(stats);
+  const winRate = matchesPlayed > 0 ? wins / matchesPlayed : 0.5;
+
+  // Base event target scaled smoothly by tier ceiling & actual event performance (NOT opponent rating!)
+  const baseEventTarget = clamp(
+    56 + (ceiling - 56) * (0.45 + 0.55 * eventScore),
+    ESBR_CONSTANTS.MIN_OVR,
+    ceiling
+  );
+
+  // 1. Mechanic (40%): KDA / combat efficiency / event baseline
+  const kdaTarget =
+    kdaRatio !== null
+      ? clamp(54 + Math.log2(kdaRatio + 1) * 14.5, ESBR_CONSTANTS.MIN_OVR, ceiling)
+      : null;
+  const perfMapped =
+    perfScore !== null
+      ? clamp(48 + perfScore * 5.1, ESBR_CONSTANTS.MIN_OVR, ceiling)
+      : null;
+
+  const mecTarget =
+    kdaTarget !== null && perfMapped !== null
+      ? clamp(kdaTarget * 0.6 + perfMapped * 0.4, ESBR_CONSTANTS.MIN_OVR, ceiling)
+      : kdaTarget ?? perfMapped ?? baseEventTarget;
+
+  // 2. Performance (30%): event result, analyst score, and MVP recognition
+  const mvpLift = stats?.isMvp ? 5 : 0;
+  const prfTarget = clamp(
+    (perfMapped !== null ? perfMapped * 0.65 + baseEventTarget * 0.35 : baseEventTarget) + mvpLift,
+    ESBR_CONSTANTS.MIN_OVR,
+    ceiling
+  );
+
+  // 3. Macro (20%): objective control, assists/team coordination, map/event control
+  const objMapped =
+    typeof stats?.objectiveScore === "number"
+      ? clamp(48 + stats.objectiveScore * 0.5, ESBR_CONSTANTS.MIN_OVR, ceiling)
+      : null;
+  const assistMapped =
     typeof stats?.assists === "number"
-      ? clamp(50 + Math.min(48, stats.assists * 3.8 + (outcome === "win" ? 8 : 0)), 40, 99)
-      : clamp(Math.round(newOvr * 0.75 + conTarget * 0.25), 40, 99);
+      ? clamp(56 + Math.min(34, stats.assists * 2.8) + (outcome === "win" ? 4 : 0), ESBR_CONSTANTS.MIN_OVR, ceiling)
+      : null;
+  const macTarget =
+    objMapped !== null && assistMapped !== null
+      ? clamp(objMapped * 0.65 + assistMapped * 0.35, ESBR_CONSTANTS.MIN_OVR, ceiling)
+      : objMapped ?? assistMapped ?? clamp(baseEventTarget - 1, ESBR_CONSTANTS.MIN_OVR, ceiling);
 
-  const blend = (prev: number, target: number) =>
-    Math.round(clamp(prev * (1 - alpha) + target * alpha, ESBR_CONSTANTS.MIN_OVR, ESBR_CONSTANTS.MAX_OVR));
+  // 4. Mentality (10%): resilience, consistency, tournament match composure
+  const expComposure = clamp(54 + Math.log2(matchesPlayed + 1) * 8.5, ESBR_CONSTANTS.MIN_OVR, ceiling);
+  const consistencyScore = clamp(52 + winRate * 36 + (stats?.isMvp ? 4 : 0), ESBR_CONSTANTS.MIN_OVR, ceiling);
+  const mntTarget = clamp(expComposure * 0.55 + consistencyScore * 0.45, ESBR_CONSTANTS.MIN_OVR, ceiling);
+
+  // Dampened learning rate: winners climb smoothly without spikes; losses stay protected (delta >= 0)
+  const alpha = outcome === "win" || eventScore >= 0.65 ? 0.16 : 0.08;
+  const lossCap = outcome === "loss" && eventScore < 0.45 ? 1 : maxStep;
+
+  const stepPillar = (prevVal: number, targetVal: number): number => {
+    const rawDelta = (targetVal - prevVal) * alpha;
+    // Strict Anti-Drop: 1 game or loss never drops earned pillar below prevVal
+    if (rawDelta <= 0.25) {
+      // On a clear win below ceiling, guarantee at least +1 balanced gain when target meaningfully exceeds prev
+      if (outcome === "win" && targetVal >= prevVal + 2 && prevVal < ceiling) {
+        return Math.min(ceiling, prevVal + 1);
+      }
+      return prevVal;
+    }
+    const boundedGain = clamp(Math.round(rawDelta), 0, lossCap);
+    // Avoid zero progress on a legitimate win when still below target ceiling
+    const finalGain =
+      boundedGain === 0 && outcome === "win" && targetVal > prevVal + 1 && prevVal < ceiling
+        ? 1
+        : boundedGain;
+    return Math.round(clamp(prevVal + finalGain, prevVal, ESBR_CONSTANTS.MAX_OVR));
+  };
 
   return {
-    MEC: blend(current.MEC, Math.round(perfTarget * 0.5 + kdaTarget * 0.5)),
-    IMP: blend(current.IMP, stats?.isMvp ? clamp(kdaTarget + 4, 40, 99) : kdaTarget),
-    OBJ: blend(current.OBJ, objTarget),
-    CON: blend(current.CON, conTarget),
-    EXP: Math.max(current.EXP, expTarget),
-    TWR: blend(current.TWR, twrTarget),
+    MEC: stepPillar(current.MEC, mecTarget),
+    PRF: stepPillar(current.PRF, prfTarget),
+    MAC: stepPillar(current.MAC, macTarget),
+    MNT: stepPillar(current.MNT, mntTarget),
+  };
+}
+
+/**
+ * Balanced Tournament Podium / MVP adjustment directly on the 4 pillars,
+ * keeping OVR strictly synchronized with (MEC*0.4 + PRF*0.3 + MAC*0.2 + MNT*0.1).
+ */
+export function applyPodiumBonusToFourPillars(
+  currentRaw: PlayerSubAttributes | Record<string, number>,
+  tier: TournamentTier,
+  placement: number,
+  isTournamentMvp = false
+): PlayerSubAttributes {
+  const spec = TOURNAMENT_TIER_CONFIG[tier] ?? TOURNAMENT_TIER_CONFIG.unrated;
+  const current = normalizePlayerSubAttributes(currentRaw as Record<string, number>);
+  if (spec.tierWeight === 0) return current;
+
+  const placementLift = placement === 1 ? 2 : placement === 2 ? 1 : placement === 3 || placement === 4 ? 1 : 0;
+  const tierExtra = spec.tierWeight >= 1.75 && placement === 1 ? 1 : 0;
+  const mvpLift = isTournamentMvp ? 1 : 0;
+  const totalLift = Math.min(3, placementLift + tierExtra);
+
+  const cap = spec.performanceCeiling;
+  const bump = (v: number, delta: number) =>
+    delta <= 0 ? v : Math.min(Math.max(v, cap), Math.min(ESBR_CONSTANTS.MAX_OVR, v + delta));
+
+  return {
+    MEC: bump(current.MEC, totalLift + mvpLift),
+    PRF: bump(current.PRF, totalLift + mvpLift),
+    MAC: bump(current.MAC, totalLift),
+    MNT: bump(current.MNT, Math.max(1, totalLift)),
   };
 }
 
 /**
  * Calculate Player Rating update for a Head-to-Head match (MOBA, FPS, Fighting, Sports).
+ * Strictly follows ESBR V2 4-Pillar Balanced Rules:
+ * - OVR = (MEC * 0.4) + (PRF * 0.3) + (MAC * 0.2) + (MNT * 0.1)
+ * - ZERO drop from 1 game or from opponent's rating gap
+ * - Balanced progression on wins without sudden spikes
  */
 export function computeHeadToHeadMatchRating(
   input: HeadToHeadMatchInput
 ): PlayerMatchRatingResult {
   const spec = TOURNAMENT_TIER_CONFIG[input.tier] ?? TOURNAMENT_TIER_CONFIG.unrated;
   const prev = input.playerState;
+  const normalizedPrevSub = normalizePlayerSubAttributes(
+    prev.subStats as unknown as Record<string, number>,
+    prev.ovr
+  );
 
   if (spec.kFactor === 0) {
     return {
@@ -302,7 +479,7 @@ export function computeHeadToHeadMatchRating(
         prev.matchesPlayed
       ),
       isProvisional: prev.matchesPlayed < ESBR_CONSTANTS.PROVISIONAL_MIN_MATCHES,
-      subStats: prev.subStats,
+      subStats: normalizedPrevSub,
       breakdown: {
         baseMatchDelta: 0,
         movMultiplier: 1,
@@ -314,40 +491,55 @@ export function computeHeadToHeadMatchRating(
   }
 
   const expected = calculateExpectedScore(prev.esbrPoints, input.opponentAveragePoints);
-  const actualScore = input.outcome === "win" ? 1 : input.outcome === "draw" ? 0.5 : 0;
-
   const scoreDiff =
     typeof input.scoreWinner === "number" && typeof input.scoreLoser === "number"
       ? Math.max(1, Math.abs(input.scoreWinner - input.scoreLoser))
       : 1;
   const movMultiplier =
-    input.outcome === "draw" ? 1.0 : clamp(1 + 0.12 * (scoreDiff - 1), 1.0, 1.3);
+    input.outcome === "draw" ? 1.0 : clamp(1 + 0.08 * (scoreDiff - 1), 1.0, 1.2);
 
-  const baseMatchDelta = spec.kFactor * movMultiplier * (actualScore - expected);
-  const { ipiDelta } = computeIndividualPerformanceDelta(input.individualStats);
+  // Event-performance score in [0, 1] — completely independent of opponent rating!
+  const eventScore =
+    input.outcome === "win"
+      ? clamp(0.82 + (movMultiplier - 1) * 0.5, 0.82, 0.95)
+      : input.outcome === "draw"
+      ? 0.55
+      : 0.28;
 
-  // Scale IPI modestly by tier weight so low-tier stat padding cannot overpower high-tier wins
-  const weightedIpi = ipiDelta * clamp(spec.tierWeight * 0.75, 0.75, 1.4);
-  const totalDelta = Math.round(
-    clamp(baseMatchDelta + weightedIpi, -spec.maxMatchDelta, spec.maxMatchDelta)
+  const newMatches = prev.matchesPlayed + 1;
+  const newWins = prev.wins + (input.outcome === "win" ? 1 : 0);
+
+  const subStats = updatePlayerSubStats(
+    normalizedPrevSub,
+    prev.ovr,
+    newMatches,
+    newWins,
+    input.outcome,
+    input.individualStats,
+    input.tier,
+    eventScore
   );
+
+  // Exact 4-pillar weighted OVR
+  const computedOvr = computePlayerOvrFromFourPillars(subStats);
+  const newOvr = Math.max(prev.ovr, computedOvr);
+  const newPeakOvr = Math.max(prev.peakOvr, newOvr);
+
+  // Balanced event ESBR points (never negative from opponent gap or 1-game loss)
+  const baseEventPts =
+    input.outcome === "win"
+      ? spec.kFactor * 0.45 * movMultiplier
+      : input.outcome === "draw"
+      ? spec.kFactor * 0.18
+      : 0;
+  const { ipiDelta } = computeIndividualPerformanceDelta(input.individualStats);
+  const weightedIpi = ipiDelta * clamp(spec.tierWeight * 0.5, 0.5, 1.1);
+  const totalDelta = Math.round(clamp(baseEventPts + weightedIpi, 0, spec.maxMatchDelta));
 
   const newPoints = clamp(
     prev.esbrPoints + totalDelta,
     ESBR_CONSTANTS.MIN_POINTS,
     ESBR_CONSTANTS.MAX_POINTS
-  );
-  const newMatches = prev.matchesPlayed + 1;
-  const newWins = prev.wins + (input.outcome === "win" ? 1 : 0);
-  const newOvr = pointsToOvr(newPoints, newMatches);
-  const newPeakOvr = Math.max(prev.peakOvr, newOvr);
-  const subStats = updatePlayerSubStats(
-    prev.subStats,
-    newOvr,
-    newMatches,
-    newWins,
-    input.outcome,
-    input.individualStats
   );
 
   return {
@@ -362,7 +554,7 @@ export function computeHeadToHeadMatchRating(
     isProvisional: newMatches < ESBR_CONSTANTS.PROVISIONAL_MIN_MATCHES,
     subStats,
     breakdown: {
-      baseMatchDelta: Math.round(baseMatchDelta * 10) / 10,
+      baseMatchDelta: Math.round(baseEventPts * 10) / 10,
       movMultiplier: Math.round(movMultiplier * 100) / 100,
       ipiDelta: Math.round(weightedIpi * 10) / 10,
       tierWeight: spec.tierWeight,
@@ -373,12 +565,17 @@ export function computeHeadToHeadMatchRating(
 
 /**
  * Calculate Player Rating update for Battle Royale multi-team lobbies (PUBG Mobile, Free Fire, etc.).
+ * Strictly obeys 4-pillar formula, zero single-game drop, and balanced anti-spike progression.
  */
 export function computeBattleRoyaleLobbyRating(
   input: BattleRoyaleLobbyInput
 ): PlayerMatchRatingResult {
   const spec = TOURNAMENT_TIER_CONFIG[input.tier] ?? TOURNAMENT_TIER_CONFIG.unrated;
   const prev = input.playerState;
+  const normalizedPrevSub = normalizePlayerSubAttributes(
+    prev.subStats as unknown as Record<string, number>,
+    prev.ovr
+  );
   const totalTeams = Math.max(2, input.totalTeamsInLobby);
   const safePlacement = clamp(input.placement, 1, totalTeams);
 
@@ -397,7 +594,7 @@ export function computeBattleRoyaleLobbyRating(
         prev.matchesPlayed
       ),
       isProvisional: prev.matchesPlayed < ESBR_CONSTANTS.PROVISIONAL_MIN_MATCHES,
-      subStats: prev.subStats,
+      subStats: normalizedPrevSub,
       breakdown: {
         baseMatchDelta: 0,
         movMultiplier: 1,
@@ -410,35 +607,40 @@ export function computeBattleRoyaleLobbyRating(
 
   // Normalized placement score in [0, 1]: 1st -> 1.0, middle -> 0.5, last -> 0.0
   const placementScore = (totalTeams - safePlacement) / (totalTeams - 1);
-  // Subtle kill bonus up to +0.15 normalized score
   const killBonusScore = clamp((input.teamKills ?? 0) * 0.015, 0, 0.15);
-  const actualScore = clamp(placementScore * 0.85 + killBonusScore, 0, 1);
+  const eventScore = clamp(placementScore * 0.85 + killBonusScore, 0, 1);
 
   const expected = calculateExpectedScore(prev.esbrPoints, input.lobbyAveragePoints);
-  const baseMatchDelta = spec.kFactor * (actualScore - expected);
-  const { ipiDelta } = computeIndividualPerformanceDelta(input.individualStats);
-  const weightedIpi = ipiDelta * clamp(spec.tierWeight * 0.75, 0.75, 1.4);
+  const newMatches = prev.matchesPlayed + 1;
+  const isTopQuarter = safePlacement <= Math.max(1, Math.ceil(totalTeams * 0.25));
+  const isTopHalf = safePlacement <= Math.max(1, Math.ceil(totalTeams * 0.5));
+  const newWins = prev.wins + (isTopQuarter ? 1 : 0);
 
-  const totalDelta = Math.round(
-    clamp(baseMatchDelta + weightedIpi, -spec.maxMatchDelta, spec.maxMatchDelta)
+  const subStats = updatePlayerSubStats(
+    normalizedPrevSub,
+    prev.ovr,
+    newMatches,
+    newWins,
+    isTopQuarter ? "win" : isTopHalf ? "draw" : "loss",
+    input.individualStats,
+    input.tier,
+    eventScore
   );
+
+  const computedOvr = computePlayerOvrFromFourPillars(subStats);
+  const newOvr = Math.max(prev.ovr, computedOvr);
+  const newPeakOvr = Math.max(prev.peakOvr, newOvr);
+
+  // Non-negative event points scaled smoothly by placement + kills + tier
+  const baseEventPts = eventScore >= 0.45 ? spec.kFactor * 0.5 * eventScore : 0;
+  const { ipiDelta } = computeIndividualPerformanceDelta(input.individualStats);
+  const weightedIpi = ipiDelta * clamp(spec.tierWeight * 0.5, 0.5, 1.1);
+  const totalDelta = Math.round(clamp(baseEventPts + weightedIpi, 0, spec.maxMatchDelta));
+
   const newPoints = clamp(
     prev.esbrPoints + totalDelta,
     ESBR_CONSTANTS.MIN_POINTS,
     ESBR_CONSTANTS.MAX_POINTS
-  );
-  const newMatches = prev.matchesPlayed + 1;
-  const isTopQuarter = safePlacement <= Math.max(1, Math.ceil(totalTeams * 0.25));
-  const newWins = prev.wins + (isTopQuarter ? 1 : 0);
-  const newOvr = pointsToOvr(newPoints, newMatches);
-  const newPeakOvr = Math.max(prev.peakOvr, newOvr);
-  const subStats = updatePlayerSubStats(
-    prev.subStats,
-    newOvr,
-    newMatches,
-    newWins,
-    isTopQuarter ? "win" : "loss",
-    input.individualStats
   );
 
   return {
@@ -453,7 +655,7 @@ export function computeBattleRoyaleLobbyRating(
     isProvisional: newMatches < ESBR_CONSTANTS.PROVISIONAL_MIN_MATCHES,
     subStats,
     breakdown: {
-      baseMatchDelta: Math.round(baseMatchDelta * 10) / 10,
+      baseMatchDelta: Math.round(baseEventPts * 10) / 10,
       movMultiplier: 1,
       ipiDelta: Math.round(weightedIpi * 10) / 10,
       tierWeight: spec.tierWeight,
@@ -511,11 +713,7 @@ export function applyInactivityDecay(
 
 /**
  * CONNECTED TEAM RATING ENGINE
- * Team OVR is mathematically linked to the active registered roster's Player Ratings!
- * Formula:
- * - Roster Core Power (65%): Top-5 active roster players weighted average (with small incomplete-roster penalty if < 3 players)
- * - Competitive Team Record (20%): Team ESBR match points & verified podiums
- * - Roster Synergy & Coaching (15%): Shared matches + active Coach OVR tactical impact
+ * Team OVR is mathematically linked to the active registered roster's 4-pillar Player Ratings!
  */
 export function computeConnectedTeamRating(
   input: ConnectedTeamRatingInput
@@ -524,7 +722,6 @@ export function computeConnectedTeamRating(
   const corePlayers = sortedPlayers.slice(0, 5);
   const activeCoreCount = corePlayers.length;
 
-  // Weighted average of core roster (top players carry slightly higher impact)
   let rosterAvgOvr = ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR;
   let rosterAvgPoints = ESBR_CONSTANTS.INITIAL_POINTS;
 
@@ -543,7 +740,6 @@ export function computeConnectedTeamRating(
     rosterAvgPoints = ptsSum / weightSum;
   }
 
-  // Incomplete roster penalty: teams with < 3 active players get modest cap so solo teams can't game team rankings
   const rosterCompletenessPenalty =
     activeCoreCount === 0 ? -8 : activeCoreCount === 1 ? -5 : activeCoreCount === 2 ? -2.5 : 0;
 
@@ -551,7 +747,6 @@ export function computeConnectedTeamRating(
     clamp(rosterAvgOvr + rosterCompletenessPenalty, ESBR_CONSTANTS.MIN_OVR, ESBR_CONSTANTS.MAX_OVR)
   );
 
-  // Team competitive performance score
   const teamWinRate =
     input.teamMatchesPlayed > 0 ? input.teamWins / input.teamMatchesPlayed : 0.5;
   const teamRecordOvr = pointsToOvr(input.teamEsbrPoints, input.teamMatchesPlayed);
@@ -560,7 +755,6 @@ export function computeConnectedTeamRating(
     clamp(teamRecordOvr * 0.65 + (45 + teamWinRate * 48) * 0.35 + podiumBoost, 40, 99)
   );
 
-  // Roster Synergy & Active Coach Support
   const synBonus = Math.min(18, input.sharedRosterMatches * 1.4);
   const synStat = Math.round(
     clamp(50 + synBonus + (activeCoreCount >= 5 ? 8 : activeCoreCount * 1.5), 40, 99)
@@ -571,7 +765,13 @@ export function computeConnectedTeamRating(
     : Math.round(clamp(52 + Math.min(12, input.teamMatchesPlayed * 0.6), 40, 72));
 
   const disStat = Math.round(
-    clamp(54 + (input.verificationStatus === "verified" ? 10 : 0) + Math.min(24, input.sharedRosterMatches * 1.2), 40, 99)
+    clamp(
+      54 +
+        (input.verificationStatus === "verified" ? 10 : 0) +
+        Math.min(24, input.sharedRosterMatches * 1.2),
+      40,
+      99
+    )
   );
   const expStat = Math.round(
     clamp(44 + Math.min(54, Math.log2(input.teamMatchesPlayed + 1) * 10.5), 40, 99)
@@ -619,11 +819,6 @@ export function computeConnectedTeamRating(
 /**
  * CONNECTED COACH RATING ENGINE
  * Coach OVR is mathematically linked to coached teams' win performance & roster player ΔOVR growth!
- * Formula:
- * - Coached Team Win & Tier Performance (40%)
- * - Roster Player Rating Growth ΔOVR (35%)
- * - Championship Podiums Led (15%)
- * - Experience & Coaching Discipline (10%)
  */
 export function computeConnectedCoachRating(
   input: ConnectedCoachRatingInput
@@ -657,11 +852,12 @@ export function computeConnectedCoachRating(
     Math.max(1, totalMatches);
 
   const avgGrowth =
-    input.coachedTeams.reduce((s, t) => s + t.avgRosterOvrGrowth * Math.max(1, t.matchesUnderCoach), 0) /
-    Math.max(1, totalMatches);
+    input.coachedTeams.reduce(
+      (s, t) => s + t.avgRosterOvrGrowth * Math.max(1, t.matchesUnderCoach),
+      0
+    ) / Math.max(1, totalMatches);
 
   const winStat = Math.round(clamp(42 + winRate * 48 + (weightedTeamOvr - 64) * 0.35, 40, 99));
-  // Player development: +0 ΔOVR -> 62, +5 ΔOVR -> 78, +10 ΔOVR -> 92
   const devStat = Math.round(clamp(62 + avgGrowth * 3.1, 40, 99));
   const ldrStat = Math.round(
     clamp(56 + Math.min(34, totalPodiums * 7.5) + (input.isCertified ? 5 : 0), 40, 99)
@@ -669,7 +865,14 @@ export function computeConnectedCoachRating(
   const expStat = Math.round(clamp(44 + Math.min(54, Math.log2(totalMatches + 1) * 10.5), 40, 99));
   const tacStat = Math.round(clamp(winStat * 0.55 + weightedTeamOvr * 0.45, 40, 99));
   const disStat = Math.round(
-    clamp(58 + (input.isCertified ? 8 : 0) + (input.verificationStatus === "verified" ? 6 : 0) + Math.min(20, totalMatches * 0.8), 40, 99)
+    clamp(
+      58 +
+        (input.isCertified ? 8 : 0) +
+        (input.verificationStatus === "verified" ? 6 : 0) +
+        Math.min(20, totalMatches * 0.8),
+      40,
+      99
+    )
   );
 
   const rawOvr =
@@ -741,16 +944,15 @@ export function computeOrganizerReputation(
     clamp(evtScore * 0.25 + ratScore * 0.3 + prtScore * 0.2 + repScore * 0.25, 50, 99)
   );
 
-  const rarityTier: RarityTier =
-    !input.isVerified
-      ? "rookie"
-      : ovr >= 88 && input.completedEvents >= 8
-      ? "legend"
-      : ovr >= 77 && input.completedEvents >= 3
-      ? "elite"
-      : ovr >= 65
-      ? "contender"
-      : "rookie";
+  const rarityTier: RarityTier = !input.isVerified
+    ? "rookie"
+    : ovr >= 88 && input.completedEvents >= 8
+    ? "legend"
+    : ovr >= 77 && input.completedEvents >= 3
+    ? "elite"
+    : ovr >= 65
+    ? "contender"
+    : "rookie";
 
   return {
     ovr,
@@ -765,15 +967,17 @@ export function computeOrganizerReputation(
 }
 
 /**
- * Helper to format any entity's sub-stats into an ordered 6-stat or 4-stat collector card grid.
+ * Helper to format any entity's sub-stats into an ordered collector card grid.
+ * Player cards display the official 4 weighted pillars (MEC 40%, PRF 30%, MAC 20%, MNT 10%).
  */
 export function formatStatsForCard(
   entityType: string,
-  subStats?: Record<string, number> | null,
-  fallbackOvr = 58
+  subStats?: Partial<Record<string, number>> | PlayerSubAttributes | null,
+  fallbackOvr: number = 58
 ): CardStatItem[] {
+  const statsMap = (subStats || {}) as Record<string, number | undefined>;
   const safe = (key: string, offset = 0) => {
-    const val = subStats?.[key];
+    const val = statsMap[key];
     if (typeof val === "number" && Number.isFinite(val)) {
       return Math.round(clamp(val, 40, 99));
     }
@@ -811,14 +1015,13 @@ export function formatStatsForCard(
     ];
   }
 
-  // Default: Player 6-Stat Collector Grid
+  // Player: Official 4-Pillar Balanced Grid (MEC 40%, PRF 30%, MAC 20%, MNT 10%)
+  const norm = normalizePlayerSubAttributes(subStats, fallbackOvr);
   return [
-    { code: "MEC", label: "Mechanics", value: safe("MEC", 1) },
-    { code: "IMP", label: "Impact", value: safe("IMP", 0) },
-    { code: "OBJ", label: "Objective", value: safe("OBJ", -1) },
-    { code: "CON", label: "Consistency", value: safe("CON", 0) },
-    { code: "EXP", label: "Experience", value: safe("EXP", -4) },
-    { code: "TWR", label: "Teamwork", value: safe("TWR", 1) },
+    { code: "MEC", label: "Mechanic", value: norm.MEC, weightLabel: "40%" },
+    { code: "PRF", label: "Performance", value: norm.PRF, weightLabel: "30%" },
+    { code: "MAC", label: "Macro", value: norm.MAC, weightLabel: "20%" },
+    { code: "MNT", label: "Mentality", value: norm.MNT, weightLabel: "10%" },
   ];
 }
 
@@ -827,11 +1030,17 @@ export function createInitialPlayerRatingState(
   verificationStatus?: string
 ): PlayerRatingState {
   const base = ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR;
+  const subStats: PlayerSubAttributes = {
+    MEC: base,
+    PRF: base,
+    MAC: base,
+    MNT: base,
+  };
   return {
     profileId,
     esbrPoints: ESBR_CONSTANTS.INITIAL_POINTS,
-    ovr: base,
-    peakOvr: base,
+    ovr: computePlayerOvrFromFourPillars(subStats),
+    peakOvr: computePlayerOvrFromFourPillars(subStats),
     matchesPlayed: 0,
     wins: 0,
     losses: 0,
@@ -840,13 +1049,6 @@ export function createInitialPlayerRatingState(
     podiumCount: 0,
     isProvisional: true,
     verificationStatus,
-    subStats: {
-      MEC: base,
-      IMP: base,
-      OBJ: base,
-      CON: base,
-      EXP: 48,
-      TWR: base,
-    },
+    subStats,
   };
 }

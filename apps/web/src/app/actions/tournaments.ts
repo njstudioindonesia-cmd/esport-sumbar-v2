@@ -204,11 +204,13 @@ export async function createTournamentAction(input: CreateTournamentInput) {
     let isRated = false;
     let ratingApprovalStatus: "not_applicable" | "pending_admin" | "approved" = "not_applicable";
 
-    if (!isVerifiedEo || requestedTier === "unrated") {
+    if (requestedTier === "unrated") {
       effectiveTier = "unrated";
       isRated = false;
       ratingApprovalStatus = "not_applicable";
-    } else if (tierSpec.requiresAdminApproval) {
+    } else if (!isVerifiedEo || tierSpec.requiresAdminApproval) {
+      // Connect EVERY rated tournament submission (including Open EO requesting Tier 1-4
+      // or Verified EO requesting Tier 1-2) directly to Admin /tournaments approval queue!
       effectiveTier = requestedTier;
       isRated = false;
       ratingApprovalStatus = "pending_admin";
@@ -303,10 +305,10 @@ export async function createTournamentAction(input: CreateTournamentInput) {
       ratingApprovalStatus,
       message:
         ratingApprovalStatus === "pending_admin"
-          ? "Turnamen diterbitkan. Persetujuan bobot Rating Tier 1/2 sedang menunggu pengesahan Admin ESPORT SUMBAR."
+          ? "Turnamen diterbitkan dan pengajuan bobot Rating ESBR telah dikirim ke Admin ESPORT SUMBAR untuk pengesahan resmi."
           : isRated
           ? "Turnamen Resmi Ber-Rating berhasil diterbitkan dan pendaftaran telah dibuka."
-          : "Turnamen Komunitas Terbuka berhasil diterbitkan (Non-Rated hingga profil EO terverifikasi).",
+          : "Turnamen Komunitas Terbuka (Non-Rated) berhasil diterbitkan dan pendaftaran telah dibuka.",
     };
   } catch (err: any) {
     return { success: false, error: err?.message || "Terjadi kesalahan saat membuat turnamen." };

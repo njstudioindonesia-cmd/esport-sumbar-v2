@@ -102,15 +102,15 @@ const JOURNEY_STEPS: JourneyStepSpec[] = [
     title: "Ikut Turnamen & Naikkan OVR",
     headline: "Ubah hasil pertandingan turnamen EO menjadi peringkat resmi",
     description:
-      "Daftar ke turnamen Solo maupun Tim yang diselenggarakan Event Organizer terdaftar. Setiap hasil pertandingan di turnamen ber-rating langsung mengalkulasi ulang ESBR Points, 6 atribut statistik, dan posisi klasemen Sumbar.",
+      "Daftar ke turnamen Solo maupun Tim yang diselenggarakan Event Organizer terdaftar. Setiap hasil pertandingan di turnamen ber-rating langsung mengalkulasi ulang OVR 4 pilar (Mechanic 40%, Performance 30%, Macro 20%, Mentality 10%) secara seimbang.",
     points: [
-      "Klasifikasi turnamen lengkap Tier 1 sampai Tier 4 dengan bobot K-Factor",
-      "Skor hibrida realistis dengan kalibrasi MVP dan kontribusi individu",
+      "Rumus OVR 4 Pilar: (Mech x 0,4) + (Perf x 0,3) + (Macro x 0,2) + (Mental x 0,1)",
+      "Rating tidak drop dari 1 game atau selisih rating lawan, progres menang seimbang",
       "Papan peringkat live untuk Atlet, Tim, Pelatih, dan Event Organizer",
     ],
     ctaLabel: "Lihat Turnamen Aktif",
     ctaHref: "/tournaments",
-    secondaryLabel: "Pelajari Rumus ESBR V1",
+    secondaryLabel: "Pelajari Rumus ESBR V2",
     secondaryHref: "/rating-rules",
   },
 ];
@@ -133,7 +133,7 @@ const ROLE_SPECS: RoleExplorerSpec[] = [
     label: "Atlet",
     tagline: "Pemain Kompetitif Sumatera Barat",
     summary:
-      "Miliki kartu kolektor Marawa Monolith resmi dengan 6 statistik (MEC, IMP, OBJ, CON, EXP, TWR), tergabung dalam roster tim resmi, dan bangun rekam jejak OVR dari setiap turnamen.",
+      "Miliki kartu kolektor Marawa Monolith resmi dengan 4 pilar statistik (MEC 40%, PRF 30%, MAC 20%, MNT 10%), emblem Tim & Komunitas terhubung, dan rekam jejak OVR seimbang dari setiap event.",
     highlights: [
       "Kartu 4 tier otomatis mengikuti perkembangan OVR dan status verifikasi",
       "Tercatat otomatis di papan peringkat per cabang game dan kota",
@@ -278,7 +278,7 @@ const HERO_TIER_PREVIEWS = [
         matchesPlayed: 18,
         wins: 14,
         losses: 4,
-        subStats: { MEC: 87, IMP: 86, OBJ: 84, CON: 85, EXP: 82, TWR: 86 },
+        subStats: { MEC: 87, PRF: 85, MAC: 84, MNT: 82 },
       },
     },
   },
@@ -300,7 +300,7 @@ const HERO_TIER_PREVIEWS = [
         matchesPlayed: 33,
         wins: 28,
         losses: 5,
-        subStats: { MEC: 96, IMP: 94, OBJ: 93, CON: 95, EXP: 91, TWR: 95 },
+        subStats: { MEC: 96, PRF: 94, MAC: 92, MNT: 91 },
       },
     },
   },

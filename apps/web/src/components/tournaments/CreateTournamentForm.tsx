@@ -33,6 +33,7 @@ import {
 } from "@esport-sumbar/domain";
 import { createTournamentAction } from "@/app/actions/tournaments";
 import { uploadTournamentBannerAction } from "@/app/actions/ad-media";
+import { compressImageFileForUpload } from "@/lib/media/client-image";
 import type { ManagedProfileSummary } from "@/lib/services/managed-profiles";
 import type { CustomRegistrationField, PrizeDistributionItem } from "@/lib/services/tournaments";
 
@@ -78,9 +79,7 @@ export function CreateTournamentForm({
   const approvalStatus = selectedOrg?.approvalStatus || "approved";
   const isApprovedEo = approvalStatus === "approved";
 
-  const [tier, setTier] = useState<TournamentTier>(
-    isVerifiedEo ? "tier_4_community" : "unrated"
-  );
+  const [tier, setTier] = useState<TournamentTier>("tier_4_community");
   const [entryType, setEntryType] = useState<TournamentEntryType>("team");
   const [format, setFormat] = useState<TournamentFormat>("single_elimination");
   const [seriesFormat, setSeriesFormat] = useState<SeriesFormat>("bo3");
@@ -119,15 +118,9 @@ export function CreateTournamentForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Auto-sync tier immediately when EO profile changes
+  // Keep selected tier when EO switches so approved Open EOs can still submit Rated requests to Admin
   const handleOrganizerChange = (nextOrgId: string) => {
     setOrganizerProfileId(nextOrgId);
-    const nextOrg = organizerProfiles.find((o) => o.id === nextOrgId);
-    if (nextOrg?.verificationStatus === "verified") {
-      setTier((prev) => (prev === "unrated" ? "tier_4_community" : prev));
-    } else {
-      setTier("unrated");
-    }
   };
 
   const handleFormatChange = (nextFormat: TournamentFormat) => {
@@ -144,10 +137,10 @@ export function CreateTournamentForm({
     if (!file) return;
 
     setBannerStatus(null);
-    if (file.size > 4 * 1024 * 1024) {
+    if (file.size > 12 * 1024 * 1024) {
       setBannerStatus({
         type: "err",
-        text: "Ukuran gambar melebihi batas maksimal 4 MB.",
+        text: "Ukuran gambar awal melebihi batas maksimal 12 MB.",
       });
       e.target.value = "";
       return;
@@ -155,8 +148,15 @@ export function CreateTournamentForm({
 
     setIsUploadingBanner(true);
     try {
+      const prepared = await compressImageFileForUpload(file, {
+        maxWidth: 1440,
+        maxHeight: 810,
+        quality: 0.82,
+        maxInputBytes: 12 * 1024 * 1024,
+      });
+
       const fd = new FormData();
-      fd.append("file", file);
+      fd.append("file", prepared);
       if (organizerProfileId) {
         fd.append("organizerProfileId", organizerProfileId);
       }
@@ -222,7 +222,7 @@ export function CreateTournamentForm({
         regionId: regionId || null,
         venueName: venueName || undefined,
         mode,
-        tier: isVerifiedEo ? tier : "unrated",
+        tier,
         entryType,
         format,
         seriesFormat,
@@ -570,10 +570,11 @@ export function CreateTournamentForm({
                 aria-hidden="true"
               />
               <span>
-                Profil EO terpilih saat ini berstatus{" "}
-                <strong>Open EO (Belum Terverifikasi Emas)</strong>. Anda tetap dapat membuat
-                turnamen lengkap sebagai <strong>Open / Non-Rated Event</strong>. Ajukan Verifikasi
-                Emas EO untuk mengaktifkan perhitungan Rating OVR Resmi (Tier 1 sampai 4).
+                Profil EO terpilih berstatus <strong>Open EO (Disetujui, Belum Lencana Emas)</strong>.
+                Anda tetap dapat memilih <strong>Tier 1-4 Ber-Rating</strong> dan pengajuannya akan
+                langsung terkirim ke antrean <strong>Admin ESPORT SUMBAR</strong> untuk disahkan
+                sebagai turnamen Rated resmi, atau pilih <strong>Unrated</strong> agar langsung aktif
+                tanpa pengesahan rating.
               </span>
             </div>
             <Link
@@ -596,18 +597,24 @@ export function CreateTournamentForm({
             </label>
             <select
               id="tourn-tier"
-              value={isVerifiedEo ? tier : "unrated"}
+              value={tier}
               onChange={(e) => setTier(e.target.value as TournamentTier)}
-              disabled={!isVerifiedEo}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A] disabled:opacity-60"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A]"
             >
               {Object.values(TOURNAMENT_TIER_CONFIG).map((spec) => (
                 <option key={spec.id} value={spec.id}>
                   {spec.label} ({spec.tierWeight}x Rating)
-                  {spec.requiresAdminApproval ? " - Butuh Pengesahan Admin" : ""}
+                  {spec.id !== "unrated" && (spec.requiresAdminApproval || !isVerifiedEo)
+                    ? " - Pengajuan ke Admin"
+                    : ""}
                 </option>
               ))}
             </select>
+            {tier !== "unrated" && (!isVerifiedEo || TOURNAMENT_TIER_CONFIG[tier]?.requiresAdminApproval) && (
+              <p className="mt-1.5 text-[11px] text-[#D8A93A] font-medium">
+                Pengajuan bobot Rating ESBR turnamen ini akan otomatis muncul di portal Admin ESPORT SUMBAR untuk disahkan.
+              </p>
+            )}
           </div>
 
           <div>

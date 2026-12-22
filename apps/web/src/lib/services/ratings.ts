@@ -1,17 +1,19 @@
 import { createAdminClient, createPublicServerClient } from "@/lib/supabase/server";
+import { getBulkActiveRelationsMap } from "@/lib/services/relations";
 import {
   ESBR_CONSTANTS,
   TOURNAMENT_TIER_CONFIG,
+  applyPodiumBonusToFourPillars,
   computeBattleRoyaleLobbyRating,
   computeConnectedCoachRating,
   computeConnectedTeamRating,
   computeHeadToHeadMatchRating,
   computeOrganizerReputation,
+  computePlayerOvrFromFourPillars,
   computePodiumBonusPoints,
   createInitialPlayerRatingState,
-  pointsToOvr,
+  normalizePlayerSubAttributes,
   resolveCardRarityFromOvr,
-  updatePlayerSubStats,
   type OptionalPlayerMatchStats,
   type PlayerRatingState,
   type TournamentTier,
@@ -42,6 +44,8 @@ export interface LeaderboardEntry {
   podiumCount: number;
   isProvisional: boolean;
   subStats: Record<string, number>;
+  teamAffiliation?: { name: string; logoUrl?: string; slug?: string };
+  communityAffiliation?: { name: string; logoUrl?: string; slug?: string };
 }
 
 interface RatingHistoryContext {
@@ -110,13 +114,16 @@ async function loadOrInitPlayerState(
   if (!ratingRow) return initial;
 
   const sub = (ratingRow.sub_stats_jsonb || {}) as Record<string, number>;
+  const fallbackOvr = Number(ratingRow.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR;
+  const normalizedSub = normalizePlayerSubAttributes(sub, fallbackOvr);
+  const syncedOvr = Number(ratingRow.ovr) || computePlayerOvrFromFourPillars(normalizedSub);
   return {
     profileId,
     esbrPoints: Number(ratingRow.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS,
-    ovr: Number(ratingRow.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
+    ovr: syncedOvr,
     peakOvr:
       Number(ratingRow.peak_ovr) ||
-      Number(ratingRow.ovr) ||
+      syncedOvr ||
       ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
     matchesPlayed: Number(ratingRow.matches_played) || 0,
     wins: Number(ratingRow.wins) || 0,
@@ -126,14 +133,7 @@ async function loadOrInitPlayerState(
     podiumCount: Number(ratingRow.podium_count) || 0,
     isProvisional: Boolean(ratingRow.is_provisional),
     verificationStatus: profileRow?.verification_status || "unverified",
-    subStats: {
-      MEC: Number(sub.MEC) || initial.subStats.MEC,
-      IMP: Number(sub.IMP) || initial.subStats.IMP,
-      OBJ: Number(sub.OBJ) || initial.subStats.OBJ,
-      CON: Number(sub.CON) || initial.subStats.CON,
-      EXP: Number(sub.EXP) || initial.subStats.EXP,
-      TWR: Number(sub.TWR) || initial.subStats.TWR,
-    },
+    subStats: normalizedSub,
   };
 }
 
@@ -746,10 +746,13 @@ export async function processHeadToHeadMatchRatings(params: {
         ? curr.base_team_esbr_points
         : ESBR_CONSTANTS.INITIAL_POINTS;
 
-    const expected = 1 / (1 + Math.pow(10, (oppAvg - prevBasePts) / 400));
-    const s = outcome === "win" ? 1 : outcome === "draw" ? 0.5 : 0;
-    const rawDelta = Math.round(tierSpec.kFactor * (s - expected));
-    const clampedDelta = Math.max(-tierSpec.maxMatchDelta, Math.min(tierSpec.maxMatchDelta, rawDelta));
+    const rawDelta =
+      outcome === "win"
+        ? Math.round(tierSpec.kFactor * 0.45)
+        : outcome === "draw"
+        ? Math.round(tierSpec.kFactor * 0.18)
+        : 0;
+    const clampedDelta = Math.max(0, Math.min(tierSpec.maxMatchDelta, rawDelta));
     const newBasePts = Math.min(
       ESBR_CONSTANTS.MAX_POINTS,
       Math.max(ESBR_CONSTANTS.MIN_POINTS, prevBasePts + clampedDelta)
@@ -927,9 +930,8 @@ export async function processBattleRoyaleLobbyRatings(params: {
       const placementScore = (totalTeams - safePlacement) / (totalTeams - 1);
       const killBonusScore = Math.min(0.15, Math.max(0, (entry.teamKills || 0) * 0.015));
       const actualScore = Math.min(1, Math.max(0, placementScore * 0.85 + killBonusScore));
-      const expected = 1 / (1 + Math.pow(10, (lobbyAvg - prevBasePts) / 400));
-      const rawDelta = Math.round(tierSpec.kFactor * (actualScore - expected));
-      const clampedDelta = Math.max(-tierSpec.maxMatchDelta, Math.min(tierSpec.maxMatchDelta, rawDelta));
+      const rawDelta = actualScore >= 0.45 ? Math.round(tierSpec.kFactor * 0.5 * actualScore) : 0;
+      const clampedDelta = Math.max(0, Math.min(tierSpec.maxMatchDelta, rawDelta));
       const newBasePts = Math.min(
         ESBR_CONSTANTS.MAX_POINTS,
         Math.max(ESBR_CONSTANTS.MIN_POINTS, prevBasePts + clampedDelta)
@@ -1005,17 +1007,14 @@ export async function applyTournamentPodiumBonuses(params: {
 
       const st = await loadOrInitPlayerState(admin, pid);
       const newPoints = Math.min(ESBR_CONSTANTS.MAX_POINTS, st.esbrPoints + bonus);
-      const effectiveMatches = Math.max(1, st.matchesPlayed);
-      const newOvr = pointsToOvr(newPoints, effectiveMatches);
-      const newRarity = resolveCardRarityFromOvr(newOvr, st.verificationStatus, st.matchesPlayed);
-      const newSubStats = updatePlayerSubStats(
+      const newSubStats = applyPodiumBonusToFourPillars(
         st.subStats,
-        newOvr,
-        effectiveMatches,
-        st.wins,
-        "win",
-        isMvp ? { isMvp: true } : undefined
+        params.tier,
+        item.placement,
+        isMvp
       );
+      const newOvr = Math.max(st.ovr, computePlayerOvrFromFourPillars(newSubStats));
+      const newRarity = resolveCardRarityFromOvr(newOvr, st.verificationStatus, st.matchesPlayed);
 
       const { error: ratingErr } = await admin.from("profile_ratings").upsert({
         profile_id: pid,
@@ -1105,17 +1104,14 @@ export async function applyTournamentPodiumBonuses(params: {
       const pid = params.mvpProfileId;
       const st = await loadOrInitPlayerState(admin, pid);
       const newPoints = Math.min(ESBR_CONSTANTS.MAX_POINTS, st.esbrPoints + mvpBonus);
-      const effectiveMatches = Math.max(1, st.matchesPlayed);
-      const newOvr = pointsToOvr(newPoints, effectiveMatches);
-      const newRarity = resolveCardRarityFromOvr(newOvr, st.verificationStatus, st.matchesPlayed);
-      const newSubStats = updatePlayerSubStats(
+      const newSubStats = applyPodiumBonusToFourPillars(
         st.subStats,
-        newOvr,
-        effectiveMatches,
-        st.wins,
-        "win",
-        { isMvp: true }
+        params.tier,
+        0,
+        true
       );
+      const newOvr = Math.max(st.ovr, computePlayerOvrFromFourPillars(newSubStats));
+      const newRarity = resolveCardRarityFromOvr(newOvr, st.verificationStatus, st.matchesPlayed);
 
       const { error: ratingErr } = await admin.from("profile_ratings").upsert({
         profile_id: pid,
@@ -1214,15 +1210,18 @@ export async function getLiveRatingLeaderboard(options?: {
     const ids = profiles.map((p: any) => p.id);
     const ratingMap = new Map<string, any>();
 
-    try {
-      const { data: ratings } = await supabase
+    const [ratingsRes, relationsMap] = await Promise.all([
+      supabase
         .from("profile_ratings")
         .select("*")
-        .in("profile_id", ids);
-      for (const r of ratings || []) ratingMap.set(r.profile_id, r);
-    } catch {
-      // Graceful before V4 migration runs
-    }
+        .in("profile_id", ids)
+        .then((res: any) => res, () => ({ data: [] })),
+      entityType === "player" || entityType === "coach"
+        ? getBulkActiveRelationsMap(ids).catch(() => new Map<string, any[]>())
+        : Promise.resolve(new Map<string, any[]>()),
+    ]);
+
+    for (const r of ratingsRes?.data || []) ratingMap.set(r.profile_id, r);
 
     const combined: LeaderboardEntry[] = profiles.map((p: any) => {
       const r = ratingMap.get(p.id);
@@ -1237,6 +1236,21 @@ export async function getLiveRatingLeaderboard(options?: {
 
       const ovr = Number(r?.ovr) || fallbackOvr;
       const esbrPoints = Number(r?.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS;
+      const rels = relationsMap.get(p.id) || [];
+      const activeTeam = rels.find(
+        (rel: any) =>
+          rel.otherProfile?.entityType === "team" &&
+          (rel.relationType === "anggota" || rel.relationType === "pelatih")
+      );
+      const activeComm = rels.find(
+        (rel: any) =>
+          rel.otherProfile?.entityType === "community" &&
+          (rel.relationType === "anggota" ||
+            rel.relationType === "naungan" ||
+            rel.relationType === "penasihat" ||
+            rel.relationType === "afiliasi")
+      );
+
       return {
         rank: 0,
         profileId: p.id,
@@ -1262,6 +1276,20 @@ export async function getLiveRatingLeaderboard(options?: {
         podiumCount: Number(r?.podium_count) || 0,
         isProvisional: r ? Boolean(r.is_provisional) : true,
         subStats: (r?.sub_stats_jsonb as Record<string, number>) || {},
+        teamAffiliation: activeTeam?.otherProfile
+          ? {
+              name: activeTeam.otherProfile.displayName,
+              logoUrl: activeTeam.otherProfile.avatarUrl || undefined,
+              slug: activeTeam.otherProfile.slug,
+            }
+          : undefined,
+        communityAffiliation: activeComm?.otherProfile
+          ? {
+              name: activeComm.otherProfile.displayName,
+              logoUrl: activeComm.otherProfile.avatarUrl || undefined,
+              slug: activeComm.otherProfile.slug,
+            }
+          : undefined,
       };
     });
 

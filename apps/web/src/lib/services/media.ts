@@ -168,14 +168,30 @@ export async function checkProfileStorageQuota(
   incomingSizeBytes: number = 0,
   client?: any
 ): Promise<QuotaCheckResult> {
+  // Skip DB UUID query strictly for onboarding "draft" uploads (prevents Postgres invalid uuid cast)
+  if (!profileId || profileId === "draft") {
+    return {
+      allowed: incomingSizeBytes <= DEFAULT_QUOTA_BYTES,
+      currentUsageBytes: 0,
+      quotaLimitBytes: DEFAULT_QUOTA_BYTES,
+      availableBytes: DEFAULT_QUOTA_BYTES,
+    };
+  }
+
   const supabase = client || createPublicServerClient();
 
   // 1. Ambil entity_type profil untuk menentukan batas kuota
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("id, entity_type")
-    .eq("id", profileId)
-    .single();
+  let profile: any = null;
+  try {
+    const res = await supabase
+      .from("profiles")
+      .select("id, entity_type")
+      .eq("id", profileId)
+      .single();
+    profile = res?.data || null;
+  } catch {
+    profile = null;
+  }
 
   const entityType = profile?.entity_type || "player";
   const quotaLimitBytes = STORAGE_QUOTAS_BYTES[entityType] || DEFAULT_QUOTA_BYTES;
@@ -334,19 +350,41 @@ export async function processAndUploadMedia(
     };
   }
 
-  // 3. Kompresi Sisi Server dengan Sharp
-  let compressedResult: CompressionResult;
+  // 3. Kompresi Sisi Server dengan Sharp (graceful pass-through fallback ke buffer tervalidasi bila codec Sharp gagal)
+  let uploadBuffer: Buffer | Uint8Array;
+  let uploadMime = "image/webp";
+  let uploadExt = "webp";
+  let finalSize = uint8Buffer.length;
+  let savingsPercent = 0;
+  let imgWidth: number | undefined;
+  let imgHeight: number | undefined;
+
   try {
-    compressedResult = await compressImageWithSharp(fileBuffer, purpose);
+    const compressedResult = await compressImageWithSharp(fileBuffer, purpose);
+    uploadBuffer = compressedResult.compressedBuffer;
+    finalSize = compressedResult.compressedSize;
+    savingsPercent = compressedResult.savingsPercent;
+    imgWidth = compressedResult.width;
+    imgHeight = compressedResult.height;
   } catch (err) {
-    return {
-      success: false,
-      error: `Gagal mengompresi gambar: ${err instanceof Error ? err.message : "Kesalahan internal Sharp"}`,
-    };
+    logger.warn("Sharp compression fallback ke gambar asli tervalidasi", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    uploadBuffer = Buffer.from(uint8Buffer);
+    if (magicCheck.format === "png") {
+      uploadMime = "image/png";
+      uploadExt = "png";
+    } else if (magicCheck.format === "jpeg") {
+      uploadMime = "image/jpeg";
+      uploadExt = "jpg";
+    } else {
+      uploadMime = "image/webp";
+      uploadExt = "webp";
+    }
   }
 
   // 4. Pemeriksaan Kuota Penyimpanan
-  const quota = await checkProfileStorageQuota(profileId, compressedResult.compressedSize, client);
+  const quota = await checkProfileStorageQuota(profileId, finalSize, client);
   if (!quota.allowed) {
     return {
       success: false,
@@ -355,22 +393,39 @@ export async function processAndUploadMedia(
   }
 
   // 5. Susun Lokasi Penyimpanan
-  const bucket = BUCKET_MAPPING[purpose];
+  const primaryBucket = BUCKET_MAPPING[purpose];
   const fileUuid = crypto.randomUUID();
   const timestamp = Date.now();
-  const storagePath = `${accountId}/${profileId}/${purpose}_${timestamp}_${fileUuid}.webp`;
+  const storagePath = `${accountId}/${profileId}/${purpose}_${timestamp}_${fileUuid}.${uploadExt}`;
 
-  const supabase = client || (await createClient());
+  const supabase = client || createAdminClient();
   const isPlaceholder = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").includes("placeholder");
 
-  // 6. Unggah ke Supabase Storage
-  const { data: uploadData, error: uploadError } = await supabase.storage
-    .from(bucket)
-    .upload(storagePath, compressedResult.compressedBuffer, {
-      contentType: "image/webp",
+  // 6. Unggah ke Supabase Storage (fallback otomatis ke 'public-media' jika 'avatars' mengalami kendala)
+  let usedBucket = primaryBucket;
+  let uploadRes = await supabase.storage
+    .from(primaryBucket)
+    .upload(storagePath, uploadBuffer, {
+      contentType: uploadMime,
       upsert: true,
       cacheControl: "31536000", // 1 tahun immutable cache
     });
+
+  if (uploadRes.error && !isPlaceholder && (purpose === "avatar" || purpose === "cover")) {
+    const fallbackRes = await supabase.storage
+      .from("public-media")
+      .upload(storagePath, uploadBuffer, {
+        contentType: uploadMime,
+        upsert: true,
+        cacheControl: "31536000",
+      });
+    if (!fallbackRes.error) {
+      usedBucket = "public-media";
+      uploadRes = fallbackRes;
+    }
+  }
+
+  const { data: uploadData, error: uploadError } = uploadRes;
 
   if (uploadError && !isPlaceholder) {
     return {
@@ -381,12 +436,12 @@ export async function processAndUploadMedia(
 
   // Dapatkan URL Publik
   const finalPath = uploadData?.path || storagePath;
-  const { data: publicUrlData } = supabase.storage.from(bucket).getPublicUrl(finalPath);
-  const newPublicUrl = publicUrlData?.publicUrl || `/mock-storage/${bucket}/${finalPath}`;
+  const { data: publicUrlData } = supabase.storage.from(usedBucket).getPublicUrl(finalPath);
+  const newPublicUrl = publicUrlData?.publicUrl || `/mock-storage/${usedBucket}/${finalPath}`;
 
   // 7. Hapus Berkas Lama Jika Penggantian (Avatar / Cover) & Publikasikan MediaReplaced
   if (oldPublicUrl && (purpose === "avatar" || purpose === "cover")) {
-    await deleteOldMediaFile(bucket, oldPublicUrl, supabase);
+    await deleteOldMediaFile(usedBucket, oldPublicUrl, supabase);
 
     // Kirim Peristiwa Domain MediaReplaced via Outbox
     try {
@@ -399,7 +454,7 @@ export async function processAndUploadMedia(
           mediaType: purpose === "cover" ? "banner" : "avatar",
           oldFileUrl: oldPublicUrl,
           newFileUrl: newPublicUrl,
-          fileSize: compressedResult.compressedSize,
+          fileSize: finalSize,
         },
       });
       await publishOutboxEvent(outboxEvt, supabase);
@@ -417,8 +472,8 @@ export async function processAndUploadMedia(
         path: newPublicUrl,
         caption: caption?.slice(0, 255) || "",
         sort_order: sortOrder || 0,
-        width: compressedResult.width,
-        height: compressedResult.height,
+        width: imgWidth,
+        height: imgHeight,
       });
     } catch (e) {
       logger.warn("Gagal mencatat baris media_assets galeri", { error: e });
@@ -429,8 +484,8 @@ export async function processAndUploadMedia(
     success: true,
     publicUrl: newPublicUrl,
     storagePath: finalPath,
-    fileSize: compressedResult.compressedSize,
-    savingsPercent: compressedResult.savingsPercent,
+    fileSize: finalSize,
+    savingsPercent,
   };
 }
 

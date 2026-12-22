@@ -123,6 +123,15 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
       (r.roleInRelation === "anggota" || r.roleInRelation === "pelatih")
   );
 
+  const activeCommunityRel = rawRelations.find(
+    (r) =>
+      r.targetProfile?.entityType === "community" &&
+      (r.roleInRelation === "anggota" ||
+        r.roleInRelation === "naungan" ||
+        r.roleInRelation === "penasihat" ||
+        r.roleInRelation === "afiliasi")
+  );
+
   const activePlayerRels = rawRelations.filter(
     (r) => r.targetProfile?.entityType === "player" && r.roleInRelation === "anggota"
   );
@@ -166,6 +175,12 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
 
   const activeTeamName =
     activeTeamRel?.targetProfile?.displayName || attrs.team_name || undefined;
+  const activeTeamLogoUrl = activeTeamRel?.targetProfile?.avatarUrl || undefined;
+  const activeTeamSlug = activeTeamRel?.targetProfile?.slug || undefined;
+
+  const activeCommunityName = activeCommunityRel?.targetProfile?.displayName || undefined;
+  const activeCommunityLogoUrl = activeCommunityRel?.targetProfile?.avatarUrl || undefined;
+  const activeCommunitySlug = activeCommunityRel?.targetProfile?.slug || undefined;
 
   const achievementsList = Array.isArray(profile.achievements)
     ? profile.achievements.map((a: any) => ({
@@ -242,7 +257,16 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
         ? profile.avatarUrl || profile.avatar_url || undefined
         : undefined,
     role: resolvedRole,
-    team: activeTeamName ? { name: activeTeamName } : undefined,
+    team: activeTeamName
+      ? { name: activeTeamName, logoUrl: activeTeamLogoUrl, slug: activeTeamSlug }
+      : undefined,
+    communityAffiliation: activeCommunityName
+      ? {
+          name: activeCommunityName,
+          logoUrl: activeCommunityLogoUrl,
+          slug: activeCommunitySlug,
+        }
+      : undefined,
     rosterCount:
       entityType === "team"
         ? { current: activePlayerRels.length, max: 7 }

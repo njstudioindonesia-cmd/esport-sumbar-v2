@@ -104,7 +104,8 @@ function isSafeHttpsLink(url?: string | null): url is string {
 }
 
 export default function AdminVerificationQueuePage() {
-  const [activeSection, setActiveSection] = useState<"org_approval" | "badge_queue">("badge_queue");
+  const [activeSection, setActiveSection] = useState<"org_approval" | "badge_queue">("org_approval");
+  const [userPickedSection, setUserPickedSection] = useState(false);
 
   // Organization Approval State
   const [organizations, setOrganizations] = useState<PendingOrganizationItem[]>([]);
@@ -196,12 +197,14 @@ export default function AdminVerificationQueuePage() {
   const fetchOrganizations = useCallback(async () => {
     invalidateAdminCache("admin:verification:");
     invalidateAdminCache("admin:dashboard:");
+    invalidateAdminCache("admin:nav:");
     await fetchAll(true);
   }, [fetchAll]);
 
   const fetchQueue = useCallback(async () => {
     invalidateAdminCache("admin:verification:");
     invalidateAdminCache("admin:dashboard:");
+    invalidateAdminCache("admin:nav:");
     await fetchAll(true);
   }, [fetchAll]);
 
@@ -228,6 +231,16 @@ export default function AdminVerificationQueuePage() {
   }, []);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      if (tab === "org") {
+        setActiveSection("org_approval");
+        setUserPickedSection(true);
+      } else if (tab === "badge") {
+        setActiveSection("badge_queue");
+        setUserPickedSection(true);
+      }
+    }
     fetchAll(false);
   }, [fetchAll]);
 
@@ -245,6 +258,16 @@ export default function AdminVerificationQueuePage() {
       ).length,
     [queueItems]
   );
+
+  // Auto-select whichever queue actually has pending items if admin hasn't explicitly clicked a tab
+  useEffect(() => {
+    if (userPickedSection || isLoading || orgLoading) return;
+    if (pendingOrgCount > 0) {
+      setActiveSection("org_approval");
+    } else if (pendingBadgeCount > 0) {
+      setActiveSection("badge_queue");
+    }
+  }, [userPickedSection, isLoading, orgLoading, pendingOrgCount, pendingBadgeCount]);
 
   const filteredOrgs = useMemo(() => {
     return organizations.filter((org) => {
@@ -443,7 +466,10 @@ export default function AdminVerificationQueuePage() {
         <div className="flex flex-wrap items-center gap-6 border-b border-white/[0.09]">
           <button
             type="button"
-            onClick={() => setActiveSection("org_approval")}
+            onClick={() => {
+              setUserPickedSection(true);
+              setActiveSection("org_approval");
+            }}
             className={`relative pb-3 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer ${
               activeSection === "org_approval"
                 ? "text-[#F7F6F2]"
@@ -468,7 +494,10 @@ export default function AdminVerificationQueuePage() {
 
           <button
             type="button"
-            onClick={() => setActiveSection("badge_queue")}
+            onClick={() => {
+              setUserPickedSection(true);
+              setActiveSection("badge_queue");
+            }}
             className={`relative pb-3 text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer ${
               activeSection === "badge_queue"
                 ? "text-[#F7F6F2]"

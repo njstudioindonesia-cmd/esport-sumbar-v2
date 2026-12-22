@@ -28,6 +28,8 @@ export interface TournamentTierSpec {
   kFactor: number;
   tierWeight: number;
   maxMatchDelta: number;
+  performanceCeiling: number;
+  maxPillarStep: number;
   requiresVerifiedEo: boolean;
   requiresAdminApproval: boolean;
   podiumBonus: {
@@ -43,15 +45,18 @@ export interface CardStatItem {
   code: string;
   label: string;
   value: number;
+  weightLabel?: string;
 }
 
+/**
+ * 4-Pillar Balanced Player Rating Attributes (ESBR V2)
+ * OVR = (MEC * 0.40) + (PRF * 0.30) + (MAC * 0.20) + (MNT * 0.10)
+ */
 export interface PlayerSubAttributes {
-  MEC: number; // Mechanics / Individual Skill
-  IMP: number; // Impact / KDA & Damage
-  OBJ: number; // Objective / Clutch
-  CON: number; // Consistency / Win Stability
-  EXP: number; // Competitive Experience
-  TWR: number; // Teamwork / Synergy
+  MEC: number; // Mechanic (Bobot 40%)
+  PRF: number; // Performance (Bobot 30%)
+  MAC: number; // Macro (Bobot 20%)
+  MNT: number; // Mentality (Bobot 10%)
 }
 
 export interface TeamSubAttributes {

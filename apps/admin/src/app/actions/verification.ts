@@ -213,7 +213,7 @@ export async function transitionVerificationAction(
   }
 
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) {
       return { success: false, error: auth.error };
     }
@@ -488,7 +488,7 @@ export async function decideOrganizationApprovalAction(
   error?: string;
 }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) {
       return { success: false, error: auth.error };
     }

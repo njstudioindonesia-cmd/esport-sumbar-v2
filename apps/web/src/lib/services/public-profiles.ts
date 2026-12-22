@@ -156,13 +156,39 @@ export async function getPublicProfileBySlug(
     }
 
     if (profileRecord) {
-      // 2. Ambil relasi aktif V3 (entity_relations) via getPublicProfileRelations
-      let groupedRelations: Record<string, ActiveRelationItem[]> = {};
-      try {
-        groupedRelations = await getPublicProfileRelations(profileRecord.id);
-      } catch (e) {
-        console.warn("Failed to fetch relations:", e);
-      }
+      // 2-5. Parallel fetch of relations, achievements, gallery, live ESBR rating, and ownership
+      // (eliminates 4 sequential DB waterfalls on every public profile visit!)
+      const [
+        groupedRelations,
+        achievementsRes,
+        galleryRes,
+        ratingRes,
+        mgrRole,
+      ] = await Promise.all([
+        getPublicProfileRelations(profileRecord.id).catch(() => ({} as Record<string, ActiveRelationItem[]>)),
+        supabase
+          .from("achievements")
+          .select("id, title, event_name, placement, event_date, level, validation_status")
+          .eq("profile_id", profileRecord.id)
+          .order("event_date", { ascending: false })
+          .then((res) => res, () => ({ data: [] })),
+        supabase
+          .from("media_assets")
+          .select("id, path, caption, sort_order")
+          .eq("profile_id", profileRecord.id)
+          .eq("kind", "gallery")
+          .order("sort_order", { ascending: true })
+          .then((res) => res, () => ({ data: [] })),
+        (supabase as any)
+          .from("profile_ratings")
+          .select("*")
+          .eq("profile_id", profileRecord.id)
+          .maybeSingle()
+          .then((res: any) => res, () => ({ data: null })),
+        currentUserId && currentUserId !== profileRecord.account_id
+          ? getProfileManagerRole(currentUserId, profileRecord.id).catch(() => null)
+          : Promise.resolve(null),
+      ]);
 
       const allRelationsList: ActiveRelationItem[] = Object.values(groupedRelations).flat();
       const mappedRelations = allRelationsList.map((item) => ({
@@ -181,75 +207,42 @@ export async function getPublicProfileBySlug(
         },
       }));
 
-      // 3. Ambil prestasi (mendukung skema kolom event_date / validation_status V3)
-      let mappedAchievements: NonNullable<UnifiedProfileDetail["achievements"]> = [];
-      try {
-        const { data: achievementsData } = await supabase
-          .from("achievements")
-          .select("id, title, event_name, placement, event_date, level, validation_status")
-          .eq("profile_id", profileRecord.id)
-          .order("event_date", { ascending: false });
+      const mappedAchievements: NonNullable<UnifiedProfileDetail["achievements"]> = (
+        achievementsRes?.data || []
+      ).map((a: any) => ({
+        id: a.id,
+        title: a.title,
+        eventName: a.event_name || a.title,
+        placement: a.placement || "Peserta",
+        year: a.event_date ? new Date(a.event_date).getFullYear() : new Date().getFullYear(),
+        level: (a.level || "province") as "district" | "province" | "national" | "international",
+        isVerified: a.validation_status === "validated",
+      }));
 
-        mappedAchievements = (achievementsData || []).map((a: any) => ({
-          id: a.id,
-          title: a.title,
-          eventName: a.event_name || a.title,
-          placement: a.placement || "Peserta",
-          year: a.event_date ? new Date(a.event_date).getFullYear() : new Date().getFullYear(),
-          level: (a.level || "province") as "district" | "province" | "national" | "international",
-          isVerified: a.validation_status === "validated",
-        }));
-      } catch {
-        mappedAchievements = [];
-      }
+      const galleryData = galleryRes?.data || [];
 
-      // 4. Ambil galeri media
-      const { data: galleryData } = await supabase
-        .from("media_assets")
-        .select("id, path, caption, sort_order")
-        .eq("profile_id", profileRecord.id)
-        .eq("kind", "gallery")
-        .order("sort_order", { ascending: true });
-
-      // 4b. Ambil rating ESBR live (graceful fallback bila migrasi V4 belum dijalankan)
       let ratingSummary: ProfileRatingSummary | undefined;
-      try {
-        const { data: ratingRow } = await (supabase as any)
-          .from("profile_ratings")
-          .select("*")
-          .eq("profile_id", profileRecord.id)
-          .maybeSingle();
-
-        if (ratingRow) {
-          ratingSummary = {
-            ovr: Number(ratingRow.ovr) || 58,
-            esbrPoints: Number(ratingRow.esbr_points) || 1200,
-            peakOvr: Number(ratingRow.peak_ovr) || Number(ratingRow.ovr) || 58,
-            matchesPlayed: Number(ratingRow.matches_played) || 0,
-            wins: Number(ratingRow.wins) || 0,
-            losses: Number(ratingRow.losses) || 0,
-            draws: Number(ratingRow.draws) || 0,
-            mvpCount: Number(ratingRow.mvp_count) || 0,
-            podiumCount: Number(ratingRow.podium_count) || 0,
-            isProvisional: Boolean(ratingRow.is_provisional),
-            subStats: (ratingRow.sub_stats_jsonb as Record<string, number>) || {},
-            lastMatchAt: ratingRow.last_match_at || null,
-          };
-        }
-      } catch {
-        ratingSummary = undefined;
+      const ratingRow = ratingRes?.data;
+      if (ratingRow) {
+        ratingSummary = {
+          ovr: Number(ratingRow.ovr) || 58,
+          esbrPoints: Number(ratingRow.esbr_points) || 1200,
+          peakOvr: Number(ratingRow.peak_ovr) || Number(ratingRow.ovr) || 58,
+          matchesPlayed: Number(ratingRow.matches_played) || 0,
+          wins: Number(ratingRow.wins) || 0,
+          losses: Number(ratingRow.losses) || 0,
+          draws: Number(ratingRow.draws) || 0,
+          mvpCount: Number(ratingRow.mvp_count) || 0,
+          podiumCount: Number(ratingRow.podium_count) || 0,
+          isProvisional: Boolean(ratingRow.is_provisional),
+          subStats: (ratingRow.sub_stats_jsonb as Record<string, number>) || {},
+          lastMatchAt: ratingRow.last_match_at || null,
+        };
       }
 
-      // 5. Cek kepemilikan atau hak Co-Manager
-      let isOwner = false;
-      if (currentUserId) {
-        if (currentUserId === profileRecord.account_id) {
-          isOwner = true;
-        } else {
-          const mgrRole = await getProfileManagerRole(currentUserId, profileRecord.id);
-          isOwner = Boolean(mgrRole);
-        }
-      }
+      const isOwner = Boolean(
+        currentUserId && (currentUserId === profileRecord.account_id || Boolean(mgrRole))
+      );
 
       return {
         id: profileRecord.id,
