@@ -1188,23 +1188,36 @@ export async function getLiveRatingLeaderboard(options?: {
   const limit = Math.min(100, options?.limit || 50);
 
   try {
-    let profileQuery = supabase
-      .from("public_profiles")
-      .select(
-        "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, rarity_tier, verification_status, attributes"
-      )
-      .eq("entity_type", entityType)
-      .eq("is_demo", false)
-      .limit(limit * 2);
+    const runLeaderboardQuery = async (withApprovalFilter: boolean) => {
+      let profileQuery = supabase
+        .from("public_profiles")
+        .select(
+          "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, rarity_tier, verification_status, attributes"
+        )
+        .eq("entity_type", entityType)
+        .eq("is_demo", false)
+        .limit(limit * 2);
 
-    if (options?.gameId && options.gameId !== "all") {
-      profileQuery = profileQuery.eq("main_game_id", options.gameId);
-    }
-    if (options?.regionCode && options.regionCode !== "all") {
-      profileQuery = profileQuery.eq("region_code", options.regionCode);
-    }
+      if (withApprovalFilter) {
+        profileQuery = profileQuery.or("approval_status.is.null,approval_status.eq.approved");
+      }
+      if (options?.gameId && options.gameId !== "all") {
+        profileQuery = profileQuery.eq("main_game_id", options.gameId);
+      }
+      if (options?.regionCode && options.regionCode !== "all") {
+        profileQuery = profileQuery.eq("region_code", options.regionCode);
+      }
+      return profileQuery;
+    };
 
-    const { data: profiles } = await profileQuery;
+    let { data: profiles, error: profErr } = await runLeaderboardQuery(true);
+    if (
+      profErr &&
+      (profErr.code === "42703" || String(profErr.message || "").includes("approval_status"))
+    ) {
+      const retry = await runLeaderboardQuery(false);
+      profiles = retry.data;
+    }
     if (!profiles || profiles.length === 0) return [];
 
     const ids = profiles.map((p: any) => p.id);

@@ -389,59 +389,49 @@ export async function getPublicProfilesList(
 
   try {
     const supabase = createPublicServerClient();
-    let query = supabase
-      .from("public_profiles")
-      .select("*", { count: "exact" });
-
-    // Filter flag SHOW_DEMO_DATA
-    if (!FLAGS.SHOW_DEMO_DATA) {
-      query = query.eq("is_demo", false);
-    }
-
-    if (options?.entityType) {
-      query = query.eq("entity_type", options.entityType);
-    }
-
-    if (options?.regionCode) {
-      query = query.eq("region_code", options.regionCode);
-    }
-
-    if (options?.gameId) {
-      query = query.eq("main_game_id", options.gameId);
-    }
-
-    if (options?.verificationStatus) {
-      query = query.eq("verification_status", options.verificationStatus);
-    }
-
-    if (options?.rarityTier) {
-      query = query.eq("rarity_tier", options.rarityTier);
-    }
-
-    if (options?.search) {
-      const s = sanitizePostgrestSearch(options.search);
-      if (s) {
-        query = query.or(`display_name.ilike.%${s}%,ign.ilike.%${s}%,esport_id.ilike.%${s}%`);
+    // Exclude organizations still awaiting Admin approval (pending_approval / rejected) from public listings
+    const runListQuery = async (withApprovalFilter: boolean) => {
+      let q = supabase.from("public_profiles").select("*", { count: "exact" });
+      if (!FLAGS.SHOW_DEMO_DATA) q = q.eq("is_demo", false);
+      if (withApprovalFilter) {
+        q = (q as any).or("approval_status.is.null,approval_status.eq.approved");
       }
+      if (options?.entityType) q = q.eq("entity_type", options.entityType);
+      if (options?.regionCode) q = q.eq("region_code", options.regionCode);
+      if (options?.gameId) q = q.eq("main_game_id", options.gameId);
+      if (options?.verificationStatus) q = q.eq("verification_status", options.verificationStatus);
+      if (options?.rarityTier) q = q.eq("rarity_tier", options.rarityTier);
+      if (options?.search) {
+        const s = sanitizePostgrestSearch(options.search);
+        if (s) {
+          q = q.or(`display_name.ilike.%${s}%,ign.ilike.%${s}%,esport_id.ilike.%${s}%`);
+        }
+      }
+      switch (options?.sortBy) {
+        case "completeness":
+          q = q.order("completeness_score", { ascending: false });
+          break;
+        case "name":
+          q = q.order("display_name", { ascending: true });
+          break;
+        case "newest":
+        default:
+          q = q.order("created_at", { ascending: false });
+          break;
+      }
+      return q.range(offset, offset + limit - 1);
+    };
+
+    let { data, count, error } = await runListQuery(true);
+    if (
+      error &&
+      (error.code === "42703" || String(error.message || "").includes("approval_status"))
+    ) {
+      const fallbackRes = await runListQuery(false);
+      data = fallbackRes.data;
+      count = fallbackRes.count;
+      error = fallbackRes.error;
     }
-
-    // Sorting
-    switch (options?.sortBy) {
-      case "completeness":
-        query = query.order("completeness_score", { ascending: false });
-        break;
-      case "name":
-        query = query.order("display_name", { ascending: true });
-        break;
-      case "newest":
-      default:
-        query = query.order("created_at", { ascending: false });
-        break;
-    }
-
-    query = query.range(offset, offset + limit - 1);
-
-    const { data, count, error } = await query;
 
     if (!error && data) {
       if (data.length === 0 && !FLAGS.SHOW_DEMO_DATA) {
@@ -456,39 +446,33 @@ export async function getPublicProfilesList(
 
       if (data.length > 0) {
         const profileIds = data.map((p: any) => p.id).filter(Boolean);
-        let bulkRelationsMap = new Map<string, ActiveRelationItem[]>();
-        try {
-          bulkRelationsMap = await getBulkActiveRelationsMap(profileIds);
-        } catch {
-          bulkRelationsMap = new Map();
-        }
+        const [bulkRelationsMap, ratingRowsRes] = await Promise.all([
+          getBulkActiveRelationsMap(profileIds).catch(() => new Map<string, ActiveRelationItem[]>()),
+          profileIds.length > 0
+            ? (supabase as any)
+                .from("profile_ratings")
+                .select("*")
+                .in("profile_id", profileIds)
+                .then((res: any) => res, () => ({ data: [] }))
+            : Promise.resolve({ data: [] }),
+        ]);
 
         const bulkRatingsMap = new Map<string, ProfileRatingSummary>();
-        try {
-          if (profileIds.length > 0) {
-            const { data: ratingRows } = await (supabase as any)
-              .from("profile_ratings")
-              .select("*")
-              .in("profile_id", profileIds);
-            for (const row of ratingRows || []) {
-              bulkRatingsMap.set(row.profile_id, {
-                ovr: Number(row.ovr) || 58,
-                esbrPoints: Number(row.esbr_points) || 1200,
-                peakOvr: Number(row.peak_ovr) || Number(row.ovr) || 58,
-                matchesPlayed: Number(row.matches_played) || 0,
-                wins: Number(row.wins) || 0,
-                losses: Number(row.losses) || 0,
-                draws: Number(row.draws) || 0,
-                mvpCount: Number(row.mvp_count) || 0,
-                podiumCount: Number(row.podium_count) || 0,
-                isProvisional: Boolean(row.is_provisional),
-                subStats: (row.sub_stats_jsonb as Record<string, number>) || {},
-                lastMatchAt: row.last_match_at || null,
-              });
-            }
-          }
-        } catch {
-          // Graceful fallback before V4 migration runs
+        for (const row of ratingRowsRes?.data || []) {
+          bulkRatingsMap.set(row.profile_id, {
+            ovr: Number(row.ovr) || 58,
+            esbrPoints: Number(row.esbr_points) || 1200,
+            peakOvr: Number(row.peak_ovr) || Number(row.ovr) || 58,
+            matchesPlayed: Number(row.matches_played) || 0,
+            wins: Number(row.wins) || 0,
+            losses: Number(row.losses) || 0,
+            draws: Number(row.draws) || 0,
+            mvpCount: Number(row.mvp_count) || 0,
+            podiumCount: Number(row.podium_count) || 0,
+            isProvisional: Boolean(row.is_provisional),
+            subStats: (row.sub_stats_jsonb as Record<string, number>) || {},
+            lastMatchAt: row.last_match_at || null,
+          });
         }
 
         const mapped = data.map((p: any) => {
