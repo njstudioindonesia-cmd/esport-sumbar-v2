@@ -112,11 +112,13 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql SECURITY DEFINER;
 
+DROP TRIGGER IF EXISTS trg_cascade_end_relations_before_delete ON public.profiles;
 CREATE TRIGGER trg_cascade_end_relations_before_delete
   BEFORE DELETE ON public.profiles
   FOR EACH ROW
   EXECUTE FUNCTION public.cascade_end_relations_on_suspend_or_delete();
 
+DROP TRIGGER IF EXISTS trg_cascade_end_relations_after_suspend ON public.profiles;
 CREATE TRIGGER trg_cascade_end_relations_after_suspend
   AFTER UPDATE OF verification_status ON public.profiles
   FOR EACH ROW

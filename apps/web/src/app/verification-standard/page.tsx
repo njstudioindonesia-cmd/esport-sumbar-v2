@@ -7,8 +7,8 @@ import { ShieldCheck, Award, FileText, CheckCircle2, ChevronRight, HelpCircle, L
 import { ENTITY_REGISTRY } from "@/lib/entities/registry";
 
 export const metadata: Metadata = {
-  title: "Standar Verifikasi Digital — ESPORT SUMBAR",
-  description: "Standar verifikasi satu tahap mandiri ESPORT SUMBAR untuk penerbitan lencana verifikasi dan nomor registrasi keabsahan digital atlet.",
+  title: "Standar Verifikasi Digital",
+  description: "Standar verifikasi satu tahap mandiri ESPORT SUMBAR untuk penerbitan lencana verifikasi dan nomor registrasi keabsahan digital.",
 };
 
 export default function VerificationStandardPage() {
@@ -16,7 +16,7 @@ export default function VerificationStandardPage() {
     {
       num: "01",
       title: "Pendaftaran Profil Mandiri",
-      desc: "Pengguna membuat profil digital untuk salah satu dari 7 entitas ekosistem (1 akun = 1 entitas). Data tersimpan aman dengan perlindungan privasi penuh.",
+      desc: "Pengguna membuat profil pribadi (Atlet atau Pelatih) dan dapat mengelola profil organisasi atau Event Organizer dari 8 entitas ekosistem dengan perlindungan privasi penuh.",
     },
     {
       num: "02",
@@ -57,7 +57,7 @@ export default function VerificationStandardPage() {
             Standar Verifikasi Identitas Digital
           </h1>
           <p className="text-sm sm:text-base text-white/70 max-w-2xl leading-relaxed">
-            Pedoman lengkap tata kelola validasi profil atlet, pelatih, tim, komunitas, sekolah, kampus, dan venue dalam ekosistem ESPORT SUMBAR™.
+            Pedoman lengkap tata kelola validasi profil atlet, pelatih, tim, event organizer, komunitas, sekolah, kampus, dan venue dalam ekosistem ESPORT SUMBAR™.
           </p>
         </header>
 
@@ -143,6 +143,8 @@ export default function VerificationStandardPage() {
                       ? "SK penetapan ekstrakurikuler esport dan surat penunjukan guru pembina."
                       : ent.type === "campus"
                       ? "SK pembentukan UKM/komunitas esport kampus dan surat keterangan kemahasiswaan."
+                      : ent.type === "organizer"
+                      ? "Profil resmi Event Organizer, portofolio/rencana penyelenggaraan turnamen, dan kontak penanggung jawab panitia."
                       : "Foto venue operasional, spesifikasi perangkat PC/mobile arena, dan alamat lengkap."}
                   </p>
                 </div>

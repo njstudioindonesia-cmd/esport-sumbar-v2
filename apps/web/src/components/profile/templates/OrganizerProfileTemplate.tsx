@@ -238,6 +238,7 @@ export function OrganizerProfileTemplate({
                           day: "numeric",
                           month: "short",
                           year: "numeric",
+                          timeZone: "Asia/Jakarta",
                         })}
                       </span>
                       <span className="inline-flex items-center gap-1">

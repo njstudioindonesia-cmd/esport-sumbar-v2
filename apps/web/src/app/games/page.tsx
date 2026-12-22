@@ -8,7 +8,7 @@ import { createPublicServerClient } from "@/lib/supabase/server";
 import { Gamepad2, ChevronRight } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Katalog Cabang Game Kompetitif | ESPORT SUMBAR",
+  title: "Katalog Cabang Game Kompetitif",
   description:
     "Daftar cabang game kompetitif yang terintegrasi dalam ekosistem kartu digital dan pembinaan atlet ESPORT SUMBAR.",
 };

@@ -296,12 +296,15 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
       coachedGames: Array.isArray(attrs.coached_games) ? attrs.coached_games : undefined,
     },
 
-    organizer: {
-      organizationType: attrs.organization_type || "Event Organizer",
-      totalEvents: Number(attrs.total_events_hosted) || 0,
-      ratedEvents: Number(attrs.rated_events_hosted) || 0,
-      totalParticipants: Number(attrs.total_participants_served) || 0,
-    },
+    organizer:
+      entityType === "organizer"
+        ? {
+            organizationType: attrs.organization_type || "Event Organizer",
+            totalEvents: Number(attrs.total_events_hosted) || 0,
+            ratedEvents: Number(attrs.rated_events_hosted) || 0,
+            totalParticipants: Number(attrs.total_participants_served) || 0,
+          }
+        : undefined,
 
     rating: mappedRating,
   };

@@ -17,12 +17,12 @@ export async function generateMetadata({
 
   if (!profile) {
     return {
-      title: "Atlet Tidak Ditemukan | ESPORT SUMBAR™",
-      description: "Profil atlet tidak ditemukan di pangkalan data ESPORT SUMBAR™.",
+      title: "Atlet Tidak Ditemukan",
+      description: "Profil atlet tidak ditemukan di pangkalan data ESPORT SUMBAR.",
     };
   }
 
-  const title = `${profile.displayName} ${profile.ign ? `(@${profile.ign})` : ""} | Atlet ESPORT SUMBAR™`;
+  const title = `${profile.displayName} ${profile.ign ? `(@${profile.ign})` : ""} - Atlet`;
   const description = profile.bio || `Kartu profil atlet digital ${profile.displayName} dari wilayah ${profile.regionName}.`;
 
   return {

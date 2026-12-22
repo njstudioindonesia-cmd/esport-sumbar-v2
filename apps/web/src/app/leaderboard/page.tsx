@@ -6,7 +6,7 @@ import { getLiveRatingLeaderboard } from "@/lib/services/ratings";
 import { LeaderboardClient } from "@/components/rating/LeaderboardClient";
 
 export const metadata: Metadata = {
-  title: "Peringkat & Rating OVR ESBR | ESPORT SUMBAR",
+  title: "Peringkat & Rating OVR ESBR",
   description:
     "Papan peringkat resmi Atlet, Tim, Pelatih, dan Event Organizer Sumatera Barat berbasis sistem rating ESBR V1 yang saling terhubung.",
 };

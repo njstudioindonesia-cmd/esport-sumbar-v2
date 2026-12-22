@@ -138,6 +138,8 @@ export function TournamentsHubClient({
         <div className="flex items-center gap-2.5 flex-1 px-3.5 h-11 rounded-xl bg-[#070A16] border border-white/10 focus-within:border-[#F7D774]/60">
           <Search className="w-4 h-4 text-[#94A3B8] shrink-0" />
           <input
+            id="tournament-search"
+            name="tournament_search"
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -296,6 +298,7 @@ export function TournamentsHubClient({
                           day: "numeric",
                           month: "short",
                           year: "numeric",
+                          timeZone: "Asia/Jakarta",
                         })}
                       </span>
                       <span className="inline-flex items-center gap-1.5">

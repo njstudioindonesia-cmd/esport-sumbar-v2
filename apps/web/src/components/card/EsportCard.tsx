@@ -152,23 +152,24 @@ const DESIGNED_TEAM_PLACEHOLDER =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpolygon points='100,18 172,56 172,138 100,182 28,138 28,56' fill='%2311162C' stroke='%23D4AF37' stroke-width='4'/%3E%3Cpath d='M74 78L100 130L126 78H113L100 104L87 78H74Z' fill='%23D91147'/%3E%3C/svg%3E";
 
 // Exact percentage clip-paths matching our 300x420 SVG sculpted silhouettes
+// Vertical walls extend cleanly to y=82.9% (348/420) so 6-stat grid & QR code sit 100% inside the safe zone!
 const SHIELD_CLIP_POLYGON =
-  "polygon(50% 3.3%, 64% 5.2%, 82.7% 8.1%, 94.7% 10.5%, 96.7% 13.3%, 96.7% 74.8%, 93.3% 81.4%, 82% 87.1%, 50% 98.1%, 18% 87.1%, 6.7% 81.4%, 3.3% 74.8%, 3.3% 13.3%, 5.3% 10.5%, 17.3% 8.1%, 36% 5.2%)";
+  "polygon(50% 2.9%, 64% 4.8%, 83% 7.4%, 95% 9.8%, 96.7% 12.4%, 96.7% 82.9%, 93.3% 87.6%, 82% 91.9%, 50% 98.1%, 18% 91.9%, 6.7% 87.6%, 3.3% 82.9%, 3.3% 12.4%, 5% 9.8%, 17% 7.4%, 36% 4.8%)";
 
 const CREST_CLIP_POLYGON =
-  "polygon(30% 4.3%, 70% 4.3%, 95.3% 11%, 96.7% 14.8%, 96.7% 82.4%, 85.3% 91.4%, 50% 97.6%, 14.7% 91.4%, 3.3% 82.4%, 3.3% 14.8%, 4.7% 11%)";
+  "polygon(30% 3.8%, 70% 3.8%, 95.3% 10.5%, 96.7% 14%, 96.7% 83.8%, 85.3% 92.4%, 50% 97.6%, 14.7% 92.4%, 3.3% 83.8%, 3.3% 14%, 4.7% 10.5%)";
 
 const SHIELD_OUTER_PATH =
-  "M 150 14 L 192 22 L 248 34 L 284 44 L 290 56 L 290 314 L 280 342 L 246 366 L 150 412 L 54 366 L 20 342 L 10 314 L 10 56 L 16 44 L 52 34 L 108 22 Z";
+  "M 150 12 L 192 20 L 249 31 L 285 41 L 290 52 L 290 348 L 280 368 L 246 386 L 150 412 L 54 386 L 20 368 L 10 348 L 10 52 L 15 41 L 51 31 L 108 20 Z";
 
 const SHIELD_INNER_PATH =
-  "M 150 22 L 190 29 L 244 41 L 278 50 L 282 60 L 282 310 L 273 336 L 242 358 L 150 403 L 58 358 L 27 336 L 18 310 L 18 60 L 22 50 L 56 41 L 110 29 Z";
+  "M 150 20 L 190 27 L 245 38 L 279 47 L 282 56 L 282 344 L 273 362 L 242 379 L 150 404 L 58 379 L 27 362 L 18 344 L 18 56 L 21 47 L 55 38 L 110 27 Z";
 
 const CREST_OUTER_PATH =
-  "M 90 18 L 210 18 L 286 46 L 290 62 L 290 346 L 256 384 L 150 410 L 44 384 L 10 346 L 10 62 L 14 46 Z";
+  "M 90 16 L 210 16 L 286 44 L 290 59 L 290 352 L 256 388 L 150 410 L 44 388 L 10 352 L 10 59 L 14 44 Z";
 
 const CREST_INNER_PATH =
-  "M 92 26 L 208 26 L 279 52 L 282 65 L 282 342 L 251 376 L 150 401 L 49 376 L 18 342 L 18 65 L 21 52 Z";
+  "M 92 24 L 208 24 L 279 50 L 282 62 L 282 348 L 251 380 L 150 401 L 49 380 L 18 348 L 18 62 L 21 50 Z";
 
 // Strictly locked 5:7 aspect ratio across every size
 const SIZE_CLASSES: Record<CardSize, string> = {
@@ -215,6 +216,7 @@ function shortenGameCode(game?: string): string {
   if (g.includes("fc ") || g.includes("fifa")) return "FC25";
   if (g.includes("dota")) return "DOTA2";
   if (g.includes("tekken")) return "TKN8";
+  if (g.includes("call of duty") || g.includes("cod")) return "CODM";
   if (g.includes("point blank")) return "PB";
   return game.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 5) || "ESP";
 }
@@ -637,7 +639,7 @@ export function EsportCard({
             )}
 
             {/* 1. TOP CREST RIBBON ("ESPORT SUMBAR") */}
-            <div className="relative z-20 flex justify-center pt-[6.2%]">
+            <div className="relative z-30 flex justify-center pt-[4.8%] pb-0.5 shrink-0">
               <div
                 className="px-2.5 py-[2px] rounded-md border border-white/20 shadow-sm flex flex-col items-center leading-none"
                 style={{ backgroundColor: theme.crestRibbonBg }}
@@ -658,13 +660,13 @@ export function EsportCard({
             </div>
 
             {/* 2. UPPER HERO STAGE: Left OVR Vertical Rail + Right Studio Portrait/Emblem */}
-            <div className="relative z-20 flex-1 flex items-stretch px-[8.5%] pt-1 min-h-0">
+            <div className="relative z-20 flex-1 flex items-stretch px-[9.5%] pt-0.5 min-h-0 overflow-hidden">
               {/* Left Vertical EA FC Stat Rail */}
-              <div className="w-[31%] flex flex-col items-center justify-start pt-1.5 pr-1 shrink-0 text-center">
+              <div className="w-[31%] flex flex-col items-center justify-start pt-1 pr-1 shrink-0 text-center">
                 <div className="relative flex flex-col items-center">
                   <span
                     className={`font-heading font-extrabold leading-[0.88] tabular-nums tracking-tight ${
-                      isCompact ? "text-[34px]" : "text-[42px]"
+                      isCompact ? "text-[32px]" : "text-[40px]"
                     } ${theme.ovrColor}`}
                   >
                     {ovrValue}
@@ -678,7 +680,7 @@ export function EsportCard({
 
                 <span
                   className={`font-heading font-bold uppercase tracking-wider mt-1 leading-none ${
-                    isCompact ? "text-[12px]" : "text-[13px]"
+                    isCompact ? "text-[11px]" : "text-[12px]"
                   } ${theme.railTextColor}`}
                 >
                   {roleCode}
@@ -691,7 +693,7 @@ export function EsportCard({
 
                 <span
                   className={`font-heading font-bold uppercase tracking-wide leading-none ${
-                    isCompact ? "text-[11px]" : "text-[12px]"
+                    isCompact ? "text-[10px]" : "text-[11px]"
                   } ${theme.railMutedColor}`}
                 >
                   {regionCode}
@@ -722,12 +724,12 @@ export function EsportCard({
                 )}
               </div>
 
-              {/* Center-Right Hero Portrait / Emblem Stage */}
-              <div className="relative flex-1 flex items-end justify-center overflow-visible">
+              {/* Center-Right Hero Portrait / Emblem Stage (strictly contained below top crest ribbon) */}
+              <div className="relative flex-1 flex items-end justify-center overflow-hidden rounded-t-xl">
                 {isEmblemEntity ? (
-                  <div className="w-full h-full flex flex-col items-center justify-center pb-2">
+                  <div className="w-full h-full flex flex-col items-center justify-center pb-1.5">
                     <div
-                      className={`w-[86px] h-[86px] sm:w-[98px] sm:h-[98px] rounded-2xl p-2 flex items-center justify-center border shadow-lg ${
+                      className={`w-[80px] h-[80px] sm:w-[92px] sm:h-[92px] rounded-2xl p-2 flex items-center justify-center border shadow-lg ${
                         theme.isLightUpper
                           ? "bg-[#0E1224]/90 border-black/25"
                           : "bg-[#120F24]/90 border-[#F7D774]/45"
@@ -745,12 +747,12 @@ export function EsportCard({
                     </div>
                   </div>
                 ) : (
-                  <div className="relative w-full h-full flex items-end justify-center">
+                  <div className="relative w-full h-full flex items-end justify-center overflow-hidden">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={heroImageSrc}
                       alt={primaryHeading}
-                      className="w-full h-[106%] object-cover object-top"
+                      className="w-full h-full object-cover object-top"
                       style={{
                         WebkitMaskImage:
                           "linear-gradient(to bottom, rgba(0,0,0,1) 66%, rgba(0,0,0,0) 100%)",
@@ -766,11 +768,11 @@ export function EsportCard({
               </div>
             </div>
 
-            {/* 3. NAMEPLATE RIBBON + 6-STAT COLLECTOR GRID */}
-            <div className="relative z-20 px-[9.5%] pb-[7.5%] pt-0.5 flex flex-col">
+            {/* 3. NAMEPLATE RIBBON + 6-STAT COLLECTOR GRID (inscribed safely above V-taper) */}
+            <div className="relative z-20 px-[11%] pb-[7.5%] pt-0.5 flex flex-col shrink-0">
               {/* Top Metallic Divider */}
               <div
-                className="w-full h-[1.5px] mb-1.5"
+                className="w-full h-[1.5px] mb-1"
                 style={{ backgroundColor: theme.dividerColor }}
               />
 
@@ -778,7 +780,7 @@ export function EsportCard({
               <div className="text-center">
                 <h3
                   className={`font-heading font-extrabold uppercase tracking-wider leading-none truncate ${
-                    isCompact ? "text-[18px]" : "text-[22px]"
+                    isCompact ? "text-[17px]" : "text-[20px]"
                   } ${theme.nameColor}`}
                 >
                   {primaryHeading}
@@ -792,13 +794,12 @@ export function EsportCard({
 
               {/* Mid Metallic Divider */}
               <div
-                className="w-[88%] mx-auto h-[1px] my-1.5"
+                className="w-[86%] mx-auto h-[1px] my-1.5"
                 style={{ backgroundColor: theme.dividerColor }}
               />
 
-              {/* 2-Column Collector Stat Grid (6-Stat Competitive / 4-Metric Ecosystem) */}
-              <div className="grid grid-cols-2 items-center relative px-1">
-                {/* Vertical Center Metallic Spine */}
+              {/* 2-Column Collector Stat Grid */}
+              <div className="grid grid-cols-2 items-center relative px-1.5">
                 <div
                   className="absolute left-1/2 top-0.5 bottom-0.5 w-[1px] -translate-x-1/2"
                   style={{ backgroundColor: theme.dividerColor }}
@@ -812,14 +813,14 @@ export function EsportCard({
                     >
                       <span
                         className={`font-heading font-bold uppercase tracking-wide ${
-                          isCompact ? "text-[11px]" : "text-[12px]"
+                          isCompact ? "text-[10.5px]" : "text-[11.5px]"
                         } ${theme.statLabelColor}`}
                       >
                         {st.code}
                       </span>
                       <span
                         className={`font-heading font-extrabold tabular-nums ${
-                          isCompact ? "text-[14px]" : "text-[16px]"
+                          isCompact ? "text-[13.5px]" : "text-[15px]"
                         } ${theme.statValueColor}`}
                       >
                         {st.value}
@@ -836,14 +837,14 @@ export function EsportCard({
                     >
                       <span
                         className={`font-heading font-bold uppercase tracking-wide ${
-                          isCompact ? "text-[11px]" : "text-[12px]"
+                          isCompact ? "text-[10.5px]" : "text-[11.5px]"
                         } ${theme.statLabelColor}`}
                       >
                         {st.code}
                       </span>
                       <span
                         className={`font-heading font-extrabold tabular-nums ${
-                          isCompact ? "text-[14px]" : "text-[16px]"
+                          isCompact ? "text-[13.5px]" : "text-[15px]"
                         } ${theme.statValueColor}`}
                       >
                         {st.value}
@@ -853,11 +854,11 @@ export function EsportCard({
                 </div>
               </div>
 
-              {/* Bottom Crest Tip: Tier Tag + Flip Action */}
-              <div className="mt-2 flex items-center justify-center gap-2">
+              {/* Bottom Crest Tip: Centered cleanly inside the lower V-point */}
+              <div className="mt-2 flex items-center justify-center gap-1.5 px-6">
                 <span
-                  className={`font-mono text-[9px] uppercase font-bold tracking-widest ${
-                    theme.isLightLower ? "text-[#2B150A]/80" : "text-[#FDE68A]/80"
+                  className={`font-mono text-[9px] uppercase font-bold tracking-wider ${
+                    theme.isLightLower ? "text-[#2B150A]/85" : "text-[#FDE68A]/85"
                   }`}
                 >
                   {theme.name}
@@ -909,16 +910,16 @@ export function EsportCard({
           </svg>
 
           <div
-            className="absolute inset-0 w-full h-full flex flex-col justify-between px-[9.5%] pt-[9.5%] pb-[8.5%] text-[#F5F7FF] overflow-hidden"
+            className="absolute inset-0 w-full h-full flex flex-col justify-between px-[11%] pt-[12%] pb-[13%] text-[#F5F7FF] overflow-hidden"
             style={{ clipPath: clipPathValue }}
           >
-            {/* Back Top Header */}
-            <div className="flex items-start justify-between gap-2 pb-2 border-b border-white/10">
+            {/* Back Top Header (sits safely inside shield upper shoulders) */}
+            <div className="flex items-start justify-between gap-2 pb-1.5 border-b border-white/10">
               <div className="min-w-0">
-                <span className="text-[9px] font-mono font-bold uppercase tracking-widest text-[#F7D774] block">
+                <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-[#F7D774] block truncate">
                   {theme.name} • {theme.material}
                 </span>
-                <span className="font-mono text-[11px] font-bold text-white truncate block mt-0.5">
+                <span className="font-mono text-[10.5px] font-bold text-white truncate block mt-0.5">
                   {data.esportId}
                 </span>
               </div>
@@ -927,16 +928,16 @@ export function EsportCard({
                   type="button"
                   onClick={handleFlip}
                   aria-label="Kembali ke sisi depan kartu"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 border border-white/15 hover:bg-white/20 text-[10px] font-semibold text-white shrink-0 cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/20 text-[10px] font-semibold text-white shrink-0 cursor-pointer"
                 >
-                  <RotateCw className="w-3 h-3" />
+                  <RotateCw className="w-2.5 h-2.5" />
                   <span>Depan</span>
                 </button>
               )}
             </div>
 
             {/* ESBR Rating & Track Record Summary */}
-            <div className="flex-1 py-2 flex flex-col gap-2 min-h-0 overflow-hidden">
+            <div className="flex-1 py-1.5 flex flex-col gap-1.5 min-h-0 overflow-hidden">
               <div className="grid grid-cols-3 gap-1.5 text-center">
                 <div className="p-1.5 rounded-lg bg-[#131830] border border-white/10">
                   <span className="text-[9px] font-mono text-[#94A3B8] block">OVR</span>
@@ -978,12 +979,12 @@ export function EsportCard({
                     ))}
                   </div>
                 ) : (
-                  <div className="px-2.5 py-2 rounded-lg bg-[#131830] border border-white/10 text-[10px] text-[#CBD5E1] flex flex-col gap-1">
+                  <div className="px-2.5 py-1.5 rounded-lg bg-[#131830] border border-white/10 text-[10px] text-[#CBD5E1] flex flex-col gap-1">
                     <div className="flex items-center justify-between">
                       <span className="text-[#94A3B8] flex items-center gap-1">
                         <MapPin className="w-3 h-3 text-[#FF4D79]" /> Wilayah
                       </span>
-                      <span className="font-semibold text-white truncate max-w-[120px]">
+                      <span className="font-semibold text-white truncate max-w-[110px]">
                         {data.region.name}
                       </span>
                     </div>
@@ -991,8 +992,13 @@ export function EsportCard({
                       <span className="text-[#94A3B8] flex items-center gap-1">
                         <Users className="w-3 h-3 text-[#F7D774]" /> Afiliasi
                       </span>
-                      <span className="font-semibold text-white truncate max-w-[120px]">
-                        {data.team?.name || data.organizer?.organizationType || "Independen"}
+                      <span className="font-semibold text-white truncate max-w-[110px]">
+                        {data.team?.name ||
+                          (type === "organizer"
+                            ? data.organizer?.organizationType || "Event Organizer"
+                            : type === "team"
+                            ? `Tim • ${data.game}`
+                            : "Independen")}
                       </span>
                     </div>
                     {data.badgeNumber && (
@@ -1000,7 +1006,7 @@ export function EsportCard({
                         <span className="text-[#94A3B8] flex items-center gap-1">
                           <CheckCircle2 className="w-3 h-3 text-[#2BB673]" /> Lencana
                         </span>
-                        <span className="font-mono text-[#F7D774] truncate max-w-[120px]">
+                        <span className="font-mono text-[#F7D774] truncate max-w-[110px]">
                           {data.badgeNumber}
                         </span>
                       </div>
@@ -1010,12 +1016,12 @@ export function EsportCard({
               </div>
             </div>
 
-            {/* Scannable QR Verification Block (>= 76px) */}
-            <div className="pt-2 border-t border-white/10 flex items-center justify-between gap-2.5">
+            {/* Scannable QR Verification Block — inscribed safely above lower V-taper (zero corner clipping!) */}
+            <div className="pt-2 border-t border-white/10 flex items-center gap-2.5 px-1">
               <div className="p-1.5 rounded-lg bg-white shadow-md shrink-0">
                 <QRCodeSVG
                   value={publicUrl}
-                  size={isCompact ? 68 : 76}
+                  size={isCompact ? 62 : 70}
                   level="M"
                   includeMargin={false}
                 />
@@ -1025,12 +1031,12 @@ export function EsportCard({
                   <Award className="w-3 h-3 shrink-0" />
                   <span>Pindai Keaslian</span>
                 </div>
-                <p className="text-[10px] text-[#94A3B8] leading-snug mt-0.5">
-                  Verifikasi OVR, riwayat turnamen &amp; kartu resmi ESPORT SUMBAR.
+                <p className="text-[9.5px] text-[#CBD5E1] leading-snug mt-0.5">
+                  Verifikasi OVR &amp; kartu resmi ESPORT SUMBAR.
                 </p>
                 {data.joinedAt && (
-                  <span className="mt-1 inline-flex items-center gap-1 text-[9px] font-mono text-[#CBD5E1]">
-                    <Calendar className="w-2.5 h-2.5" /> Terdaftar {data.joinedAt}
+                  <span className="mt-0.5 inline-flex items-center gap-1 text-[9px] font-mono text-[#94A3B8]">
+                    <Calendar className="w-2.5 h-2.5" /> {data.joinedAt}
                   </span>
                 )}
               </div>

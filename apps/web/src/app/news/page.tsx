@@ -36,6 +36,21 @@ export interface NewsCardItem {
   isHeadline?: boolean;
 }
 
+function sanitizeNewsCoverUrl(url?: string | null): string | undefined {
+  if (!url || typeof url !== "string") return undefined;
+  const trimmed = url.trim();
+  if (trimmed.startsWith("/")) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" && parsed.hostname.endsWith(".supabase.co")) {
+      return trimmed;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
 export default function NewsIndexPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedRegion, setSelectedRegion] = useState<string>("all");
@@ -66,8 +81,8 @@ export default function NewsIndexPage() {
                 timeZone: "Asia/Jakarta",
               }),
               readTime: "3 min baca",
-              imageUrl: a.coverImageUrl || "/images/news-placeholder.jpg",
-              coverImage: a.coverImageUrl || undefined,
+              imageUrl: sanitizeNewsCoverUrl(a.coverImageUrl) || "",
+              coverImage: sanitizeNewsCoverUrl(a.coverImageUrl),
               isHeadline: idx === 0,
             }))
           );
@@ -289,12 +304,22 @@ export default function NewsIndexPage() {
               href={`/news/${headline.slug}`}
               className="group relative block w-full h-[360px] sm:h-[460px] rounded-3xl overflow-hidden border border-white/[0.08] hover:border-[#D4AF37]/50 shadow-2xl mb-12 transition-all"
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={headline.imageUrl}
-                alt={headline.title}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-              />
+              {headline.imageUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={headline.imageUrl}
+                  alt={headline.title}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                />
+              ) : (
+                <div
+                  className="w-full h-full bg-gradient-to-br from-[#1C1638] via-[#0E1328] to-[#070916]"
+                  style={{
+                    backgroundImage:
+                      "radial-gradient(circle at 80% 22%, rgba(212,175,55,0.34), transparent 55%), radial-gradient(circle at 18% 78%, rgba(217,17,71,0.28), transparent 55%)",
+                  }}
+                />
+              )}
               {/* Cinematic Gradient Overlays */}
               <div className="absolute inset-0 bg-gradient-to-t from-[#07080C] via-[#07080C]/60 to-transparent" />
               <div className="absolute inset-0 bg-gradient-to-r from-[#07080C]/80 via-transparent to-transparent" />
@@ -340,12 +365,22 @@ export default function NewsIndexPage() {
                     <div>
                       {/* Gambar */}
                       <div className="relative w-full h-48 rounded-2xl overflow-hidden border border-white/[0.06] mb-4 bg-[#161A24]">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={news.imageUrl}
-                          alt={news.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                        />
+                        {news.imageUrl ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={news.imageUrl}
+                            alt={news.title}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          />
+                        ) : (
+                          <div
+                            className="w-full h-full bg-gradient-to-br from-[#1C1638] via-[#0E1328] to-[#070916]"
+                            style={{
+                              backgroundImage:
+                                "radial-gradient(circle at 80% 22%, rgba(212,175,55,0.28), transparent 55%), radial-gradient(circle at 18% 78%, rgba(217,17,71,0.22), transparent 55%)",
+                            }}
+                          />
+                        )}
                         {/* Chip Kategori */}
                         <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-[#07080C]/80 border border-white/10 text-[9px] font-mono text-[#D4AF37] font-bold backdrop-blur-md">
                           {news.category}

@@ -24,7 +24,7 @@ export async function generateMetadata({
   }
 
   return {
-    title: `${profile.displayName} | Event Organizer ESPORT SUMBAR`,
+    title: `${profile.displayName} (Event Organizer)`,
     description:
       profile.bio ||
       `Profil Event Organizer resmi ${profile.displayName} dari wilayah ${profile.regionName}.`,

@@ -18,7 +18,7 @@ import { Footer } from "@/components/layout/Footer";
 import { TOURNAMENT_TIER_CONFIG } from "@esport-sumbar/domain";
 
 export const metadata: Metadata = {
-  title: "Ketentuan & Formula Sistem Rating ESBR V1 | ESPORT SUMBAR",
+  title: "Ketentuan & Formula Sistem Rating ESBR V1",
   description:
     "Panduan resmi dan rumus matematis perhitungan Player Rating, Team Rating, Coach Rating, bobot tier turnamen, serta regulasi anti-manipulasi ESPORT SUMBAR.",
 };

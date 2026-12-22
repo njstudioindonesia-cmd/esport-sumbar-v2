@@ -433,6 +433,7 @@ export function HomePageClient({
                             day: "numeric",
                             month: "short",
                             year: "numeric",
+                            timeZone: "Asia/Jakarta",
                           })}{" "}
                           • {t.regionName}
                         </p>
@@ -720,6 +721,7 @@ export function HomePageClient({
                       day: "numeric",
                       month: "short",
                       year: "numeric",
+                      timeZone: "Asia/Jakarta",
                     })}
                   </span>
                 </Link>

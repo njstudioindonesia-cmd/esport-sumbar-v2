@@ -16,12 +16,12 @@ const FAQ_DATA: FaqItem[] = [
   {
     category: "Dasar & Akun",
     q: "Apa itu platform ESPORT SUMBAR?",
-    a: "ESPORT SUMBAR adalah platform independen penyedia identitas digital (ESPORT ID), direktori 7 entitas ekosistem esport Sumatera Barat, verifikasi data kompetitif satu pintu, dan pusat informasi komunitas.",
+    a: "ESPORT SUMBAR adalah platform independen penyedia identitas digital (ESPORT ID), direktori 8 entitas ekosistem esport Sumatera Barat termasuk Event Organizer, sistem rating ESBR, dan verifikasi satu pintu.",
   },
   {
     category: "Dasar & Akun",
     q: "Bagaimana aturan kepemilikan profil dalam satu akun?",
-    a: "Setiap akun memiliki maksimal 1 profil pribadi (Atlet atau Pelatih) untuk menjamin keaslian identitas individu, dan tetap dapat membuat serta mengelola profil organisasi (Tim, Komunitas, Venue, Kampus, Sekolah) termasuk berbagi akses dengan Co-Manager.",
+    a: "Setiap akun memiliki maksimal 1 profil pribadi (Atlet atau Pelatih) untuk menjamin keaslian identitas individu, dan tetap dapat membuat serta mengelola profil organisasi (Tim, Event Organizer, Komunitas, Venue, Kampus, Sekolah) termasuk berbagi akses dengan Co-Manager.",
   },
   {
     category: "Kartu & Identitas",

@@ -24,6 +24,7 @@ export interface LeaderboardEntry {
   entityType: string;
   displayName: string;
   ign: string | null;
+  roleName: string | null;
   avatarUrl: string | null;
   regionName: string;
   regionCode: string;
@@ -836,7 +837,7 @@ export async function getLiveRatingLeaderboard(options?: {
     let profileQuery = supabase
       .from("public_profiles")
       .select(
-        "id, slug, esport_id, entity_type, display_name, ign, avatar_url, region_name, region_code, main_game_id, main_game_name, rarity_tier, verification_status, attributes"
+        "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, rarity_tier, verification_status, attributes"
       )
       .eq("entity_type", entityType)
       .eq("is_demo", false)
@@ -886,6 +887,7 @@ export async function getLiveRatingLeaderboard(options?: {
         entityType: p.entity_type,
         displayName: p.display_name,
         ign: p.ign || null,
+        roleName: p.role_name || (p.attributes as any)?.role || null,
         avatarUrl: p.avatar_url || null,
         regionName: p.region_name || "Sumatera Barat",
         regionCode: p.region_code || "SB",

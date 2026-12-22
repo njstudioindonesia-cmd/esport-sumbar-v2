@@ -8,7 +8,7 @@ import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { TournamentsHubClient } from "@/components/tournaments/TournamentsHubClient";
 
 export const metadata: Metadata = {
-  title: "Turnamen & Event Organizer | ESPORT SUMBAR",
+  title: "Turnamen & Event Organizer",
   description:
     "Daftar turnamen esport resmi Sumatera Barat oleh Event Organizer terdaftar, terhubung langsung dengan sistem rating OVR pemain, tim, dan pelatih.",
 };

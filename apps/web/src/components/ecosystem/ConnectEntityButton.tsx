@@ -25,6 +25,7 @@ import type {
 } from "@/lib/services/relations";
 import { requestRelationAction } from "@/app/actions/relations";
 import { OFFICIAL_GAMES } from "@/data/games";
+import { createClient } from "@/lib/supabase/client";
 
 const ENTITY_LABEL: Record<string, string> = {
   player: "Atlet",
@@ -190,10 +191,18 @@ export function ConnectEntityButton({
     if (isOwner) return;
     let active = true;
 
-    fetch("/api/ecosystem", { cache: "no-store" })
-      .then(async (res) => {
+    const supabase = createClient();
+    supabase.auth
+      .getUser()
+      .then(async ({ data }) => {
         if (!active) return;
-        if (res.status === 401) {
+        if (!data?.user) {
+          setAuthState("guest");
+          return;
+        }
+        const res = await fetch("/api/ecosystem", { cache: "no-store" });
+        if (!active) return;
+        if (res.status === 401 || !res.ok) {
           setAuthState("guest");
           return;
         }

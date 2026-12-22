@@ -77,6 +77,7 @@ export function LeaderboardClient({
       displayName: entry.displayName,
       teamName: entry.entityType === "team" ? entry.displayName : undefined,
       ign: entry.ign || undefined,
+      role: entry.roleName || undefined,
       avatarUrl: entry.avatarUrl || undefined,
       logoUrl:
         entry.entityType === "team" || entry.entityType === "organizer"
@@ -174,6 +175,8 @@ export function LeaderboardClient({
           <div className="md:col-span-6 flex items-center gap-2 px-3.5 h-10 rounded-xl bg-[#070A16] border border-white/10">
             <Search className="w-4 h-4 text-[#94A3B8] shrink-0" />
             <input
+              id="leaderboard-search"
+              name="leaderboard_search"
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -183,6 +186,8 @@ export function LeaderboardClient({
           </div>
 
           <select
+            id="leaderboard-game"
+            name="leaderboard_game"
             value={gameFilter}
             onChange={(e) => setGameFilter(e.target.value)}
             aria-label="Filter Game"
@@ -197,6 +202,8 @@ export function LeaderboardClient({
           </select>
 
           <select
+            id="leaderboard-region"
+            name="leaderboard_region"
             value={regionFilter}
             onChange={(e) => setRegionFilter(e.target.value)}
             aria-label="Filter Wilayah"
@@ -226,21 +233,19 @@ export function LeaderboardClient({
         </div>
       ) : (
         <>
-          {/* TOP 3 EA FC COLLECTOR CARD SHOWCASE */}
-          <section className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end pt-2">
-            {[top3[1], top3[0], top3[2]].map((entry, slotIdx) => {
-              if (!entry) return <div key={slotIdx} className="hidden md:block" />;
+          {/* TOP 3 EA FC COLLECTOR CARD SHOWCASE (centered gracefully for 1, 2, or 3+ ranked entries) */}
+          <section className="flex flex-wrap justify-center items-end gap-6 pt-2">
+            {(top3.length >= 3 ? [top3[1], top3[0], top3[2]] : top3).map((entry) => {
+              if (!entry) return null;
               const isFirst = entry.rank === 1;
               const props = entryToCardProps(entry);
               return (
                 <div
                   key={entry.profileId}
-                  className={`p-5 rounded-3xl border flex flex-col items-center gap-4 relative overflow-hidden ${
+                  className={`w-full sm:w-[320px] p-5 rounded-3xl border flex flex-col items-center gap-4 relative overflow-hidden ${
                     isFirst
-                      ? "bg-gradient-to-b from-[#231B0B] via-[#10142A] to-[#0A0D1C] border-[#F7D774]/55 md:-translate-y-3 shadow-[0_18px_48px_rgba(212,175,55,0.2)] order-1 md:order-2"
-                      : slotIdx === 0
-                      ? "bg-gradient-to-b from-[#151B32] to-[#0A0D1C] border-white/12 order-2 md:order-1"
-                      : "bg-gradient-to-b from-[#1C1414] to-[#0A0D1C] border-white/12 order-3"
+                      ? "bg-gradient-to-b from-[#231B0B] via-[#10142A] to-[#0A0D1C] border-[#F7D774]/55 md:-translate-y-2 shadow-[0_18px_48px_rgba(212,175,55,0.2)]"
+                      : "bg-gradient-to-b from-[#151B32] to-[#0A0D1C] border-white/12"
                   }`}
                 >
                   <div className="flex items-center gap-2">
