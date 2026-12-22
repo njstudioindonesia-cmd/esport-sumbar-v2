@@ -18,7 +18,7 @@ export function EmptyState({
 }: EmptyStateProps) {
   return (
     <div
-      className={`p-8 sm:p-12 text-center flex flex-col items-center justify-center gap-3 bg-[#0C0C26] border border-white/[0.08] rounded-2xl select-none ${className}`}
+      className={`p-8 sm:p-12 text-center flex flex-col items-center justify-center gap-3 bg-[#14161D] border border-white/[0.09] rounded-xl select-none ${className}`}
     >
       <div className="w-12 h-12 rounded-full bg-white/[0.04] border border-white/10 flex items-center justify-center text-white/50 mb-1">
         {icon || <Sparkles className="w-5 h-5 text-[#FF1752]" />}

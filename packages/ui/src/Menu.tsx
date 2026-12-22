@@ -43,7 +43,7 @@ export function Menu({ trigger, items, align = "right", className = "" }: MenuPr
       {isOpen && (
         <div
           role="menu"
-          className={`absolute z-50 mt-2 w-56 bg-[#14143A] border border-white/[0.12] rounded-xl shadow-2xl py-1.5 focus:outline-none ${
+          className={`absolute z-50 mt-2 w-56 bg-[#1C1F29] border border-white/[0.12] rounded-xl shadow-2xl py-1.5 focus:outline-none ${
             align === "right" ? "right-0" : "left-0"
           } ${className}`}
         >

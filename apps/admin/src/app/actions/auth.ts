@@ -1,7 +1,9 @@
 "use server";
 
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { invalidateAdminRoleCache } from "@/lib/auth/admin-guard";
 import { checkAdminRateLimit } from "@/lib/security/hardening";
 
 export interface AdminLoginResult {
@@ -73,6 +75,18 @@ export async function adminSignInAction(
 
 export async function adminSignOutAction(): Promise<void> {
   const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+  if (user?.id) {
+    invalidateAdminRoleCache(user.id);
+  }
   await supabase.auth.signOut();
+  try {
+    const cookieStore = await cookies();
+    cookieStore.delete("esb_adm_v");
+  } catch {
+    // Non-blocking
+  }
   redirect("/login");
 }

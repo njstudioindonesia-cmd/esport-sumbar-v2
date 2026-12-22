@@ -74,7 +74,7 @@ export default function AdminCmsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex">
       <AdminNavbar />
 
       <main className="flex-1 p-6 md:p-10 flex flex-col gap-6 overflow-y-auto">

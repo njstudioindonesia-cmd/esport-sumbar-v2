@@ -78,7 +78,7 @@ export function Carousel({
       onMouseLeave={() => setIsHovered(false)}
       onFocus={() => setIsHovered(true)}
       onBlur={() => setIsHovered(false)}
-      className={`relative w-full rounded-2xl bg-[#0C0C26] border border-white/[0.08] overflow-hidden select-none transition-all duration-200 ${className}`}
+      className={`relative w-full rounded-2xl bg-[#14161D] border border-white/[0.08] overflow-hidden select-none transition-all duration-200 ${className}`}
     >
       {/* Aspect Ratio Terkunci (16:9 desktop / 4:3 mobile) untuk pencegahan CLS = 0 */}
       <div className="relative w-full aspect-[21/9] min-h-[160px] p-6 sm:p-8 flex flex-col justify-between">

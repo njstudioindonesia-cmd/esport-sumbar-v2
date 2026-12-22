@@ -67,7 +67,7 @@ export function AdminUserDetailClient({ id }: { id: string }) {
   }, [id]);
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex">
       <AdminNavbar />
 
       <main className="flex-1 p-6 md:p-10 flex flex-col gap-6 overflow-y-auto">
@@ -78,7 +78,7 @@ export function AdminUserDetailClient({ id }: { id: string }) {
           >
             <ArrowLeft className="w-4 h-4" /> Kembali ke Direktori Pengguna
           </Link>
-          <span className="text-xs px-2.5 py-1 rounded bg-[#0C0C26] text-white/70 font-mono border border-white/[0.08]">
+          <span className="text-xs px-2.5 py-1 rounded bg-[#14161D] text-white/70 font-mono border border-white/[0.08]">
             ID: {id}
           </span>
         </div>

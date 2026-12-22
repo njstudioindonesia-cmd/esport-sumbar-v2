@@ -17,7 +17,7 @@ export function ErrorState({
 }: ErrorStateProps) {
   return (
     <div
-      className={`p-8 sm:p-12 text-center flex flex-col items-center justify-center gap-3 bg-[#0C0C26] border border-[#F04438]/20 rounded-2xl select-none ${className}`}
+      className={`p-8 sm:p-12 text-center flex flex-col items-center justify-center gap-3 bg-[#14161D] border border-[#F04438]/20 rounded-2xl select-none ${className}`}
     >
       <div className="w-12 h-12 rounded-full bg-[#F04438]/10 border border-[#F04438]/30 flex items-center justify-center text-[#F04438] mb-1">
         <AlertCircle className="w-6 h-6" />

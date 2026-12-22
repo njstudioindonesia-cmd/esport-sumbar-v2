@@ -1,13 +1,19 @@
 import { createServerClient } from "@supabase/ssr";
-import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import type { Database } from "./database.types";
 
+let cachedAdminClient: SupabaseClient<Database> | null = null;
+
 /**
  * Admin client with Service Role privileges.
- * Bypasses RLS safely inside trusted admin server actions.
+ * Reuses a module-scoped singleton client to avoid per-request SDK initialization overhead.
  */
 export function createAdminClient() {
+  if (cachedAdminClient) {
+    return cachedAdminClient;
+  }
+
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!supabaseUrl) {
@@ -19,20 +25,23 @@ export function createAdminClient() {
     );
   }
 
-  return createSupabaseClient<Database>(supabaseUrl, serviceKey, {
+  cachedAdminClient = createSupabaseClient<Database>(supabaseUrl, serviceKey, {
     auth: {
       autoRefreshToken: false,
       persistSession: false,
     },
   });
+
+  return cachedAdminClient;
 }
 
 /**
  * Standard server client scoped to admin user session cookies.
- * Admin sessions use isolated, host-only secure cookies with shorter TTL.
+ * Admin sessions use isolated, host-only secure cookies.
  */
 export async function createClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder-esport-sumbar.supabase.co";
+  const supabaseUrl =
+    process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder-esport-sumbar.supabase.co";
   const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "placeholder-anon-key";
 
   const cookieStore = await cookies();
@@ -54,7 +63,7 @@ export async function createClient() {
             });
           });
         } catch {
-          // The `setAll` method was called from a Server Component.
+          // Called from a Server Component.
         }
       },
     },

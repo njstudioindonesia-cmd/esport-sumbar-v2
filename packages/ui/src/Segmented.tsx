@@ -35,7 +35,7 @@ export function Segmented({
   return (
     <div
       role="tablist"
-      className={`inline-flex items-center bg-[#0C0C26] border border-white/[0.08] rounded-lg select-none ${sizeClasses} ${className}`}
+      className={`inline-flex items-center bg-[#14161D] border border-white/[0.08] rounded-lg select-none ${sizeClasses} ${className}`}
     >
       {items.map((item) => {
         const isActive = item.id === value;
@@ -48,7 +48,7 @@ export function Segmented({
             onClick={() => onChange(item.id)}
             className={`inline-flex items-center justify-center font-medium rounded-md transition-all duration-150 outline-none focus-visible:ring-1 focus-visible:ring-white/40 disabled:opacity-40 disabled:cursor-not-allowed ${itemSizeClasses} ${
               isActive
-                ? "bg-[#14143A] text-white shadow-sm border border-white/10 font-bold"
+                ? "bg-[#1C1F29] text-white shadow-sm border border-white/10 font-bold"
                 : "text-white/60 hover:text-white hover:bg-white/[0.04]"
             }`}
           >

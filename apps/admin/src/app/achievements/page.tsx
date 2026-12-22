@@ -89,17 +89,17 @@ export default function AdminAchievementsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
       <main className="flex-1 p-5 sm:p-8 flex flex-col gap-6 overflow-y-auto">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#242456] pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.09] pb-5">
           <div>
             <h1 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white flex items-center gap-2.5">
-              <Trophy className="w-7 h-7 text-[#D4AF37]" />
+              <Trophy className="w-7 h-7 text-[#D8A93A]" />
               <span>Validasi Prestasi Resmi (Live)</span>
             </h1>
-            <p className="text-xs text-[#8E97B4] mt-1">
+            <p className="text-xs text-[#8B8F9C] mt-1">
               Validasi prestasi meningkatkan Tier Kartu otomatis (Elite / Legend) pada profil dan kartu publik.
             </p>
           </div>
@@ -126,19 +126,19 @@ export default function AdminAchievementsPage() {
           </div>
         )}
 
-        <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-x-auto">
+        <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] overflow-x-auto">
           {loading ? (
-            <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#8E97B4]">
+            <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#8B8F9C]">
               <Loader2 className="w-5 h-5 animate-spin" />
               <span>Memuat data prestasi...</span>
             </div>
           ) : achievements.length === 0 ? (
-            <div className="p-12 text-center text-xs text-[#8E97B4]">
+            <div className="p-12 text-center text-xs text-[#8B8F9C]">
               Belum ada prestasi atlet/tim yang tercatat di database.
             </div>
           ) : (
             <table className="w-full text-left text-xs min-w-[700px]">
-              <thead className="bg-[#14143A] border-b border-[#242456] text-[#C8CEEA] font-mono uppercase">
+              <thead className="bg-[#1C1F29] border-b border-white/[0.09] text-[#A8ABB6] font-mono uppercase">
                 <tr>
                   <th className="py-3.5 px-4">Profil Penerima</th>
                   <th className="py-3.5 px-4">Judul &amp; Event</th>
@@ -147,20 +147,20 @@ export default function AdminAchievementsPage() {
                   <th className="py-3.5 px-4 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#242456]">
+              <tbody className="divide-y divide-white/[0.07]">
                 {achievements.map((a) => (
-                  <tr key={a.id} className="hover:bg-[#14143A]/40">
+                  <tr key={a.id} className="hover:bg-[#1C1F29]/40">
                     <td className="py-3.5 px-4">
                       <span className="font-bold text-white block">
                         {a.profiles?.display_name || "-"}
                       </span>
-                      <span className="font-mono text-[#8E97B4]">{a.profiles?.esport_id}</span>
+                      <span className="font-mono text-[#8B8F9C]">{a.profiles?.esport_id}</span>
                     </td>
                     <td className="py-3.5 px-4">
                       <span className="font-semibold text-white block">{a.title}</span>
-                      <span className="text-[#8E97B4]">{a.event_name}</span>
+                      <span className="text-[#8B8F9C]">{a.event_name}</span>
                     </td>
-                    <td className="py-3.5 px-4 text-[#C8CEEA]">
+                    <td className="py-3.5 px-4 text-[#A8ABB6]">
                       {a.placement} · {LEVEL_LABEL_MAP[a.level] || a.level}
                     </td>
                     <td className="py-3.5 px-4">
@@ -170,7 +170,7 @@ export default function AdminAchievementsPage() {
                             ? "bg-[#2BB673]/20 text-[#2BB673]"
                             : a.validation_status === "rejected"
                             ? "bg-[#F04438]/15 text-[#F87171]"
-                            : "bg-[#D4AF37]/20 text-[#D4AF37]"
+                            : "bg-[#D8A93A]/20 text-[#D8A93A]"
                         }`}
                       >
                         {a.validation_status || "pending"}
@@ -205,13 +205,13 @@ export default function AdminAchievementsPage() {
       </main>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05051A]/85">
-          <div className="w-full max-w-md rounded-2xl bg-[#0C0C26] border border-[#242456] p-6 relative">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0C10]/85">
+          <div className="w-full max-w-md rounded-2xl bg-[#14161D] border border-white/[0.09] p-6 relative">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
               aria-label="Tutup dialog"
-              className="absolute top-4 right-4 w-8 h-8 rounded-lg flex items-center justify-center text-[#8E97B4] hover:text-white cursor-pointer"
+              className="absolute top-4 right-4 w-8 h-8 rounded-lg flex items-center justify-center text-[#8B8F9C] hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -223,7 +223,7 @@ export default function AdminAchievementsPage() {
                 value={profileId}
                 onChange={(e) => setProfileId(e.target.value)}
                 required
-                className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                className="min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
               >
                 {profiles.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -237,14 +237,14 @@ export default function AdminAchievementsPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="Judul Prestasi (contoh: Juara 1 Liga Sumbar MLBB)"
-                className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                className="min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
               />
               <input
                 type="text"
                 value={eventName}
                 onChange={(e) => setEventName(e.target.value)}
                 placeholder="Nama Turnamen"
-                className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                className="min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
               />
               <div className="grid grid-cols-2 gap-3">
                 <input
@@ -252,12 +252,12 @@ export default function AdminAchievementsPage() {
                   value={placement}
                   onChange={(e) => setPlacement(e.target.value)}
                   placeholder="Juara 1 / MVP"
-                  className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  className="min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
                 <select
                   value={level}
                   onChange={(e) => setLevel(e.target.value as ValidAchievementLevel)}
-                  className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  className="min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 >
                   {LEVEL_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -270,7 +270,7 @@ export default function AdminAchievementsPage() {
                 type="date"
                 value={eventDate}
                 onChange={(e) => setEventDate(e.target.value)}
-                className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                className="min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
               />
               <button
                 type="submit"

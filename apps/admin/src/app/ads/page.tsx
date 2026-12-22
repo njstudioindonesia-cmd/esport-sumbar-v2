@@ -28,11 +28,10 @@ import {
   Image as ImageIcon,
 } from "lucide-react";
 import {
-  getAdInsightsDashboardAction,
+  getAdsStudioBundleAction,
   saveAdCampaignAdminAction,
   toggleAdStatusAdminAction,
   deleteAdCampaignAdminAction,
-  listSponsorLogosAdminAction,
   saveSponsorLogoAdminAction,
   deleteSponsorLogoAdminAction,
   uploadAdMediaAdminAction,
@@ -43,6 +42,7 @@ import {
   type SponsorLogoItem,
   type SponsorTier,
 } from "@/app/actions/ads";
+import { getAdminCache, setAdminCache, invalidateAdminCache } from "@/lib/cache/client-cache";
 
 const PLACEMENT_OPTIONS: Array<{
   value: string;
@@ -138,7 +138,7 @@ const SPONSOR_TIER_LABELS: Record<SponsorTier, string> = {
 
 function tierPillClass(tier: AdTier) {
   if (tier === "premium") {
-    return "bg-[#D4AF37]/20 text-[#FDE68A] border border-[#D4AF37]/45";
+    return "bg-[#D8A93A]/20 text-[#FDE68A] border border-[#D8A93A]/45";
   }
   if (tier === "standard") {
     return "bg-[#D91147]/20 text-[#FF85A5] border border-[#D91147]/45";
@@ -207,25 +207,37 @@ export default function AdminAdsInsightsPage() {
     setTimeout(() => setToast(null), 4000);
   };
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
-    const [insightsRes, sponsorsRes] = await Promise.all([
-      getAdInsightsDashboardAction(periodDays),
-      listSponsorLogosAdminAction(),
-    ]);
-    if (insightsRes.success) {
-      setInsights(insightsRes.data);
-    } else if (insightsRes.error) {
-      notify("err", insightsRes.error);
-    }
-    if (sponsorsRes.success) {
-      setSponsors(sponsorsRes.sponsors);
-    }
-    setLoading(false);
-  }, [periodDays]);
+  const loadAll = useCallback(
+    async (force = false) => {
+      const cacheKey = `admin:ads:bundle:${periodDays}`;
+      const cached = !force
+        ? getAdminCache<{ insights: AdInsightsDashboardData | null; sponsors: SponsorLogoItem[] }>(
+            cacheKey
+          )
+        : null;
+      if (cached) {
+        if (cached.insights) setInsights(cached.insights);
+        setSponsors(cached.sponsors);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+
+      const res = await getAdsStudioBundleAction(periodDays);
+      if (res.success) {
+        if (res.insights) setInsights(res.insights);
+        setSponsors(res.sponsors);
+        setAdminCache(cacheKey, { insights: res.insights, sponsors: res.sponsors });
+      } else if (res.error) {
+        notify("err", res.error);
+      }
+      setLoading(false);
+    },
+    [periodDays]
+  );
 
   useEffect(() => {
-    loadAll();
+    loadAll(false);
   }, [loadAll]);
 
   const openCreateAdModal = () => {
@@ -343,7 +355,8 @@ export default function AdminAdsInsightsPage() {
     if (res.success) {
       setAdModalOpen(false);
       notify("ok", editingAd ? "Kampanye iklan berhasil diperbarui." : "Kampanye iklan baru berhasil dibuat.");
-      await loadAll();
+      invalidateAdminCache("admin:ads:");
+      await loadAll(true);
     } else {
       notify("err", res.error || "Gagal menyimpan kampanye iklan.");
     }
@@ -359,7 +372,8 @@ export default function AdminAdsInsightsPage() {
           ? `Kampanye "${ad.title}" kini aktif tayang.`
           : `Kampanye "${ad.title}" dijeda (draf).`
       );
-      await loadAll();
+      invalidateAdminCache("admin:ads:");
+      await loadAll(true);
     } else {
       notify("err", res.error || "Gagal mengubah status kampanye.");
     }
@@ -370,7 +384,8 @@ export default function AdminAdsInsightsPage() {
     const res = await deleteAdCampaignAdminAction(ad.id);
     if (res.success) {
       notify("ok", "Kampanye iklan berhasil dihapus.");
-      await loadAll();
+      invalidateAdminCache("admin:ads:");
+      await loadAll(true);
     } else {
       notify("err", res.error || "Gagal menghapus kampanye.");
     }
@@ -439,7 +454,8 @@ export default function AdminAdsInsightsPage() {
     if (res.success) {
       setSponsorModalOpen(false);
       notify("ok", editingSponsor ? "Logo sponsor diperbarui." : "Logo sponsor baru ditambahkan.");
-      await loadAll();
+      invalidateAdminCache("admin:ads:");
+      await loadAll(true);
     } else {
       notify("err", res.error || "Gagal menyimpan logo sponsor.");
     }
@@ -457,7 +473,8 @@ export default function AdminAdsInsightsPage() {
     });
     if (res.success) {
       notify("ok", `Sponsor "${s.name}" ${!s.isActive ? "diaktifkan" : "dinonaktifkan"}.`);
-      await loadAll();
+      invalidateAdminCache("admin:ads:");
+      await loadAll(true);
     } else {
       notify("err", res.error || "Gagal mengubah status sponsor.");
     }
@@ -468,7 +485,8 @@ export default function AdminAdsInsightsPage() {
     const res = await deleteSponsorLogoAdminAction(s.id);
     if (res.success) {
       notify("ok", "Logo sponsor dihapus.");
-      await loadAll();
+      invalidateAdminCache("admin:ads:");
+      await loadAll(true);
     } else {
       notify("err", res.error || "Gagal menghapus logo sponsor.");
     }
@@ -542,15 +560,15 @@ export default function AdminAdsInsightsPage() {
   }, [insights]);
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
-      <main className="flex-1 p-5 sm:p-8 flex flex-col gap-6 overflow-y-auto">
+      <main className="flex-1 min-w-0 px-5 py-6 sm:px-8 sm:py-8 flex flex-col gap-6 max-w-[1440px] w-full mx-auto">
         {/* HEADER */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#242456] pb-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/[0.09] pb-5">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <span className="px-2.5 py-0.5 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#FDE68A] text-[10px] font-mono font-bold uppercase tracking-wider">
+              <span className="px-2.5 py-0.5 rounded-full bg-[#D8A93A]/20 border border-[#D8A93A]/40 text-[#FDE68A] text-[10px] font-mono font-bold uppercase tracking-wider">
                 MONETISASI 3 TIER &amp; ROLLUP HARIAN
               </span>
             </div>
@@ -566,11 +584,11 @@ export default function AdminAdsInsightsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={loadAll}
+              onClick={() => loadAll(true)}
               disabled={loading}
-              className="min-h-[40px] px-3.5 rounded-xl bg-[#0C0C26] hover:bg-[#14143A] border border-[#242456] text-xs font-semibold text-white inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              className="min-h-[40px] px-3.5 rounded-xl bg-[#14161D] hover:bg-[#1C1F29] border border-white/[0.09] text-xs font-semibold text-white inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-[#D4AF37]" : ""}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-[#D8A93A]" : ""}`} />
               <span>Segarkan</span>
             </button>
             {activeTab === "insights" && (
@@ -578,7 +596,7 @@ export default function AdminAdsInsightsPage() {
                 type="button"
                 onClick={handleExportCsv}
                 disabled={!insights || loading}
-                className="min-h-[40px] px-4 rounded-xl bg-[#2BB673] hover:bg-[#239C62] text-[#05051A] text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="min-h-[40px] px-4 rounded-xl bg-[#2BB673] hover:bg-[#239C62] text-[#0B0C10] text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <Download className="w-3.5 h-3.5" />
                 <span>Export CSV</span>
@@ -626,58 +644,67 @@ export default function AdminAdsInsightsPage() {
           </div>
         )}
 
-        {/* 3 PRIMARY TABS */}
-        <div className="flex flex-wrap items-center gap-2 border-b border-[#242456] pb-3">
+        {/* 3 PRIMARY TABS (Editorial Underline Tabs) */}
+        <div className="flex flex-wrap items-center gap-6 border-b border-white/[0.09]">
           <button
             type="button"
             onClick={() => setActiveTab("insights")}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+            className={`relative pb-3 text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
               activeTab === "insights"
-                ? "bg-[#D91147] text-white"
-                : "bg-[#0C0C26] text-[#B8B9C7] border border-[#242456] hover:text-white"
+                ? "text-[#F7F6F2]"
+                : "text-[#8B8F9C] hover:text-[#F7F6F2]"
             }`}
           >
-            <BarChart3 className="w-4 h-4" />
+            <BarChart3 className={`w-4 h-4 ${activeTab === "insights" ? "text-[#D91147]" : ""}`} />
             <span>Insights &amp; Analitik Iklan</span>
+            {activeTab === "insights" && (
+              <span className="absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[#D91147]" />
+            )}
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("campaigns")}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+            className={`relative pb-3 text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
               activeTab === "campaigns"
-                ? "bg-[#D91147] text-white"
-                : "bg-[#0C0C26] text-[#B8B9C7] border border-[#242456] hover:text-white"
+                ? "text-[#F7F6F2]"
+                : "text-[#8B8F9C] hover:text-[#F7F6F2]"
             }`}
           >
-            <Layers className="w-4 h-4" />
+            <Layers className={`w-4 h-4 ${activeTab === "campaigns" ? "text-[#D91147]" : ""}`} />
             <span>Kelola Banner Iklan (3 Tier)</span>
-            <span className="px-2 py-0.5 rounded-full bg-black/30 font-mono text-[11px]">
+            <span className="px-1.5 py-0.5 rounded bg-white/[0.06] font-mono text-[11px] text-[#A8ABB6]">
               {insights?.summary.totalCampaigns ?? 0}
             </span>
+            {activeTab === "campaigns" && (
+              <span className="absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[#D91147]" />
+            )}
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab("sponsors")}
-            className={`px-4 py-2.5 rounded-xl text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
+            className={`relative pb-3 text-xs font-bold inline-flex items-center gap-2 transition-colors cursor-pointer ${
               activeTab === "sponsors"
-                ? "bg-[#D91147] text-white"
-                : "bg-[#0C0C26] text-[#B8B9C7] border border-[#242456] hover:text-white"
+                ? "text-[#F7F6F2]"
+                : "text-[#8B8F9C] hover:text-[#F7F6F2]"
             }`}
           >
-            <Award className="w-4 h-4" />
+            <Award className={`w-4 h-4 ${activeTab === "sponsors" ? "text-[#D8A93A]" : ""}`} />
             <span>Kurasi Logo Sponsor</span>
-            <span className="px-2 py-0.5 rounded-full bg-black/30 font-mono text-[11px]">
+            <span className="px-1.5 py-0.5 rounded bg-[#D8A93A]/15 font-mono text-[11px] text-[#D8A93A]">
               {activeSponsorPreview.length} Aktif
             </span>
+            {activeTab === "sponsors" && (
+              <span className="absolute left-0 right-0 -bottom-[1px] h-[2px] bg-[#D8A93A]" />
+            )}
           </button>
         </div>
 
         {/* LOADING */}
         {loading && !insights ? (
           <div className="p-16 flex items-center justify-center gap-2 text-xs text-[#9BA3C2]">
-            <Loader2 className="w-5 h-5 animate-spin text-[#D4AF37]" />
+            <Loader2 className="w-5 h-5 animate-spin text-[#D8A93A]" />
             <span>Memuat data iklan dan analitik harian...</span>
           </div>
         ) : (
@@ -690,9 +717,9 @@ export default function AdminAdsInsightsPage() {
                 {/* Period Switcher */}
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="text-xs text-[#9BA3C2]">
-                    Data diagregasi dari tabel <code className="text-[#C8CEEA]">ad_daily_stats</code> (Zona Waktu WIB).
+                    Data diagregasi dari tabel <code className="text-[#A8ABB6]">ad_daily_stats</code> (Zona Waktu WIB).
                   </div>
-                  <div className="inline-flex items-center gap-1 bg-[#0C0C26] border border-[#242456] p-1 rounded-xl">
+                  <div className="inline-flex items-center gap-1 bg-[#14161D] border border-white/[0.09] p-1 rounded-xl">
                     {([7, 14, 30] as const).map((d) => (
                       <button
                         key={d}
@@ -700,8 +727,8 @@ export default function AdminAdsInsightsPage() {
                         onClick={() => setPeriodDays(d)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-bold font-mono cursor-pointer transition-colors ${
                           periodDays === d
-                            ? "bg-[#D4AF37] text-[#05051A]"
-                            : "text-[#B8B9C7] hover:text-white"
+                            ? "bg-[#D8A93A] text-[#0B0C10]"
+                            : "text-[#A8ABB6] hover:text-white"
                         }`}
                       >
                         {d} Hari
@@ -712,20 +739,20 @@ export default function AdminAdsInsightsPage() {
 
                 {/* 4 KPI CARDS */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                  <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-5 flex flex-col gap-2">
+                  <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] p-5 flex flex-col gap-2">
                     <div className="flex items-center justify-between text-xs text-[#9BA3C2]">
                       <span>Total Tayangan ({periodDays} Hari)</span>
-                      <Eye className="w-4 h-4 text-[#D4AF37]" />
+                      <Eye className="w-4 h-4 text-[#D8A93A]" />
                     </div>
                     <div className="text-3xl font-extrabold font-mono text-white tabular-nums">
                       {insights.summary.totalImpressions.toLocaleString("id-ID")}
                     </div>
-                    <span className="text-[11px] text-[#8E97B4]">
+                    <span className="text-[11px] text-[#8B8F9C]">
                       Terverifikasi viewable (&gt;= 50% selama 1 detik)
                     </span>
                   </div>
 
-                  <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-5 flex flex-col gap-2">
+                  <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] p-5 flex flex-col gap-2">
                     <div className="flex items-center justify-between text-xs text-[#9BA3C2]">
                       <span>Total Klik ({periodDays} Hari)</span>
                       <MousePointerClick className="w-4 h-4 text-[#FF4D79]" />
@@ -733,12 +760,12 @@ export default function AdminAdsInsightsPage() {
                     <div className="text-3xl font-extrabold font-mono text-white tabular-nums">
                       {insights.summary.totalClicks.toLocaleString("id-ID")}
                     </div>
-                    <span className="text-[11px] text-[#8E97B4]">
+                    <span className="text-[11px] text-[#8B8F9C]">
                       Klik tervalidasi dengan proteksi rate-limit
                     </span>
                   </div>
 
-                  <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-5 flex flex-col gap-2">
+                  <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] p-5 flex flex-col gap-2">
                     <div className="flex items-center justify-between text-xs text-[#9BA3C2]">
                       <span>Rata-Rata CTR</span>
                       <Percent className="w-4 h-4 text-[#2BB673]" />
@@ -746,18 +773,18 @@ export default function AdminAdsInsightsPage() {
                     <div className="text-3xl font-extrabold font-mono text-[#2BB673] tabular-nums">
                       {insights.summary.avgCtr.toFixed(2)}%
                     </div>
-                    <span className="text-[11px] text-[#8E97B4]">
+                    <span className="text-[11px] text-[#8B8F9C]">
                       Rasio klik terhadap tayangan periode terpilih
                     </span>
                   </div>
 
-                  <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-5 flex flex-col gap-2">
+                  <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] p-5 flex flex-col gap-2">
                     <div className="flex items-center justify-between text-xs text-[#9BA3C2]">
                       <span>Kampanye Aktif per Tier</span>
                       <Layers className="w-4 h-4 text-sky-400" />
                     </div>
                     <div className="flex items-center gap-2 mt-1 flex-wrap">
-                      <span className="px-2.5 py-1 rounded-lg bg-[#D4AF37]/20 border border-[#D4AF37]/40 text-[#FDE68A] font-mono text-xs font-bold">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#D8A93A]/20 border border-[#D8A93A]/40 text-[#FDE68A] font-mono text-xs font-bold">
                         P: {insights.summary.activePremium}
                       </span>
                       <span className="px-2.5 py-1 rounded-lg bg-[#D91147]/20 border border-[#D91147]/40 text-[#FF85A5] font-mono text-xs font-bold">
@@ -767,35 +794,35 @@ export default function AdminAdsInsightsPage() {
                         B: {insights.summary.activeBasic}
                       </span>
                     </div>
-                    <span className="text-[11px] text-[#8E97B4]">
+                    <span className="text-[11px] text-[#8B8F9C]">
                       Total inventori tersimpan: {insights.summary.totalCampaigns} kampanye
                     </span>
                   </div>
                 </div>
 
                 {/* DAILY TREND BAR CHART */}
-                <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-5 flex flex-col gap-4">
+                <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] p-5 flex flex-col gap-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h2 className="text-sm font-bold text-white uppercase tracking-wide">
                         Tren Harian Tayangan &amp; Klik ({periodDays} Hari Terakhir)
                       </h2>
-                      <p className="text-xs text-[#8E97B4]">
+                      <p className="text-xs text-[#8B8F9C]">
                         Arahkan kursor pada batang untuk detail tayangan, klik, dan CTR harian.
                       </p>
                     </div>
                     <div className="flex items-center gap-4 text-[11px] font-mono">
-                      <span className="flex items-center gap-1.5 text-[#C8CEEA]">
-                        <span className="w-2.5 h-2.5 rounded-sm bg-[#D4AF37]" /> Tayangan
+                      <span className="flex items-center gap-1.5 text-[#A8ABB6]">
+                        <span className="w-2.5 h-2.5 rounded-sm bg-[#D8A93A]" /> Tayangan
                       </span>
-                      <span className="flex items-center gap-1.5 text-[#C8CEEA]">
+                      <span className="flex items-center gap-1.5 text-[#A8ABB6]">
                         <span className="w-2.5 h-2.5 rounded-sm bg-[#FF4D79]" /> Klik
                       </span>
                     </div>
                   </div>
 
                   <div className="w-full overflow-x-auto pb-2">
-                    <div className="min-w-[540px] h-48 flex items-end gap-1.5 pt-4 border-b border-[#242456]">
+                    <div className="min-w-[540px] h-48 flex items-end gap-1.5 pt-4 border-b border-white/[0.09]">
                       {insights.dailyTrend.map((day) => {
                         const impPct = Math.max(
                           day.impressions > 0 ? 6 : 2,
@@ -814,7 +841,7 @@ export default function AdminAdsInsightsPage() {
                             <div className="w-full flex items-end justify-center gap-0.5 flex-1">
                               <div
                                 style={{ height: `${impPct}%` }}
-                                className="w-full max-w-[14px] rounded-t bg-[#D4AF37]/80 group-hover:bg-[#FDE68A] transition-colors"
+                                className="w-full max-w-[14px] rounded-t bg-[#D8A93A]/80 group-hover:bg-[#FDE68A] transition-colors"
                               />
                               {day.clicks > 0 && (
                                 <div
@@ -823,7 +850,7 @@ export default function AdminAdsInsightsPage() {
                                 />
                               )}
                             </div>
-                            <span className="text-[10px] font-mono text-[#8E97B4] select-none">
+                            <span className="text-[10px] font-mono text-[#8B8F9C] select-none">
                               {periodDays <= 14 || Number(day.label.slice(0, 2)) % 3 === 1
                                 ? day.label
                                 : ""}
@@ -838,15 +865,15 @@ export default function AdminAdsInsightsPage() {
                 {/* TIER COMPARISON + DEVICE SPLIT */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                   {/* Tier Comparison Table */}
-                  <div className="lg:col-span-7 rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-hidden">
-                    <div className="px-5 py-4 border-b border-[#242456]">
+                  <div className="lg:col-span-7 rounded-2xl bg-[#14161D] border border-white/[0.09] overflow-hidden">
+                    <div className="px-5 py-4 border-b border-white/[0.09]">
                       <h2 className="text-sm font-bold text-white uppercase tracking-wide">
                         Perbandingan Performa Tier (Premium vs Standard vs Basic)
                       </h2>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-[#14143A] text-[#C8CEEA] font-mono uppercase">
+                        <thead className="bg-[#1C1F29] text-[#A8ABB6] font-mono uppercase">
                           <tr>
                             <th className="py-3 px-4">Tier</th>
                             <th className="py-3 px-4 text-right">Aktif / Total</th>
@@ -855,9 +882,9 @@ export default function AdminAdsInsightsPage() {
                             <th className="py-3 px-4 text-right">CTR</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#242456] font-mono tabular-nums">
+                        <tbody className="divide-y divide-white/[0.07] font-mono tabular-nums">
                           {insights.tierBreakdown.map((row) => (
-                            <tr key={row.tier} className="hover:bg-[#14143A]/40">
+                            <tr key={row.tier} className="hover:bg-[#1C1F29]/40">
                               <td className="py-3.5 px-4">
                                 <span
                                   className={`px-2.5 py-0.5 rounded font-bold uppercase text-[11px] ${tierPillClass(
@@ -867,7 +894,7 @@ export default function AdminAdsInsightsPage() {
                                   {row.label}
                                 </span>
                               </td>
-                              <td className="py-3.5 px-4 text-right text-[#C8CEEA]">
+                              <td className="py-3.5 px-4 text-right text-[#A8ABB6]">
                                 {row.activeCampaigns} / {row.campaigns}
                               </td>
                               <td className="py-3.5 px-4 text-right text-white font-bold">
@@ -887,23 +914,23 @@ export default function AdminAdsInsightsPage() {
                   </div>
 
                   {/* Device Split */}
-                  <div className="lg:col-span-5 rounded-2xl bg-[#0C0C26] border border-[#242456] p-5 flex flex-col justify-between gap-4">
+                  <div className="lg:col-span-5 rounded-2xl bg-[#14161D] border border-white/[0.09] p-5 flex flex-col justify-between gap-4">
                     <div>
                       <h2 className="text-sm font-bold text-white uppercase tracking-wide">
                         Distribusi Perangkat (Desktop vs Mobile)
                       </h2>
-                      <p className="text-xs text-[#8E97B4] mt-1">
+                      <p className="text-xs text-[#8B8F9C] mt-1">
                         Porsi tayangan dan efisiensi klik antar ukuran layar.
                       </p>
                     </div>
 
                     {/* Visual Split Bar */}
-                    <div className="w-full h-4 rounded-full bg-[#14143A] overflow-hidden flex border border-[#242456]">
+                    <div className="w-full h-4 rounded-full bg-[#1C1F29] overflow-hidden flex border border-white/[0.09]">
                       <div
                         style={{
                           width: `${insights.deviceBreakdown[0]?.sharePct || 50}%`,
                         }}
-                        className="h-full bg-[#D4AF37] transition-all"
+                        className="h-full bg-[#D8A93A] transition-all"
                         title={`Desktop: ${insights.deviceBreakdown[0]?.sharePct || 0}%`}
                       />
                       <div
@@ -919,20 +946,20 @@ export default function AdminAdsInsightsPage() {
                       {insights.deviceBreakdown.map((dev) => (
                         <div
                           key={dev.device}
-                          className="p-3.5 rounded-xl bg-[#14143A]/70 border border-[#242456] flex flex-col gap-1.5"
+                          className="p-3.5 rounded-xl bg-[#1C1F29]/70 border border-white/[0.09] flex flex-col gap-1.5"
                         >
                           <div className="flex items-center justify-between text-xs font-bold text-white">
                             <span className="flex items-center gap-1.5">
                               {dev.device === "desktop" ? (
-                                <Monitor className="w-3.5 h-3.5 text-[#D4AF37]" />
+                                <Monitor className="w-3.5 h-3.5 text-[#D8A93A]" />
                               ) : (
                                 <Smartphone className="w-3.5 h-3.5 text-[#FF4D79]" />
                               )}
                               {dev.label}
                             </span>
-                            <span className="font-mono text-[#D4AF37]">{dev.sharePct}%</span>
+                            <span className="font-mono text-[#D8A93A]">{dev.sharePct}%</span>
                           </div>
-                          <div className="text-[11px] font-mono text-[#C8CEEA] tabular-nums">
+                          <div className="text-[11px] font-mono text-[#A8ABB6] tabular-nums">
                             {dev.impressions.toLocaleString("id-ID")} tayang ·{" "}
                             {dev.clicks.toLocaleString("id-ID")} klik
                           </div>
@@ -946,20 +973,20 @@ export default function AdminAdsInsightsPage() {
                 </div>
 
                 {/* PLACEMENT BREAKDOWN TABLE */}
-                <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-hidden">
-                  <div className="px-5 py-4 border-b border-[#242456]">
+                <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] overflow-hidden">
+                  <div className="px-5 py-4 border-b border-white/[0.09]">
                     <h2 className="text-sm font-bold text-white uppercase tracking-wide">
                       Performa per Slot Penempatan (Placement)
                     </h2>
                   </div>
                   {insights.placementBreakdown.length === 0 ? (
-                    <div className="p-8 text-center text-xs text-[#8E97B4]">
+                    <div className="p-8 text-center text-xs text-[#8B8F9C]">
                       Belum ada data impresi pada periode {periodDays} hari ini. Data akan muncul otomatis saat iklan tampil di situs publik.
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs min-w-[600px]">
-                        <thead className="bg-[#14143A] text-[#C8CEEA] font-mono uppercase">
+                        <thead className="bg-[#1C1F29] text-[#A8ABB6] font-mono uppercase">
                           <tr>
                             <th className="py-3 px-4">Slot Placement</th>
                             <th className="py-3 px-4">Tier</th>
@@ -968,12 +995,12 @@ export default function AdminAdsInsightsPage() {
                             <th className="py-3 px-4 text-right">CTR</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#242456]">
+                        <tbody className="divide-y divide-white/[0.07]">
                           {insights.placementBreakdown.map((pl) => (
-                            <tr key={pl.placementSlot} className="hover:bg-[#14143A]/40">
+                            <tr key={pl.placementSlot} className="hover:bg-[#1C1F29]/40">
                               <td className="py-3 px-4">
                                 <span className="font-semibold text-white block">{pl.label}</span>
-                                <span className="font-mono text-[11px] text-[#8E97B4]">
+                                <span className="font-mono text-[11px] text-[#8B8F9C]">
                                   {pl.placementSlot}
                                 </span>
                               </td>
@@ -1004,23 +1031,23 @@ export default function AdminAdsInsightsPage() {
                 </div>
 
                 {/* CAMPAIGN ROI TABLE */}
-                <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-hidden">
-                  <div className="px-5 py-4 border-b border-[#242456] flex items-center justify-between">
+                <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] overflow-hidden">
+                  <div className="px-5 py-4 border-b border-white/[0.09] flex items-center justify-between">
                     <h2 className="text-sm font-bold text-white uppercase tracking-wide">
                       Laporan Performa per Kampanye Iklan
                     </h2>
-                    <span className="text-xs font-mono text-[#8E97B4]">
+                    <span className="text-xs font-mono text-[#8B8F9C]">
                       {insights.campaigns.length} Kampanye
                     </span>
                   </div>
                   {insights.campaigns.length === 0 ? (
-                    <div className="p-10 text-center text-xs text-[#8E97B4]">
+                    <div className="p-10 text-center text-xs text-[#8B8F9C]">
                       Belum ada kampanye iklan tersimpan. Buka tab &quot;Kelola Banner Iklan&quot; untuk membuat kampanye pertama.
                     </div>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs min-w-[780px]">
-                        <thead className="bg-[#14143A] text-[#C8CEEA] font-mono uppercase">
+                        <thead className="bg-[#1C1F29] text-[#A8ABB6] font-mono uppercase">
                           <tr>
                             <th className="py-3 px-4">Pengiklan &amp; Kampanye</th>
                             <th className="py-3 px-4">Tier / Slot</th>
@@ -1031,9 +1058,9 @@ export default function AdminAdsInsightsPage() {
                             <th className="py-3 px-4 text-right">Total Lifetime</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#242456]">
+                        <tbody className="divide-y divide-white/[0.07]">
                           {insights.campaigns.map((c) => (
-                            <tr key={c.id} className="hover:bg-[#14143A]/40">
+                            <tr key={c.id} className="hover:bg-[#1C1F29]/40">
                               <td className="py-3.5 px-4">
                                 <span className="font-bold text-white block">{c.advertiserName}</span>
                                 <span className="text-[#9BA3C2]">{c.title}</span>
@@ -1046,7 +1073,7 @@ export default function AdminAdsInsightsPage() {
                                 >
                                   {c.adTier}
                                 </span>
-                                <span className="block font-mono text-[10px] text-[#8E97B4] mt-1">
+                                <span className="block font-mono text-[10px] text-[#8B8F9C] mt-1">
                                   {c.placement}
                                 </span>
                               </td>
@@ -1056,7 +1083,7 @@ export default function AdminAdsInsightsPage() {
                                     c.status === "published"
                                       ? "bg-[#2BB673]/20 text-[#2BB673]"
                                       : c.status === "scheduled"
-                                      ? "bg-[#D4AF37]/20 text-[#D4AF37]"
+                                      ? "bg-[#D8A93A]/20 text-[#D8A93A]"
                                       : "bg-white/10 text-[#9BA3C2]"
                                   }`}
                                 >
@@ -1092,7 +1119,7 @@ export default function AdminAdsInsightsPage() {
             {activeTab === "campaigns" && (
               <div className="flex flex-col gap-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-1.5 bg-[#0C0C26] p-1 rounded-xl border border-[#242456]">
+                  <div className="flex items-center gap-1.5 bg-[#14161D] p-1 rounded-xl border border-white/[0.09]">
                     {(
                       [
                         { id: "all", label: "Semua Tier" },
@@ -1107,22 +1134,22 @@ export default function AdminAdsInsightsPage() {
                         onClick={() => setTierFilter(f.id)}
                         className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-colors ${
                           tierFilter === f.id
-                            ? "bg-[#D4AF37] text-[#05051A]"
-                            : "text-[#B8B9C7] hover:text-white"
+                            ? "bg-[#D8A93A] text-[#0B0C10]"
+                            : "text-[#A8ABB6] hover:text-white"
                         }`}
                       >
                         {f.label}
                       </button>
                     ))}
                   </div>
-                  <span className="text-xs font-mono text-[#8E97B4]">
+                  <span className="text-xs font-mono text-[#8B8F9C]">
                     Menampilkan {filteredCampaigns.length} kampanye
                   </span>
                 </div>
 
                 {filteredCampaigns.length === 0 ? (
-                  <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-12 text-center flex flex-col items-center gap-3">
-                    <Megaphone className="w-10 h-10 text-[#8E97B4]" />
+                  <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] p-12 text-center flex flex-col items-center gap-3">
+                    <Megaphone className="w-10 h-10 text-[#8B8F9C]" />
                     <p className="text-sm font-bold text-white">Belum Ada Kampanye Iklan</p>
                     <p className="text-xs text-[#9BA3C2] max-w-md">
                       Tambahkan banner Premium, Standard, atau Basic dengan unggahan langsung ke Supabase Storage.
@@ -1140,7 +1167,7 @@ export default function AdminAdsInsightsPage() {
                     {filteredCampaigns.map((ad) => (
                       <div
                         key={ad.id}
-                        className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4"
+                        className="rounded-2xl bg-[#14161D] border border-white/[0.09] p-4 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4"
                       >
                         <div className="flex flex-col sm:flex-row items-start gap-4 min-w-0">
                           <div className="w-full sm:w-44 h-24 rounded-xl overflow-hidden bg-black/50 border border-white/10 shrink-0 relative">
@@ -1151,7 +1178,7 @@ export default function AdminAdsInsightsPage() {
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <div className="w-full h-full flex items-center justify-center text-[#8E97B4]">
+                              <div className="w-full h-full flex items-center justify-center text-[#8B8F9C]">
                                 <ImageIcon className="w-5 h-5" />
                               </div>
                             )}
@@ -1166,7 +1193,7 @@ export default function AdminAdsInsightsPage() {
 
                           <div className="flex flex-col gap-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
-                              <span className="text-xs font-mono font-bold text-[#D4AF37]">
+                              <span className="text-xs font-mono font-bold text-[#D8A93A]">
                                 {ad.advertiserName}
                               </span>
                               <span
@@ -1174,16 +1201,16 @@ export default function AdminAdsInsightsPage() {
                                   ad.status === "published"
                                     ? "bg-[#2BB673]/20 text-[#2BB673]"
                                     : ad.status === "scheduled"
-                                    ? "bg-[#D4AF37]/20 text-[#D4AF37]"
+                                    ? "bg-[#D8A93A]/20 text-[#D8A93A]"
                                     : "bg-white/10 text-[#9BA3C2]"
                                 }`}
                               >
                                 {ad.status}
                               </span>
-                              <span className="px-2 py-0.5 rounded bg-[#14143A] text-[10px] font-mono text-[#C8CEEA]">
+                              <span className="px-2 py-0.5 rounded bg-[#1C1F29] text-[10px] font-mono text-[#A8ABB6]">
                                 {ad.placement}
                               </span>
-                              <span className="text-[10px] font-mono text-[#8E97B4]">
+                              <span className="text-[10px] font-mono text-[#8B8F9C]">
                                 Prioritas {ad.priority}
                               </span>
                             </div>
@@ -1237,7 +1264,7 @@ export default function AdminAdsInsightsPage() {
                               type="button"
                               onClick={() => openEditAdModal(ad)}
                               title="Edit Kampanye"
-                              className="p-2 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-white cursor-pointer"
+                              className="p-2 rounded-xl bg-[#1C1F29] hover:bg-[#252936] border border-white/[0.09] text-white cursor-pointer"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
@@ -1264,18 +1291,18 @@ export default function AdminAdsInsightsPage() {
             {activeTab === "sponsors" && (
               <div className="flex flex-col gap-6">
                 {/* LIVE HOMEPAGE SPONSOR BAR PREVIEW */}
-                <div className="rounded-2xl bg-[#0B0C10] border border-[#242456] p-5 flex flex-col gap-3">
+                <div className="rounded-2xl bg-[#0B0C10] border border-white/[0.09] p-5 flex flex-col gap-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-mono uppercase tracking-wider text-[#D4AF37] font-bold">
+                    <span className="text-[11px] font-mono uppercase tracking-wider text-[#D8A93A] font-bold">
                       Pratinjau Langsung Homepage Sponsor Bar
                     </span>
-                    <span className="text-[11px] font-mono text-[#8E97B4]">
+                    <span className="text-[11px] font-mono text-[#8B8F9C]">
                       {activeSponsorPreview.length} Logo Aktif
                     </span>
                   </div>
 
                   {activeSponsorPreview.length === 0 ? (
-                    <div className="py-4 px-4 rounded-xl bg-[#11131A] border border-white/10 text-center text-xs text-[#C8CEEA]">
+                    <div className="py-4 px-4 rounded-xl bg-[#11131A] border border-white/10 text-center text-xs text-[#A8ABB6]">
                       Ruang Partner &amp; Sponsor Resmi ESPORT SUMBAR: Hubungi Tim Kemitraan (/contact)
                     </div>
                   ) : (
@@ -1299,8 +1326,8 @@ export default function AdminAdsInsightsPage() {
 
                 {/* SPONSOR LIST */}
                 {sponsors.length === 0 ? (
-                  <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-12 text-center flex flex-col items-center gap-3">
-                    <Award className="w-10 h-10 text-[#D4AF37]" />
+                  <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] p-12 text-center flex flex-col items-center gap-3">
+                    <Award className="w-10 h-10 text-[#D8A93A]" />
                     <p className="text-sm font-bold text-white">Belum Ada Logo Sponsor Terkurasi</p>
                     <p className="text-xs text-[#9BA3C2] max-w-md">
                       Unggah logo partner PNG/WebP resmi (ISP, gaming gear, bank daerah, atau komunitas) untuk tampil di strip sponsor beranda.
@@ -1318,10 +1345,10 @@ export default function AdminAdsInsightsPage() {
                     {sponsors.map((s) => (
                       <div
                         key={s.id}
-                        className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-4 flex flex-col justify-between gap-4"
+                        className="rounded-2xl bg-[#14161D] border border-white/[0.09] p-4 flex flex-col justify-between gap-4"
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <div className="h-14 w-28 rounded-xl bg-[#14143A] border border-white/10 p-2 flex items-center justify-center shrink-0">
+                          <div className="h-14 w-28 rounded-xl bg-[#1C1F29] border border-white/10 p-2 flex items-center justify-center shrink-0">
                             <img
                               src={s.logoUrl}
                               alt={s.name}
@@ -1330,10 +1357,10 @@ export default function AdminAdsInsightsPage() {
                           </div>
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-1.5 flex-wrap mb-1">
-                              <span className="px-2 py-0.5 rounded bg-[#D4AF37]/20 text-[#FDE68A] font-mono text-[10px] font-bold">
+                              <span className="px-2 py-0.5 rounded bg-[#D8A93A]/20 text-[#FDE68A] font-mono text-[10px] font-bold">
                                 {SPONSOR_TIER_LABELS[s.sponsorTier]}
                               </span>
-                              <span className="text-[10px] font-mono text-[#8E97B4]">
+                              <span className="text-[10px] font-mono text-[#8B8F9C]">
                                 Urutan #{s.displayOrder}
                               </span>
                             </div>
@@ -1351,7 +1378,7 @@ export default function AdminAdsInsightsPage() {
                           </div>
                         </div>
 
-                        <div className="pt-3 border-t border-[#242456] flex items-center justify-between gap-2 text-xs">
+                        <div className="pt-3 border-t border-white/[0.09] flex items-center justify-between gap-2 text-xs">
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
@@ -1374,7 +1401,7 @@ export default function AdminAdsInsightsPage() {
                               type="button"
                               onClick={() => openEditSponsorModal(s)}
                               title="Edit Sponsor"
-                              className="p-1.5 rounded-lg bg-[#14143A] hover:bg-[#1D1D4A] text-white cursor-pointer"
+                              className="p-1.5 rounded-lg bg-[#1C1F29] hover:bg-[#252936] text-white cursor-pointer"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
@@ -1403,8 +1430,8 @@ export default function AdminAdsInsightsPage() {
       {/* ============================================================== */}
       {adModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl bg-[#0C0C26] border border-[#242456] p-6 flex flex-col gap-4">
-            <div className="flex items-center justify-between border-b border-[#242456] pb-3">
+          <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl bg-[#14161D] border border-white/[0.09] p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-white/[0.09] pb-3">
               <h2 className="font-heading text-lg font-bold uppercase text-white">
                 {editingAd ? "Edit Kampanye Iklan" : "Buat Kampanye Iklan Baru"}
               </h2>
@@ -1421,7 +1448,7 @@ export default function AdminAdsInsightsPage() {
             <form onSubmit={handleSaveAd} className="flex flex-col gap-4 text-xs">
               {/* Tier Selector */}
               <div className="flex flex-col gap-2">
-                <label className="font-semibold text-[#C8CEEA]">Pilih Tier Iklan</label>
+                <label className="font-semibold text-[#A8ABB6]">Pilih Tier Iklan</label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {(["premium", "standard", "basic"] as const).map((t) => (
                     <button
@@ -1430,8 +1457,8 @@ export default function AdminAdsInsightsPage() {
                       onClick={() => handleTierSelect(t)}
                       className={`p-3 rounded-xl border text-left transition-all cursor-pointer ${
                         adForm.adTier === t
-                          ? "bg-[#14143A] border-[#D4AF37] text-white"
-                          : "bg-[#05051A]/60 border-[#242456] text-[#9BA3C2] hover:text-white"
+                          ? "bg-[#1C1F29] border-[#D8A93A] text-white"
+                          : "bg-[#0B0C10]/60 border-white/[0.09] text-[#9BA3C2] hover:text-white"
                       }`}
                     >
                       <div className="font-mono font-bold uppercase text-xs text-[#FDE68A]">
@@ -1441,43 +1468,43 @@ export default function AdminAdsInsightsPage() {
                     </button>
                   ))}
                 </div>
-                <p className="text-[11px] font-mono text-[#D4AF37]">
+                <p className="text-[11px] font-mono text-[#D8A93A]">
                   Rekomendasi dimensi {adForm.adTier.toUpperCase()}: {TIER_HINTS[adForm.adTier].aspectHint}
                 </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Nama Pengiklan / Brand *</label>
+                  <label className="font-semibold text-[#A8ABB6]">Nama Pengiklan / Brand *</label>
                   <input
                     type="text"
                     required
                     value={adForm.advertiserName}
                     onChange={(e) => setAdForm({ ...adForm, advertiserName: e.target.value })}
                     placeholder="Contoh: Bank Nagari / Biznet Sumbar"
-                    className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Judul Kampanye *</label>
+                  <label className="font-semibold text-[#A8ABB6]">Judul Kampanye *</label>
                   <input
                     type="text"
                     required
                     value={adForm.title}
                     onChange={(e) => setAdForm({ ...adForm, title: e.target.value })}
                     placeholder="Contoh: Internet Gaming Ultra Cepat Padang"
-                    className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Slot Penempatan (Placement) *</label>
+                  <label className="font-semibold text-[#A8ABB6]">Slot Penempatan (Placement) *</label>
                   <select
                     value={adForm.placement}
                     onChange={(e) => setAdForm({ ...adForm, placement: e.target.value })}
-                    className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   >
                     <optgroup label="Tier Premium">
                       {PLACEMENT_OPTIONS.filter((p) => p.tier === "premium").map((p) => (
@@ -1504,32 +1531,32 @@ export default function AdminAdsInsightsPage() {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Label Tombol CTA</label>
+                  <label className="font-semibold text-[#A8ABB6]">Label Tombol CTA</label>
                   <input
                     type="text"
                     value={adForm.ctaLabel}
                     onChange={(e) => setAdForm({ ...adForm, ctaLabel: e.target.value })}
                     placeholder="Contoh: Klaim Promo / Daftar Sekarang"
-                    className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
                 </div>
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="font-semibold text-[#C8CEEA]">Subjudul / Pesan Singkat (Opsional)</label>
+                <label className="font-semibold text-[#A8ABB6]">Subjudul / Pesan Singkat (Opsional)</label>
                 <input
                   type="text"
                   value={adForm.subtitle}
                   onChange={(e) => setAdForm({ ...adForm, subtitle: e.target.value })}
                   placeholder="Deskripsi singkat penawaran sponsor..."
-                  className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                  className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                 />
               </div>
 
               {/* Direct Desktop Image Upload */}
-              <div className="p-3.5 rounded-xl bg-[#14143A]/60 border border-[#242456] flex flex-col gap-3">
+              <div className="p-3.5 rounded-xl bg-[#1C1F29]/60 border border-white/[0.09] flex flex-col gap-3">
                 <div className="flex flex-col gap-1.5">
-                  <label className="font-semibold text-[#C8CEEA]">
+                  <label className="font-semibold text-[#A8ABB6]">
                     Gambar Banner Desktop * (JPEG/PNG/WebP Maks. 4 MB)
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -1539,7 +1566,7 @@ export default function AdminAdsInsightsPage() {
                       value={adForm.desktopImageUrl}
                       onChange={(e) => setAdForm({ ...adForm, desktopImageUrl: e.target.value })}
                       placeholder="https://... atau unggah langsung"
-                      className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#0C0C26] border border-[#242456] text-white"
+                      className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#14161D] border border-white/[0.09] text-white"
                     />
                     <label className="px-4 min-h-[40px] rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
                       <Upload className="w-3.5 h-3.5" />
@@ -1563,7 +1590,7 @@ export default function AdminAdsInsightsPage() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="font-semibold text-[#C8CEEA]">
+                  <label className="font-semibold text-[#A8ABB6]">
                     Gambar Banner Mobile (Opsional, otomatis pakai desktop bila kosong)
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -1572,9 +1599,9 @@ export default function AdminAdsInsightsPage() {
                       value={adForm.mobileImageUrl}
                       onChange={(e) => setAdForm({ ...adForm, mobileImageUrl: e.target.value })}
                       placeholder="https://... atau unggah khusus mobile"
-                      className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#0C0C26] border border-[#242456] text-white"
+                      className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#14161D] border border-white/[0.09] text-white"
                     />
-                    <label className="px-4 min-h-[40px] rounded-xl bg-[#0C0C26] hover:bg-[#1D1D4A] border border-[#242456] text-white font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
+                    <label className="px-4 min-h-[40px] rounded-xl bg-[#14161D] hover:bg-[#252936] border border-white/[0.09] text-white font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap">
                       <Upload className="w-3.5 h-3.5" />
                       <span>{uploadingMobile ? "Mengunggah..." : "Unggah Mobile"}</span>
                       <input
@@ -1591,34 +1618,34 @@ export default function AdminAdsInsightsPage() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Target URL (HTTPS atau /rute)</label>
+                  <label className="font-semibold text-[#A8ABB6]">Target URL (HTTPS atau /rute)</label>
                   <input
                     type="text"
                     value={adForm.targetUrl}
                     onChange={(e) => setAdForm({ ...adForm, targetUrl: e.target.value })}
                     placeholder="https://brand.id/promo atau /tournaments"
-                    className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Teks Alternatif (Aksesibilitas)</label>
+                  <label className="font-semibold text-[#A8ABB6]">Teks Alternatif (Aksesibilitas)</label>
                   <input
                     type="text"
                     value={adForm.altText}
                     onChange={(e) => setAdForm({ ...adForm, altText: e.target.value })}
                     placeholder="Otomatis dari judul bila dikosongkan"
-                    className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Status</label>
+                  <label className="font-semibold text-[#A8ABB6]">Status</label>
                   <select
                     value={adForm.status}
                     onChange={(e) => setAdForm({ ...adForm, status: e.target.value as AdStatus })}
-                    className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   >
                     <option value="published">Tayang</option>
                     <option value="scheduled">Terjadwal</option>
@@ -1627,7 +1654,7 @@ export default function AdminAdsInsightsPage() {
                   </select>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Prioritas (0-100)</label>
+                  <label className="font-semibold text-[#A8ABB6]">Prioritas (0-100)</label>
                   <input
                     type="number"
                     min={0}
@@ -1636,30 +1663,30 @@ export default function AdminAdsInsightsPage() {
                     onChange={(e) =>
                       setAdForm({ ...adForm, priority: Number.parseInt(e.target.value, 10) || 0 })
                     }
-                    className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Mulai Tayang</label>
+                  <label className="font-semibold text-[#A8ABB6]">Mulai Tayang</label>
                   <input
                     type="datetime-local"
                     value={adForm.startAt}
                     onChange={(e) => setAdForm({ ...adForm, startAt: e.target.value })}
-                    className="min-h-[40px] px-2.5 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-2.5 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Selesai Tayang</label>
+                  <label className="font-semibold text-[#A8ABB6]">Selesai Tayang</label>
                   <input
                     type="datetime-local"
                     value={adForm.endAt}
                     onChange={(e) => setAdForm({ ...adForm, endAt: e.target.value })}
-                    className="min-h-[40px] px-2.5 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-2.5 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
                 </div>
               </div>
 
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-[#242456]">
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-white/[0.09]">
                 <button
                   type="button"
                   onClick={() => setAdModalOpen(false)}
@@ -1685,8 +1712,8 @@ export default function AdminAdsInsightsPage() {
       {/* ============================================================== */}
       {sponsorModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="w-full max-w-lg rounded-2xl bg-[#0C0C26] border border-[#242456] p-6 flex flex-col gap-4">
-            <div className="flex items-center justify-between border-b border-[#242456] pb-3">
+          <div className="w-full max-w-lg rounded-2xl bg-[#14161D] border border-white/[0.09] p-6 flex flex-col gap-4">
+            <div className="flex items-center justify-between border-b border-white/[0.09] pb-3">
               <h2 className="font-heading text-lg font-bold uppercase text-white">
                 {editingSponsor ? "Edit Logo Sponsor" : "Tambah Logo Sponsor"}
               </h2>
@@ -1702,19 +1729,19 @@ export default function AdminAdsInsightsPage() {
 
             <form onSubmit={handleSaveSponsor} className="flex flex-col gap-3.5 text-xs">
               <div className="flex flex-col gap-1">
-                <label className="font-semibold text-[#C8CEEA]">Nama Brand Sponsor *</label>
+                <label className="font-semibold text-[#A8ABB6]">Nama Brand Sponsor *</label>
                 <input
                   type="text"
                   required
                   value={sponsorForm.name}
                   onChange={(e) => setSponsorForm({ ...sponsorForm, name: e.target.value })}
                   placeholder="Contoh: Bank Nagari"
-                  className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                  className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="font-semibold text-[#C8CEEA]">
+                <label className="font-semibold text-[#A8ABB6]">
                   Logo Sponsor (PNG/WebP Transparan Disarankan) *
                 </label>
                 <div className="flex gap-2">
@@ -1724,7 +1751,7 @@ export default function AdminAdsInsightsPage() {
                     value={sponsorForm.logoUrl}
                     onChange={(e) => setSponsorForm({ ...sponsorForm, logoUrl: e.target.value })}
                     placeholder="https://... atau unggah langsung"
-                    className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
                   <label className="px-3.5 min-h-[40px] rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap">
                     <Upload className="w-3.5 h-3.5" />
@@ -1750,25 +1777,25 @@ export default function AdminAdsInsightsPage() {
               </div>
 
               <div className="flex flex-col gap-1">
-                <label className="font-semibold text-[#C8CEEA]">Website URL Sponsor (HTTPS)</label>
+                <label className="font-semibold text-[#A8ABB6]">Website URL Sponsor (HTTPS)</label>
                 <input
                   type="url"
                   value={sponsorForm.websiteUrl}
                   onChange={(e) => setSponsorForm({ ...sponsorForm, websiteUrl: e.target.value })}
                   placeholder="https://sponsor-resmi.id"
-                  className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                  className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Kategori Tier Sponsor</label>
+                  <label className="font-semibold text-[#A8ABB6]">Kategori Tier Sponsor</label>
                   <select
                     value={sponsorForm.sponsorTier}
                     onChange={(e) =>
                       setSponsorForm({ ...sponsorForm, sponsorTier: e.target.value as SponsorTier })
                     }
-                    className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   >
                     <option value="utama">Sponsor Utama</option>
                     <option value="resmi">Partner Resmi</option>
@@ -1776,7 +1803,7 @@ export default function AdminAdsInsightsPage() {
                   </select>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#C8CEEA]">Urutan Tampil</label>
+                  <label className="font-semibold text-[#A8ABB6]">Urutan Tampil</label>
                   <input
                     type="number"
                     min={0}
@@ -1788,12 +1815,12 @@ export default function AdminAdsInsightsPage() {
                         displayOrder: Number.parseInt(e.target.value, 10) || 0,
                       })
                     }
-                    className="min-h-[40px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-white"
+                    className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
                 </div>
               </div>
 
-              <label className="inline-flex items-center gap-2 text-xs text-[#C8CEEA] cursor-pointer pt-1">
+              <label className="inline-flex items-center gap-2 text-xs text-[#A8ABB6] cursor-pointer pt-1">
                 <input
                   type="checkbox"
                   checked={sponsorForm.isActive}
@@ -1803,7 +1830,7 @@ export default function AdminAdsInsightsPage() {
                 <span>Tampilkan aktif di Sponsor Strip Beranda</span>
               </label>
 
-              <div className="flex justify-end gap-2.5 pt-3 border-t border-[#242456]">
+              <div className="flex justify-end gap-2.5 pt-3 border-t border-white/[0.09]">
                 <button
                   type="button"
                   onClick={() => setSponsorModalOpen(false)}

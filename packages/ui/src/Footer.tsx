@@ -54,7 +54,7 @@ export function Footer({
 }: FooterProps) {
   return (
     <footer
-      className={`w-full mt-auto bg-[#05051A] border-t border-white/[0.08] select-none ${className}`}
+      className={`w-full mt-auto bg-[#0B0C10] border-t border-white/[0.08] select-none ${className}`}
     >
       <div className="max-w-6xl w-full mx-auto px-6 py-12 md:py-16 flex flex-col gap-10">
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">

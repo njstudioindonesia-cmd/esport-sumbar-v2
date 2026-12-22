@@ -16,8 +16,8 @@ export default function AdminError({
   }, [error]);
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex flex-col items-center justify-center p-6 select-none">
-      <div className="w-full max-w-md bg-[#0C0C26] border border-white/10 rounded-2xl p-6 md:p-8 flex flex-col items-center text-center shadow-2xl">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col items-center justify-center p-6 select-none">
+      <div className="w-full max-w-md bg-[#14161D] border border-white/10 rounded-2xl p-6 md:p-8 flex flex-col items-center text-center shadow-2xl">
         <div className="w-12 h-12 rounded-2xl bg-[#FF1752]/10 border border-[#FF1752]/30 flex items-center justify-center text-[#FF1752] mb-4">
           <AlertTriangle className="w-6 h-6" />
         </div>

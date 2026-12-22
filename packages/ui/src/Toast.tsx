@@ -46,7 +46,7 @@ export function Toast({
   return (
     <div
       role="status"
-      className={`max-w-md w-full bg-[#14143A] border ${config.border} rounded-xl shadow-2xl p-4 flex items-start gap-3 select-none ${className}`}
+      className={`max-w-md w-full bg-[#1C1F29] border ${config.border} rounded-xl shadow-2xl p-4 flex items-start gap-3 select-none ${className}`}
     >
       <Icon className={`w-5 h-5 shrink-0 mt-0.5 ${config.iconColor}`} />
       <div className="flex flex-col min-w-0 flex-1">

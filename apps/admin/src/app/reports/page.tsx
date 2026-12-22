@@ -73,22 +73,22 @@ export default function AdminReportsPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
       <main className="flex-1 p-5 sm:p-8 flex flex-col gap-6 overflow-y-auto">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#242456] pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.09] pb-5">
           <div>
             <h1 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white flex items-center gap-2.5">
-              <Flag className="w-7 h-7 text-[#D4AF37]" />
+              <Flag className="w-7 h-7 text-[#D8A93A]" />
               <span>Moderasi Laporan &amp; Aduan (Live)</span>
             </h1>
-            <p className="text-xs text-[#8E97B4] mt-1">
+            <p className="text-xs text-[#8B8F9C] mt-1">
               Menampilkan seluruh laporan pelanggaran profil (public.reports) serta laporan UGC publik (public.user_reports).
             </p>
           </div>
 
-          <div className="flex items-center gap-1.5 bg-[#0C0C26] p-1 rounded-xl border border-[#242456] self-start">
+          <div className="flex items-center gap-1.5 bg-[#14161D] p-1 rounded-xl border border-white/[0.09] self-start">
             {[
               { id: "all", label: `Semua (${reports.length})` },
               {
@@ -111,7 +111,7 @@ export default function AdminReportsPage() {
                 className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   statusFilter === tab.id
                     ? "bg-[#D91147] text-white"
-                    : "text-[#8E97B4] hover:text-white"
+                    : "text-[#8B8F9C] hover:text-white"
                 }`}
               >
                 {tab.label}
@@ -133,19 +133,19 @@ export default function AdminReportsPage() {
           </div>
         )}
 
-        <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-x-auto">
+        <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] overflow-x-auto">
           {loading ? (
-            <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#8E97B4]">
+            <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#8B8F9C]">
               <Loader2 className="w-5 h-5 animate-spin" />
               <span>Memuat antrean laporan...</span>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="p-12 text-center text-xs text-[#8E97B4]">
+            <div className="p-12 text-center text-xs text-[#8B8F9C]">
               Tidak ada laporan konten atau aduan yang cocok dengan filter saat ini.
             </div>
           ) : (
             <table className="w-full text-left text-xs min-w-[820px]">
-              <thead className="bg-[#14143A] border-b border-[#242456] text-[#C8CEEA] font-mono uppercase">
+              <thead className="bg-[#1C1F29] border-b border-white/[0.09] text-[#A8ABB6] font-mono uppercase">
                 <tr>
                   <th className="py-3.5 px-4">Sumber &amp; Sasaran</th>
                   <th className="py-3.5 px-4">Kategori &amp; Rincian</th>
@@ -153,14 +153,14 @@ export default function AdminReportsPage() {
                   <th className="py-3.5 px-4 text-right">Tindakan</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#242456]">
+              <tbody className="divide-y divide-white/[0.07]">
                 {filtered.map((r) => {
                   const busy = processingId === r.id;
                   return (
-                    <tr key={`${r.source}-${r.id}`} className="hover:bg-[#14143A]/40">
+                    <tr key={`${r.source}-${r.id}`} className="hover:bg-[#1C1F29]/40">
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-1.5 mb-1">
-                          <span className="px-2 py-0.5 rounded bg-white/10 font-mono text-[10px] uppercase text-[#C8CEEA]">
+                          <span className="px-2 py-0.5 rounded bg-white/10 font-mono text-[10px] uppercase text-[#A8ABB6]">
                             {r.source === "user_reports" ? "UGC" : "PROFIL"}
                           </span>
                           <span className="font-mono font-bold text-[#FF4D79] uppercase">
@@ -172,22 +172,22 @@ export default function AdminReportsPage() {
                             <span className="font-semibold text-white block">
                               {r.targetDisplayName}
                             </span>
-                            <span className="font-mono text-[11px] text-[#8E97B4]">
+                            <span className="font-mono text-[11px] text-[#8B8F9C]">
                               {r.targetEsportId || r.targetProfileId?.slice(0, 8)}
                             </span>
                           </div>
                         ) : (
-                          <span className="font-mono text-[11px] text-[#8E97B4]">
+                          <span className="font-mono text-[11px] text-[#8B8F9C]">
                             {r.targetProfileId ? `ID: ${r.targetProfileId.slice(0, 8)}...` : "Tanpa profil"}
                           </span>
                         )}
                       </td>
-                      <td className="py-3.5 px-4 text-[#C8CEEA] max-w-md">
-                        <span className="font-mono text-[11px] text-[#D4AF37] uppercase block mb-0.5">
+                      <td className="py-3.5 px-4 text-[#A8ABB6] max-w-md">
+                        <span className="font-mono text-[11px] text-[#D8A93A] uppercase block mb-0.5">
                           {r.category}
                         </span>
                         <p className="line-clamp-3 leading-relaxed">{r.reason}</p>
-                        <span className="text-[10px] text-[#8E97B4] font-mono mt-1 block">
+                        <span className="text-[10px] text-[#8B8F9C] font-mono mt-1 block">
                           {new Date(r.createdAt).toLocaleString("id-ID")}
                         </span>
                       </td>
@@ -197,10 +197,10 @@ export default function AdminReportsPage() {
                             r.normalizedStatus === "resolved"
                               ? "bg-[#2BB673]/20 text-[#2BB673]"
                               : r.normalizedStatus === "dismissed"
-                              ? "bg-white/10 text-[#8E97B4]"
+                              ? "bg-white/10 text-[#8B8F9C]"
                               : r.normalizedStatus === "under_review"
                               ? "bg-sky-500/20 text-sky-300"
-                              : "bg-[#D4AF37]/20 text-[#D4AF37]"
+                              : "bg-[#D8A93A]/20 text-[#D8A93A]"
                           }`}
                         >
                           {r.status}
@@ -230,7 +230,7 @@ export default function AdminReportsPage() {
                             type="button"
                             disabled={busy}
                             onClick={() => handleAction(r, "dismissed")}
-                            className="px-2.5 py-1 rounded-lg bg-[#14143A] hover:bg-[#1D1D4A] text-[#C8CEEA] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            className="px-2.5 py-1 rounded-lg bg-[#1C1F29] hover:bg-[#252936] text-[#A8ABB6] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                           >
                             <XCircle className="w-3.5 h-3.5" />
                             <span>Abaikan</span>

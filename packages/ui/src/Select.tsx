@@ -29,10 +29,10 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           <select
             ref={ref}
             id={selectId}
-            className={`w-full h-11 pl-3.5 pr-10 bg-[#14143A] text-white text-sm rounded-lg border appearance-none transition-all duration-150 outline-none cursor-pointer ${
+            className={`w-full h-11 pl-3.5 pr-10 bg-[#14161D] text-[#F7F6F2] text-sm rounded-lg border appearance-none transition-colors duration-150 outline-none cursor-pointer ${
               error
                 ? "border-[#F04438] focus:border-[#F04438]"
-                : "border-white/[0.08] hover:border-white/20 focus:border-white/40 focus:ring-1 focus:ring-white/40"
+                : "border-white/[0.11] hover:border-white/25 focus:border-[#D91147] focus:ring-1 focus:ring-[#D91147]/40"
             } ${className}`}
             {...props}
           >
@@ -42,7 +42,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
                     key={opt.value}
                     value={opt.value}
                     disabled={opt.disabled}
-                    className="bg-[#0C0C26] text-white py-1"
+                    className="bg-[#14161D] text-[#F7F6F2] py-1"
                   >
                     {opt.label}
                   </option>

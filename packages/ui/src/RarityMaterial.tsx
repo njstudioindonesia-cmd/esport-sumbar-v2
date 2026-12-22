@@ -25,7 +25,7 @@ export function RarityMaterialTag({
         borderColor: config.colors.border,
         color: config.colors.text,
       }}
-      className={`inline-flex items-center gap-1.5 font-bold uppercase tracking-wider rounded-md border bg-[#0C0C26] select-none ${sizeClasses} ${className}`}
+      className={`inline-flex items-center gap-1.5 font-bold uppercase tracking-wider rounded-md border bg-[#14161D] select-none ${sizeClasses} ${className}`}
     >
       <span
         style={{ backgroundColor: config.colors.badge }}

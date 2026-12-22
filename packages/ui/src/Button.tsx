@@ -36,13 +36,13 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         "bg-[#D91147] text-white hover:bg-[#B80D3B] active:bg-[#9E0B33] font-bold border border-transparent",
       // Solid matte tonal secondary
       secondary:
-        "bg-[#14143A] text-white hover:bg-[#1D1D4A] border border-white/[0.12] hover:border-[#6A7396] font-semibold",
+        "bg-[#1C1F29] text-[#F7F6F2] hover:bg-[#252936] border border-white/[0.12] hover:border-white/25 font-semibold",
       // WCAG AA 4.83:1 (#FFFFFF on #D92D20)
       danger:
         "bg-[#D92D20] text-white hover:bg-[#B42318] active:bg-[#912018] font-bold border border-transparent",
       // Clean ghost action
       ghost:
-        "bg-transparent text-[#B8C0D8] hover:text-white hover:bg-white/[0.06] border border-transparent font-medium",
+        "bg-transparent text-[#A8ABB6] hover:text-[#F7F6F2] hover:bg-white/[0.06] border border-transparent font-medium",
     }[variant];
 
     return (
@@ -50,7 +50,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled || isLoading}
         className={twMerge(
-          "inline-flex items-center justify-center rounded-lg transition-colors duration-200 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D79] focus-visible:ring-offset-2 focus-visible:ring-offset-[#05051A] disabled:opacity-45 disabled:cursor-not-allowed",
+          "inline-flex items-center justify-center rounded-lg transition-colors duration-150 cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-[#D91147] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0C10] disabled:opacity-45 disabled:cursor-not-allowed",
           sizeClasses,
           variantClasses,
           className

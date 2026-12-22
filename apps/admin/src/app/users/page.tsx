@@ -21,10 +21,14 @@ import {
   purgeStagingAccountsAction,
   type AdminUserItem,
 } from "@/app/actions/users";
+import { getAdminCache, setAdminCache, invalidateAdminCache } from "@/lib/cache/client-cache";
+
+const USERS_PER_PAGE = 25;
 
 export default function AdminUsersPage() {
   const [search, setSearch] = useState("");
   const [branch, setBranch] = useState("all");
+  const [page, setPage] = useState(1);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [currentAdminId, setCurrentAdminId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -43,14 +47,29 @@ export default function AdminUsersPage() {
     message: string;
   } | null>(null);
 
-  const loadUsers = async () => {
-    setIsLoading(true);
+  const loadUsers = async (force = false) => {
+    const cacheKey = "admin:users:list";
+    const cached = !force
+      ? getAdminCache<{ users: AdminUserItem[]; currentAdminId: string | null }>(cacheKey)
+      : null;
+    if (cached) {
+      setUsers(cached.users);
+      if (cached.currentAdminId) setCurrentAdminId(cached.currentAdminId);
+      setIsLoading(false);
+    } else {
+      setIsLoading(true);
+    }
+
     try {
       const res = await getAdminUsersAction();
       if (res.success) {
         setUsers(res.users);
         if (res.currentAdminId) setCurrentAdminId(res.currentAdminId);
-      } else {
+        setAdminCache(cacheKey, {
+          users: res.users,
+          currentAdminId: res.currentAdminId || null,
+        });
+      } else if (!cached) {
         setNotification({
           type: "error",
           message: res.error || "Gagal memuat pengguna dari Supabase",
@@ -58,18 +77,24 @@ export default function AdminUsersPage() {
       }
     } catch (err: unknown) {
       console.error("Gagal memuat pengguna:", err);
-      setNotification({
-        type: "error",
-        message: err instanceof Error ? err.message : "Terjadi kesalahan koneksi",
-      });
+      if (!cached) {
+        setNotification({
+          type: "error",
+          message: err instanceof Error ? err.message : "Terjadi kesalahan koneksi",
+        });
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
   useEffect(() => {
-    loadUsers();
+    loadUsers(false);
   }, []);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, branch]);
 
   const stagingAccounts = useMemo(() => {
     return users.filter(
@@ -100,6 +125,8 @@ export default function AdminUsersPage() {
       const res = await deleteAdminUserAction(targetToDelete.accountId);
       if (res.success) {
         setUsers((prev) => prev.filter((u) => u.accountId !== targetToDelete.accountId));
+        invalidateAdminCache("admin:users:");
+        invalidateAdminCache("admin:dashboard:");
         setNotification({
           type: "success",
           message: res.message,
@@ -131,7 +158,9 @@ export default function AdminUsersPage() {
           message: res.message,
         });
         setIsPurgeOpen(false);
-        await loadUsers();
+        invalidateAdminCache("admin:users:");
+        invalidateAdminCache("admin:dashboard:");
+        await loadUsers(true);
       } else {
         setNotification({
           type: "error",
@@ -155,7 +184,7 @@ export default function AdminUsersPage() {
       render: (item: AdminUserItem) => (
         <div className="flex flex-col gap-0.5">
           <div className="flex items-center gap-1.5">
-            <span className="font-mono text-xs font-bold text-[#D4AF37]">{item.esportId}</span>
+            <span className="font-mono text-xs font-bold text-[#D8A93A]">{item.esportId}</span>
             {item.isStaging && (
               <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/20 font-semibold">
                 STAGING
@@ -172,7 +201,7 @@ export default function AdminUsersPage() {
       render: (item: AdminUserItem) => (
         <div className="flex items-center gap-2.5">
           {item.avatarUrl ? (
-            <img src={item.avatarUrl} alt="" className="w-8 h-8 rounded-lg object-cover border border-white/10" />
+            <img src={item.avatarUrl} alt="" loading="lazy" className="w-8 h-8 rounded-lg object-cover border border-white/10" />
           ) : (
             <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center font-bold text-xs text-white">
               {item.displayName.charAt(0).toUpperCase()}
@@ -226,6 +255,7 @@ export default function AdminUsersPage() {
           <div className="flex items-center gap-1.5">
             <Link
               href={`/users/${item.id}`}
+              prefetch={false}
               className="p-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors"
               title="Lihat Detail Profil"
             >
@@ -248,7 +278,7 @@ export default function AdminUsersPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex">
       <AdminNavbar />
 
       <main className="flex-1 p-6 md:p-10 flex flex-col gap-6 overflow-y-auto">
@@ -268,12 +298,12 @@ export default function AdminUsersPage() {
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
-                onClick={loadUsers}
+                onClick={() => loadUsers(true)}
                 disabled={isLoading}
                 className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-white/70 hover:text-white transition-all disabled:opacity-50"
                 title="Segarkan Data"
               >
-                <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin text-[#D4AF37]" : ""}`} />
+                <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin text-[#D8A93A]" : ""}`} />
               </button>
 
               {stagingAccounts.length > 0 && (
@@ -338,7 +368,7 @@ export default function AdminUsersPage() {
         )}
 
         {/* Search & Filter Controls */}
-        <div className="flex flex-wrap items-center gap-3 bg-[#0C0C26] p-4 rounded-xl border border-white/[0.08]">
+        <div className="flex flex-wrap items-center gap-3 bg-[#14161D] p-4 rounded-xl border border-white/[0.08]">
           <div className="flex-1 min-w-[200px]">
             <Input
               placeholder="Cari nama, email, atau ESPORT ID..."
@@ -369,14 +399,17 @@ export default function AdminUsersPage() {
         {/* Users Table */}
         {isLoading ? (
           <div className="flex items-center justify-center py-20 text-white/40 text-xs gap-2">
-            <Loader2 className="w-5 h-5 animate-spin text-[#D4AF37]" />
+            <Loader2 className="w-5 h-5 animate-spin text-[#D8A93A]" />
             Memuat data pengguna dari Supabase...
           </div>
         ) : (
           <DataTable
             columns={COLUMNS}
-            data={filteredUsers}
+            data={filteredUsers.slice((page - 1) * USERS_PER_PAGE, page * USERS_PER_PAGE)}
             keyExtractor={(item: AdminUserItem) => item.id}
+            page={page}
+            totalPages={Math.max(1, Math.ceil(filteredUsers.length / USERS_PER_PAGE))}
+            onPageChange={setPage}
             emptyMessage="Belum ada data pengguna yang cocok dengan kriteria pencarian."
           />
         )}
@@ -433,7 +466,7 @@ export default function AdminUsersPage() {
               </div>
               <div className="flex justify-between items-center border-b border-white/[0.06] pb-2">
                 <span className="text-white/50">ESPORT ID:</span>
-                <span className="font-mono text-[#D4AF37]">{targetToDelete.esportId}</span>
+                <span className="font-mono text-[#D8A93A]">{targetToDelete.esportId}</span>
               </div>
               <div className="flex justify-between items-center border-b border-white/[0.06] pb-2">
                 <span className="text-white/50">Peran:</span>

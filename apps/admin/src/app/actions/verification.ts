@@ -631,31 +631,54 @@ export async function getVerificationQueueAction() {
 
     const adminDb = createAdminClient();
 
-    const { data: requests, error: reqErr } = await adminDb
-      .from("verification_requests")
-      .select(
-        "id, profile_id, status, submitted_at, notes, evidence_files, profiles(id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, games(name), regions(name, code))"
-      )
-      .order("submitted_at", { ascending: true });
+    const [{ data: requests, error: reqErr }, { data: allProfiles }] = await Promise.all([
+      adminDb
+        .from("verification_requests")
+        .select(
+          "id, profile_id, status, submitted_at, notes, evidence_files, profiles(id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, games(name), regions(name, code))"
+        )
+        .order("submitted_at", { ascending: true })
+        .limit(150),
+      adminDb
+        .from("profiles")
+        .select(
+          "id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, created_at, games(name), regions(name, code)"
+        )
+        .order("created_at", { ascending: false })
+        .limit(150),
+    ]);
 
     const items: any[] = [];
     const seenProfileIds = new Set<string>();
 
     if (!reqErr && requests && requests.length > 0) {
-      const signedList = await Promise.all(
-        requests.map(async (q: any) => {
-          const prof = q.profiles || {};
-          const rawFiles = Array.isArray(q.evidence_files) ? q.evidence_files : [];
-          const signedDocs = await signEvidenceDocuments(adminDb, rawFiles, prof.account_id);
-          return { q, prof, signedDocs };
-        })
-      );
-
-      for (const { q, prof, signedDocs } of signedList) {
+      for (const q of requests as any[]) {
+        const prof = q.profiles || {};
+        const rawFiles = Array.isArray(q.evidence_files) ? q.evidence_files : [];
         if (q.profile_id) seenProfileIds.add(q.profile_id);
         const safeAvatar = sanitizeSafeUrl(prof.avatar_url || prof.avatar_path, {
           requireHttps: true,
         });
+
+        // Do NOT call storage.createSignedUrl() for every row in list view (eliminates up to 80+ HTTP calls).
+        // Evidence URLs are signed lazily on-demand when an admin opens the review modal.
+        const previewDocs: SignedEvidenceDocument[] =
+          rawFiles.length > 0
+            ? rawFiles.map((f: any, idx: number) => ({
+                type: f?.type || "dokumen_bukti",
+                title: f?.title || f?.name || `Dokumen Bukti #${idx + 1}`,
+                url: null,
+                fileSize: f?.size || "Berkas Privat (Muat saat ditinjau)",
+              }))
+            : [
+                {
+                  type: "identitas_resmi",
+                  title: "Kartu Digital Terdaftar",
+                  url: safeAvatar,
+                  fileSize: safeAvatar ? "Foto Profil Publik" : "Belum ada berkas bukti",
+                  unavailableReason: safeAvatar ? undefined : "Pengaju belum mengunggah berkas bukti.",
+                },
+              ];
 
         items.push({
           id: q.id,
@@ -670,6 +693,7 @@ export async function getVerificationQueueAction() {
           status: q.status || "submitted",
           submittedDate: q.submitted_at || new Date().toISOString(),
           notes: q.notes || "",
+          hasPrivateEvidence: rawFiles.length > 0,
           profileData: {
             roleName: prof.role_name || "-",
             avatarUrl: safeAvatar,
@@ -677,28 +701,10 @@ export async function getVerificationQueueAction() {
             bio: prof.bio || "",
             attributes: prof.attributes || {},
           },
-          documents:
-            signedDocs.length > 0
-              ? signedDocs
-              : [
-                  {
-                    type: "identitas_resmi",
-                    title: "Kartu Digital Terdaftar",
-                    url: safeAvatar,
-                    fileSize: safeAvatar ? "Foto Profil Publik" : "Belum ada berkas bukti",
-                    unavailableReason: safeAvatar ? undefined : "Pengaju belum mengunggah berkas bukti.",
-                  },
-                ],
+          documents: previewDocs,
         });
       }
     }
-
-    const { data: allProfiles } = await adminDb
-      .from("profiles")
-      .select(
-        "id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, created_at, games(name), regions(name, code)"
-      )
-      .order("created_at", { ascending: false });
 
     (allProfiles || []).forEach((p: any) => {
       if (!seenProfileIds.has(p.id)) {
@@ -716,6 +722,7 @@ export async function getVerificationQueueAction() {
           status: p.verification_status || "unverified",
           submittedDate: p.created_at || new Date().toISOString(),
           notes: "Profil terdaftar baru, verifikasi status langsung.",
+          hasPrivateEvidence: false,
           profileData: {
             roleName: p.role_name || "-",
             avatarUrl: safeAvatar,
@@ -741,6 +748,68 @@ export async function getVerificationQueueAction() {
     const errorMsg = err instanceof Error ? err.message : "Gagal memuat antrean verifikasi";
     return { success: false, items: [], error: errorMsg };
   }
+}
+
+export async function getSignedEvidenceForRequestAction(requestId: string): Promise<{
+  success: boolean;
+  documents: SignedEvidenceDocument[];
+  error?: string;
+}> {
+  try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, documents: [], error: auth.error };
+    }
+    if (!isValidUuid(requestId)) {
+      return { success: false, documents: [], error: "ID permohonan tidak valid." };
+    }
+
+    const adminDb = createAdminClient();
+    const { data: reqRow } = await adminDb
+      .from("verification_requests")
+      .select("id, evidence_files, profiles(account_id)")
+      .eq("id", requestId)
+      .maybeSingle();
+
+    if (!reqRow) {
+      return { success: true, documents: [] };
+    }
+
+    const rawFiles = Array.isArray(reqRow.evidence_files) ? (reqRow.evidence_files as any[]) : [];
+    const ownerAccountId = (reqRow as any)?.profiles?.account_id || null;
+    const documents = await signEvidenceDocuments(adminDb, rawFiles, ownerAccountId);
+    return { success: true, documents };
+  } catch (err: unknown) {
+    return {
+      success: false,
+      documents: [],
+      error: err instanceof Error ? err.message : "Gagal menandatangani berkas bukti.",
+    };
+  }
+}
+
+export async function getVerificationBundleAction() {
+  const auth = await requirePlatformAdmin();
+  if (!auth.ok) {
+    return {
+      success: false,
+      queueItems: [],
+      organizations: [] as PendingOrganizationItem[],
+      error: auth.error,
+    };
+  }
+
+  const [queueRes, orgRes] = await Promise.all([
+    getVerificationQueueAction(),
+    getPendingOrganizationsAdminAction(),
+  ]);
+
+  return {
+    success: queueRes.success || orgRes.success,
+    queueItems: queueRes.items || [],
+    organizations: orgRes.items || [],
+    error: queueRes.error || orgRes.error,
+  };
 }
 
 export async function getVerificationDetailAction(id: string) {

@@ -1,37 +1,55 @@
 @import "tailwindcss";
 
 :root {
-  --bg-base: #05051A;
-  --surface-1: #0C0C26;
-  --surface-2: #14143A;
-  --surface-3: #1D1D4A;
+  /* ==========================================================================
+     ESPORT SUMBAR V5/V6 EDITORIAL COMMAND CENTER TOKENS (Admin Portal)
+     100% aligned with apps/web Arena Obsidian / Graphite / Marawa Crimson / Gold
+     ========================================================================== */
+  --bg-obsidian: #0b0c10;
+  --bg-graphite: #14161d;
+  --bg-elevated: #1c1f29;
+  --bg-stone: #f3f0e8;
+  --bg-chalk: #faf9f5;
 
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-interactive: #6A7396;
-  --border-focus: #FF4D79;
+  --bg-base: var(--bg-obsidian);
+  --surface-1: var(--bg-graphite);
+  --surface-2: var(--bg-elevated);
+  --surface-3: #252936;
 
-  --text-primary: #FFFFFF;
-  --text-secondary: #B8C0D8;
-  --text-muted: #8E97B4;
+  --rule-dark: rgba(255, 255, 255, 0.1);
+  --rule-dark-strong: rgba(255, 255, 255, 0.22);
+  --border-subtle: var(--rule-dark);
+  --border-interactive: #6c7285;
+  --border-focus: #d91147;
 
-  --brand-accent: #D91147;
-  --brand-accent-hover: #B80D3B;
-  --brand-accent-text: #FF4D79;
-  --brand-pink: #D91147;
-  --brand-pink-hover: #B80D3B;
+  --text-primary: #f7f6f2;
+  --text-secondary: #a8abb6;
+  --text-muted: #8b8f9c;
 
-  --verified-gold: #D4AF37;
-  --success: #2BB673;
-  --warning: #F2A33A;
-  --danger: #D92D20;
-  --danger-text: #FF6B63;
+  --brand-crimson: #d91147;
+  --brand-crimson-hover: #b80d3b;
+  --brand-accent: var(--brand-crimson);
+  --brand-accent-hover: var(--brand-crimson-hover);
+  --brand-accent-text: #ff4d79;
+  --brand-pink: var(--brand-crimson);
+  --brand-pink-hover: var(--brand-crimson-hover);
 
-  --background: var(--bg-base);
+  --verified-gold: #d8a93a;
+  --success: #2bb673;
+  --warning: #e59a2d;
+  --danger: #d92d20;
+  --danger-text: #ff6b63;
+
+  --background: var(--bg-obsidian);
   --foreground: var(--text-primary);
+  --motion-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @theme inline {
-  --color-canvas: var(--bg-base);
+  --color-canvas: var(--bg-obsidian);
+  --color-obsidian: var(--bg-obsidian);
+  --color-graphite: var(--bg-graphite);
+  --color-stone-editorial: var(--bg-stone);
   --color-surface-1: var(--surface-1);
   --color-surface-2: var(--surface-2);
   --color-surface-3: var(--surface-3);
@@ -47,18 +65,28 @@
 @layer base {
   html,
   body {
-    background-color: var(--bg-base);
+    background-color: var(--bg-obsidian);
     color: var(--text-primary);
     font-family: var(--font-sans);
     min-height: 100vh;
     overflow-x: clip;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
   }
 
   a[href],
   button:not(:disabled),
   select:not(:disabled),
-  label[for] {
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
     cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
   }
 
   :focus-visible {
@@ -69,6 +97,111 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Marawa Heritage Tri-Color Architectural Rule (Obsidian / Crimson / Songket Gold) */
+.marawa-top-stripe {
+  background: linear-gradient(
+    90deg,
+    #1b1d26 0%,
+    #1b1d26 33.33%,
+    #d91147 33.33%,
+    #d91147 66.66%,
+    #d8a93a 66.66%,
+    #d8a93a 100%
+  );
+}
+
+/* Lightweight GPU-Only Skeleton Shimmer (Zero Layout Thrash) */
+@keyframes admin-shimmer {
+  0% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.7;
+  }
+  100% {
+    opacity: 0.35;
+  }
+}
+
+.admin-skeleton {
+  background-color: #1c1f29;
+  animation: admin-shimmer 1.4s ease-in-out infinite;
+}
+
+/* Top Navigation Progress Bar */
+@keyframes admin-nav-progress {
+  0% {
+    transform: scaleX(0.08);
+    opacity: 1;
+  }
+  65% {
+    transform: scaleX(0.78);
+    opacity: 1;
+  }
+  100% {
+    transform: scaleX(0.95);
+    opacity: 0.9;
+  }
+}
+
+.admin-nav-bar {
+  transform-origin: left center;
+  animation: admin-nav-progress 1.2s var(--motion-ease-out) forwards;
+}
+
+/* Architectural Button Classes (Cohesive with Web V5) */
+.admin-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding: 0.5rem 1.125rem;
+  border-radius: 8px;
+  background-color: var(--brand-crimson);
+  color: #ffffff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid transparent;
+  transition: background-color 150ms var(--motion-ease-out), transform 120ms var(--motion-ease-out);
+}
+
+.admin-btn-primary:hover {
+  background-color: var(--brand-crimson-hover);
+}
+
+.admin-btn-primary:active {
+  transform: scale(0.985);
+}
+
+.admin-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding: 0.5rem 1rem;
+  border-radius: 8px;
+  background-color: var(--bg-graphite);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 1px solid var(--rule-dark);
+  transition:
+    background-color 150ms var(--motion-ease-out),
+    border-color 150ms var(--motion-ease-out),
+    transform 120ms var(--motion-ease-out);
+}
+
+.admin-btn-secondary:hover {
+  background-color: var(--bg-elevated);
+  border-color: var(--rule-dark-strong);
+}
+
+.admin-btn-secondary:active {
+  transform: scale(0.985);
 }
 
 @media (prefers-reduced-motion: reduce) {

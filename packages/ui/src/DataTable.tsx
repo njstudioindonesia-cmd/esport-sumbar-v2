@@ -33,16 +33,16 @@ export function DataTable<T>({
 }: DataTableProps<T>) {
   return (
     <div
-      className={`w-full bg-[#0C0C26] rounded-2xl border border-white/[0.08] overflow-hidden flex flex-col ${className}`}
+      className={`w-full bg-[#111319] rounded-xl border border-white/[0.09] overflow-hidden flex flex-col ${className}`}
     >
       <div className="w-full overflow-x-auto">
         <table className="w-full text-left text-xs border-collapse">
           <thead>
-            <tr className="border-b border-white/[0.08] bg-[#14143A]/50">
+            <tr className="border-b border-white/[0.09] bg-[#161922]">
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className={`p-3.5 font-bold uppercase tracking-wider text-white/50 ${
+                  className={`px-4 py-3 font-bold uppercase tracking-wider text-[11px] text-[#9EA3B2] ${
                     col.align === "right"
                       ? "text-right"
                       : col.align === "center"
@@ -56,7 +56,7 @@ export function DataTable<T>({
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-white/[0.04]">
+          <tbody className="divide-y divide-white/[0.06]">
             {isLoading ? (
               <tr>
                 <td colSpan={columns.length} className="p-8 text-center text-white/40">

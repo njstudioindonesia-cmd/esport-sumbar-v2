@@ -29,13 +29,13 @@ export function Avatar({
 
   return (
     <div
-      className={`relative rounded-full overflow-hidden shrink-0 border border-white/10 bg-[#14143A] flex items-center justify-center select-none ${sizeMap} ${className}`}
+      className={`relative rounded-full overflow-hidden shrink-0 border border-white/10 bg-[#1C1F29] flex items-center justify-center select-none ${sizeMap} ${className}`}
     >
       {src ? (
         <img src={src} alt={alt} className="w-full h-full object-cover" />
       ) : (
         // Designed placeholder: Official Mark V-S silhouette (No initial letter in neon circle)
-        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#14143A] to-[#0A0A26]">
+        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#1C1F29] to-[#0F1117]">
           <svg
             className={`${iconSizeMap} text-white/40`}
             viewBox="0 0 40 40"

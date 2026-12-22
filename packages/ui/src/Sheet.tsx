@@ -39,12 +39,12 @@ export function Sheet({
       {/* Matte Backdrop Scrim */}
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-[#05051A]/80 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-[#0B0C10]/80 backdrop-blur-sm transition-opacity"
       />
 
       {/* Sheet Content Panel */}
       <div
-        className={`relative z-10 w-full bg-[#0C0C26] border-t sm:border-l border-white/[0.08] shadow-2xl transition-all duration-300 flex flex-col ${
+        className={`relative z-10 w-full bg-[#14161D] border-t sm:border-l border-white/[0.08] shadow-2xl transition-all duration-300 flex flex-col ${
           side === "bottom"
             ? "max-h-[85vh] rounded-t-3xl border-t"
             : "sm:max-w-md h-full rounded-none sm:rounded-l-2xl border-l"

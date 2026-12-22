@@ -41,14 +41,14 @@ export function Dialog({
       {/* Matte Backdrop Scrim */}
       <div
         onClick={onClose}
-        className="fixed inset-0 bg-[#05051A]/85 backdrop-blur-md transition-opacity"
+        className="fixed inset-0 bg-[#0B0C10]/85 backdrop-blur-sm transition-opacity"
       />
 
       {/* Modal Card */}
       <div
         role="dialog"
         aria-modal="true"
-        className={`relative z-10 w-full max-w-lg bg-[#0C0C26] border border-white/[0.12] rounded-3xl shadow-2xl p-6 sm:p-8 flex flex-col gap-6 ${className}`}
+        className={`relative z-10 w-full max-w-lg bg-[#14161D] border border-white/[0.12] rounded-2xl shadow-2xl p-6 sm:p-7 flex flex-col gap-5 ${className}`}
       >
         <div className="flex items-start justify-between gap-4">
           <div className="flex flex-col gap-1.5">

@@ -92,7 +92,7 @@ export function Header({
     <header
       className={`fixed top-0 left-0 right-0 z-40 px-4 sm:px-8 py-3.5 flex items-center justify-between transition-all duration-300 ${
         isScrolled
-          ? "bg-[#05051A]/85 backdrop-blur-md border-b border-white/[0.08] shadow-lg"
+          ? "bg-[#0B0C10]/85 backdrop-blur-md border-b border-white/[0.08] shadow-lg"
           : "bg-transparent border-b border-transparent"
       } ${className}`}
     >
@@ -151,7 +151,7 @@ export function Header({
           <Menu
             trigger={
               <div className="flex items-center gap-2.5 p-1 rounded-full hover:bg-white/[0.06] transition-colors">
-                <div className="w-9 h-9 rounded-full bg-[#14143A] border border-white/15 overflow-hidden flex items-center justify-center">
+                <div className="w-9 h-9 rounded-full bg-[#1C1F29] border border-white/15 overflow-hidden flex items-center justify-center">
                   {user.avatarUrl ? (
                     <img src={user.avatarUrl} alt={user.displayName} className="w-full h-full object-cover" />
                   ) : (

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Newspaper,
   Plus,
@@ -17,7 +17,7 @@ import { QuietSurface } from "@esport-sumbar/ui";
 import { REGIONS_DETAIL } from "@esport-sumbar/contracts";
 import { saveArticleAction, deleteArticleAction, getArticlesAction } from "@/app/actions/news";
 import { uploadNewsCoverAdminAction } from "@/app/actions/modules";
-import { createClient } from "@/lib/supabase/client";
+import { getAdminCache, setAdminCache, invalidateAdminCache } from "@/lib/cache/client-cache";
 
 interface NewsRegionOption {
   id: string;
@@ -90,64 +90,61 @@ export default function AdminNewsPage() {
     }
   };
 
-  const loadArticles = useCallback(async () => {
-    setIsLoading(true);
+  const loadArticles = useCallback(async (force = false) => {
+    const cacheKey = "admin:news:list";
+    const cached = !force
+      ? getAdminCache<{ articles: NewsItemWithStats[]; regions: NewsRegionOption[] }>(cacheKey)
+      : null;
+    if (cached) {
+      setArticles(cached.articles);
+      if (cached.regions.length > 0) setRegions(cached.regions);
+      setIsLoading(false);
+    } else {
+      setIsLoading(true);
+    }
+
     try {
       const res = await getArticlesAction();
       if (res.success && Array.isArray(res.articles)) {
-        if (Array.isArray(res.regions) && res.regions.length > 0) {
-          setRegions(res.regions as NewsRegionOption[]);
-        }
-        setArticles(
-          res.articles.map((a: any) => ({
-            id: a.id,
-            slug: a.slug,
-            title: a.title,
-            category: a.category,
-            regionId: a.region_id || null,
-            region: a.regions?.name || "Sumatera Barat",
-            excerpt: a.summary || (a.content ? a.content.slice(0, 150) + "..." : ""),
-            content: a.content || "",
-            date: new Date(a.published_at || a.created_at || Date.now()).toLocaleDateString("id-ID", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-            }),
-            imageUrl: a.cover_image_url || "",
-            status:
-              a.status === "draft" || a.status === "archived" || a.status === "published"
-                ? a.status
-                : "published",
-          }))
-        );
-      } else {
+        const nextRegions =
+          Array.isArray(res.regions) && res.regions.length > 0
+            ? (res.regions as NewsRegionOption[])
+            : DEFAULT_REGIONS;
+        setRegions(nextRegions);
+        const mapped = res.articles.map((a: any) => ({
+          id: a.id,
+          slug: a.slug,
+          title: a.title,
+          category: a.category,
+          regionId: a.region_id || null,
+          region: a.regions?.name || "Sumatera Barat",
+          excerpt: a.summary || (a.content ? a.content.slice(0, 150) + "..." : ""),
+          content: a.content || "",
+          date: new Date(a.published_at || a.created_at || Date.now()).toLocaleDateString("id-ID", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          }),
+          imageUrl: a.cover_image_url || "",
+          status:
+            a.status === "draft" || a.status === "archived" || a.status === "published"
+              ? a.status
+              : "published",
+        }));
+        setArticles(mapped);
+        setAdminCache(cacheKey, { articles: mapped, regions: nextRegions });
+      } else if (!cached) {
         setArticles([]);
       }
     } catch {
-      setArticles([]);
+      if (!cached) setArticles([]);
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    loadArticles();
-
-    const supabase = createClient();
-    const channel = supabase
-      .channel("admin-articles-realtime-v6")
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "articles" },
-        () => {
-          loadArticles();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    loadArticles(false);
   }, [loadArticles]);
 
   const handleOpenCreateModal = () => {
@@ -198,7 +195,9 @@ export default function AdminNewsPage() {
             : "Artikel baru berhasil disimpan."
         );
         setIsEditorOpen(false);
-        await loadArticles();
+        invalidateAdminCache("admin:news:");
+        invalidateAdminCache("admin:dashboard:");
+        await loadArticles(true);
       } else {
         showToast(`Gagal: ${res.error}`);
       }
@@ -215,7 +214,9 @@ export default function AdminNewsPage() {
       const res = await deleteArticleAction(id);
       if (res.success) {
         showToast("Artikel telah dihapus dari database.");
-        await loadArticles();
+        invalidateAdminCache("admin:news:");
+        invalidateAdminCache("admin:dashboard:");
+        await loadArticles(true);
       } else {
         showToast(`Gagal menghapus: ${res.error}`);
       }
@@ -224,18 +225,20 @@ export default function AdminNewsPage() {
     }
   };
 
-  const filteredArticles = articles.filter((a) => {
+  const filteredArticles = useMemo(() => {
     const q = searchQuery.toLowerCase();
-    const matchesSearch =
-      a.title.toLowerCase().includes(q) ||
-      a.region.toLowerCase().includes(q) ||
-      a.excerpt.toLowerCase().includes(q);
+    return articles.filter((a) => {
+      const matchesSearch =
+        a.title.toLowerCase().includes(q) ||
+        a.region.toLowerCase().includes(q) ||
+        a.excerpt.toLowerCase().includes(q);
 
-    const matchesCategory = filterCategory === "all" || a.category === filterCategory;
-    const matchesStatus = filterStatus === "all" || a.status === filterStatus;
+      const matchesCategory = filterCategory === "all" || a.category === filterCategory;
+      const matchesStatus = filterStatus === "all" || a.status === filterStatus;
 
-    return matchesSearch && matchesCategory && matchesStatus;
-  });
+      return matchesSearch && matchesCategory && matchesStatus;
+    });
+  }, [articles, searchQuery, filterCategory, filterStatus]);
 
   const statusBadgeClass = (status: NewsItemWithStats["status"]) => {
     if (status === "published") return "text-emerald-400 font-bold";
@@ -250,7 +253,7 @@ export default function AdminNewsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
       <main className="flex-1 p-6 md:p-10 flex flex-col gap-6 overflow-y-auto">
@@ -305,7 +308,7 @@ export default function AdminNewsPage() {
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
               aria-label="Filter Kategori Berita"
-              className="px-3 py-2 rounded-xl bg-[#14143A] border border-white/10 text-xs text-white focus:outline-none"
+              className="px-3 py-2 rounded-xl bg-[#1C1F29] border border-white/10 text-xs text-white focus:outline-none"
             >
               <option value="all">Semua Kategori</option>
               <option value="Agenda Platform">Agenda Platform</option>
@@ -393,7 +396,7 @@ export default function AdminNewsPage() {
 
                 <div className="pt-3 border-t border-white/5 flex items-center justify-between text-xs">
                   <span className="text-[11px] font-mono text-white/50 flex items-center gap-1.5">
-                    <MapPin className="w-3 h-3 text-[#D4AF37]" />
+                    <MapPin className="w-3 h-3 text-[#D8A93A]" />
                     <span>
                       {article.date} · {article.region}
                     </span>
@@ -461,7 +464,7 @@ export default function AdminNewsPage() {
                   <select
                     value={editCategory}
                     onChange={(e) => setEditCategory(e.target.value)}
-                    className="p-3 rounded-xl bg-[#14143A] border border-white/15 text-white focus:outline-none"
+                    className="p-3 rounded-xl bg-[#1C1F29] border border-white/15 text-white focus:outline-none"
                   >
                     <option value="Agenda Platform">Agenda Platform</option>
                     <option value="Turnamen Daerah">Turnamen Daerah</option>
@@ -476,7 +479,7 @@ export default function AdminNewsPage() {
                   <select
                     value={editRegionId}
                     onChange={(e) => setEditRegionId(e.target.value)}
-                    className="p-3 rounded-xl bg-[#14143A] border border-white/15 text-white focus:outline-none"
+                    className="p-3 rounded-xl bg-[#1C1F29] border border-white/15 text-white focus:outline-none"
                   >
                     <option value="">Sumatera Barat (Semua Wilayah)</option>
                     {regions.map((r) => (
@@ -492,7 +495,7 @@ export default function AdminNewsPage() {
                   <select
                     value={editStatus}
                     onChange={(e) => setEditStatus(e.target.value as "published" | "draft" | "archived")}
-                    className="p-3 rounded-xl bg-[#14143A] border border-white/15 text-white focus:outline-none"
+                    className="p-3 rounded-xl bg-[#1C1F29] border border-white/15 text-white focus:outline-none"
                   >
                     <option value="published">Tayang (Published)</option>
                     <option value="draft">Draf (Draft)</option>
@@ -513,7 +516,7 @@ export default function AdminNewsPage() {
                     placeholder="Kosongkan atau unggah foto ke Supabase Storage"
                     className="flex-1 p-3 rounded-xl bg-black/40 border border-white/15 text-white focus:outline-none"
                   />
-                  <label className="px-4 py-2.5 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-white font-semibold cursor-pointer inline-flex items-center justify-center whitespace-nowrap">
+                  <label className="px-4 py-2.5 rounded-xl bg-[#1C1F29] hover:bg-[#252936] border border-white/[0.09] text-white font-semibold cursor-pointer inline-flex items-center justify-center whitespace-nowrap">
                     {isUploadingCover ? "Mengunggah..." : "Unggah Foto"}
                     <input
                       type="file"

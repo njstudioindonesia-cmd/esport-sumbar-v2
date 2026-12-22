@@ -39,10 +39,13 @@ export async function getAdminUsersAction(): Promise<{
         .from("accounts")
         .select("id, email, role, created_at, is_active")
         .neq("is_active", false)
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .limit(300),
       admin
         .from("profiles")
-        .select("id, account_id, esport_id, display_name, ign, entity_type, verification_status, avatar_url, created_at, regions(name, code), games(name)"),
+        .select("id, account_id, esport_id, display_name, ign, entity_type, verification_status, avatar_url, created_at, regions(name, code), games(name)")
+        .order("created_at", { ascending: false })
+        .limit(350),
     ]);
 
     const profilesByAccount = new Map<string, any>();

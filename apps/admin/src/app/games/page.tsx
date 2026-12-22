@@ -92,17 +92,17 @@ export default function AdminGamesPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
       <main className="flex-1 p-5 sm:p-8 flex flex-col gap-6 overflow-y-auto">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#242456] pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.09] pb-5">
           <div>
             <h1 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white flex items-center gap-2.5">
               <Gamepad2 className="w-7 h-7 text-[#FF4D79]" />
               <span>Katalog Game Resmi (Live)</span>
             </h1>
-            <p className="text-xs text-[#8E97B4] mt-1">
+            <p className="text-xs text-[#8B8F9C] mt-1">
               Kelola daftar cabang game kompetitif dari tabel public.games dengan skema genre &amp; platform terstandar.
             </p>
           </div>
@@ -129,15 +129,15 @@ export default function AdminGamesPage() {
           </div>
         )}
 
-        <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-x-auto">
+        <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] overflow-x-auto">
           {loading ? (
-            <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#8E97B4]">
+            <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#8B8F9C]">
               <Loader2 className="w-5 h-5 animate-spin" />
               <span>Memuat katalog game...</span>
             </div>
           ) : (
             <table className="w-full text-left text-xs min-w-[640px]">
-              <thead className="bg-[#14143A] border-b border-[#242456] text-[#C8CEEA] font-mono uppercase">
+              <thead className="bg-[#1C1F29] border-b border-white/[0.09] text-[#A8ABB6] font-mono uppercase">
                 <tr>
                   <th className="py-3.5 px-4">ID</th>
                   <th className="py-3.5 px-4">Nama Cabang Game</th>
@@ -146,13 +146,13 @@ export default function AdminGamesPage() {
                   <th className="py-3.5 px-4 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#242456]">
+              <tbody className="divide-y divide-white/[0.07]">
                 {games.map((g) => (
-                  <tr key={g.id} className="hover:bg-[#14143A]/40">
-                    <td className="py-3.5 px-4 font-mono text-[#8E97B4]">{g.id}</td>
+                  <tr key={g.id} className="hover:bg-[#1C1F29]/40">
+                    <td className="py-3.5 px-4 font-mono text-[#8B8F9C]">{g.id}</td>
                     <td className="py-3.5 px-4 font-bold text-white">{g.name}</td>
-                    <td className="py-3.5 px-4 font-mono text-[#D4AF37]">{g.short_name}</td>
-                    <td className="py-3.5 px-4 text-[#C8CEEA]">
+                    <td className="py-3.5 px-4 font-mono text-[#D8A93A]">{g.short_name}</td>
+                    <td className="py-3.5 px-4 text-[#A8ABB6]">
                       {(g.genre && GENRE_LABEL_MAP[g.genre]) || g.genre || "-"} ·{" "}
                       {(g.platform && PLATFORM_LABEL_MAP[g.platform]) || g.platform || "-"}
                     </td>
@@ -178,13 +178,13 @@ export default function AdminGamesPage() {
       </main>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05051A]/85">
-          <div className="w-full max-w-md rounded-2xl bg-[#0C0C26] border border-[#242456] p-6 relative">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0C10]/85">
+          <div className="w-full max-w-md rounded-2xl bg-[#14161D] border border-white/[0.09] p-6 relative">
             <button
               type="button"
               onClick={() => setModalOpen(false)}
               aria-label="Tutup dialog"
-              className="absolute top-4 right-4 w-8 h-8 rounded-lg flex items-center justify-center text-[#8E97B4] hover:text-white cursor-pointer"
+              className="absolute top-4 right-4 w-8 h-8 rounded-lg flex items-center justify-center text-[#8B8F9C] hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -193,34 +193,34 @@ export default function AdminGamesPage() {
             </h2>
             <form onSubmit={handleAdd} className="flex flex-col gap-3.5">
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-[#C8CEEA]">Nama Game</label>
+                <label className="text-xs font-semibold text-[#A8ABB6]">Nama Game</label>
                 <input
                   type="text"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Contoh: Valorant"
-                  className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  className="min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
               </div>
               <div className="flex flex-col gap-1">
-                <label className="text-xs font-semibold text-[#C8CEEA]">Singkatan</label>
+                <label className="text-xs font-semibold text-[#A8ABB6]">Singkatan</label>
                 <input
                   type="text"
                   required
                   value={shortName}
                   onChange={(e) => setShortName(e.target.value)}
                   placeholder="Contoh: VAL"
-                  className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  className="min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-[#C8CEEA]">Genre</label>
+                  <label className="text-xs font-semibold text-[#A8ABB6]">Genre</label>
                   <select
                     value={genre}
                     onChange={(e) => setGenre(e.target.value)}
-                    className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                    className="min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                   >
                     {GENRE_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>
@@ -230,11 +230,11 @@ export default function AdminGamesPage() {
                   </select>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="text-xs font-semibold text-[#C8CEEA]">Platform</label>
+                  <label className="text-xs font-semibold text-[#A8ABB6]">Platform</label>
                   <select
                     value={platform}
                     onChange={(e) => setPlatform(e.target.value)}
-                    className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                    className="min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                   >
                     {PLATFORM_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>

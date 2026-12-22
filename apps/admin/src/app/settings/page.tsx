@@ -60,16 +60,16 @@ export default function AdminSettingsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
       <main className="flex-1 p-5 sm:p-8 flex flex-col gap-6 overflow-y-auto">
-        <div className="border-b border-[#242456] pb-5">
+        <div className="border-b border-white/[0.09] pb-5">
           <h1 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white flex items-center gap-2.5">
             <Settings className="w-7 h-7 text-[#FF4D79]" />
             <span>Pengaturan Platform (Live)</span>
           </h1>
-          <p className="text-xs text-[#8E97B4] mt-1">
+          <p className="text-xs text-[#8B8F9C] mt-1">
             Disimpan langsung ke public.site_settings (baris default) dan disinkronkan ke situs publik.
           </p>
         </div>
@@ -88,18 +88,18 @@ export default function AdminSettingsPage() {
         )}
 
         {loading ? (
-          <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#8E97B4]">
+          <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#8B8F9C]">
             <Loader2 className="w-5 h-5 animate-spin" />
             <span>Memuat konfigurasi...</span>
           </div>
         ) : (
           <form
             onSubmit={handleSave}
-            className="max-w-3xl rounded-2xl bg-[#0C0C26] border border-[#242456] p-6 flex flex-col gap-5"
+            className="max-w-3xl rounded-2xl bg-[#14161D] border border-white/[0.09] p-6 flex flex-col gap-5"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                <label className="text-xs font-semibold text-[#A8ABB6] block mb-1.5">
                   Nama Platform
                 </label>
                 <input
@@ -107,11 +107,11 @@ export default function AdminSettingsPage() {
                   required
                   value={form.brandName}
                   onChange={(e) => setForm({ ...form, brandName: e.target.value })}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                <label className="text-xs font-semibold text-[#A8ABB6] block mb-1.5">
                   Nama Entitas Legal
                 </label>
                 <input
@@ -119,14 +119,14 @@ export default function AdminSettingsPage() {
                   required
                   value={form.legalEntityName}
                   onChange={(e) => setForm({ ...form, legalEntityName: e.target.value })}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                <label className="text-xs font-semibold text-[#A8ABB6] block mb-1.5">
                   Email Kontak Resmi
                 </label>
                 <input
@@ -134,48 +134,48 @@ export default function AdminSettingsPage() {
                   required
                   value={form.contactEmail}
                   onChange={(e) => setForm({ ...form, contactEmail: e.target.value })}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                <label className="text-xs font-semibold text-[#A8ABB6] block mb-1.5">
                   Alamat Sekretariat / Wilayah
                 </label>
                 <input
                   type="text"
                   value={form.address}
                   onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">Tagline</label>
+              <label className="text-xs font-semibold text-[#A8ABB6] block mb-1.5">Tagline</label>
               <input
                 type="text"
                 required
                 value={form.tagline}
                 onChange={(e) => setForm({ ...form, tagline: e.target.value })}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                className="w-full min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
               />
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+              <label className="text-xs font-semibold text-[#A8ABB6] block mb-1.5">
                 Misi &amp; Deskripsi Metadata Default
               </label>
               <textarea
                 rows={3}
                 value={form.mission}
                 onChange={(e) => setForm({ ...form, mission: e.target.value })}
-                className="w-full p-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white resize-none"
+                className="w-full p-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white resize-none"
               />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                <label className="text-xs font-semibold text-[#A8ABB6] block mb-1.5">
                   URL Instagram Resmi (HTTPS)
                 </label>
                 <input
@@ -183,11 +183,11 @@ export default function AdminSettingsPage() {
                   value={form.instagramUrl}
                   onChange={(e) => setForm({ ...form, instagramUrl: e.target.value })}
                   placeholder="https://instagram.com/esportsumbar"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                <label className="text-xs font-semibold text-[#A8ABB6] block mb-1.5">
                   URL YouTube Resmi (HTTPS)
                 </label>
                 <input
@@ -195,14 +195,14 @@ export default function AdminSettingsPage() {
                   value={form.youtubeUrl}
                   onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
                   placeholder="https://youtube.com/@esportsumbar"
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#14143A]/60 border border-[#242456] flex flex-col gap-3">
+            <div className="p-4 rounded-xl bg-[#1C1F29]/60 border border-white/[0.09] flex flex-col gap-3">
               <div>
-                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                <label className="text-xs font-semibold text-[#A8ABB6] block mb-1.5">
                   Teks Pengumuman Global
                 </label>
                 <input
@@ -210,11 +210,11 @@ export default function AdminSettingsPage() {
                   value={form.announcementBanner}
                   onChange={(e) => setForm({ ...form, announcementBanner: e.target.value })}
                   placeholder="Contoh: Pendaftaran Liga Regional Sumbar 2026 kini dibuka."
-                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-white"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#14161D] border border-white/[0.09] text-xs text-white"
                 />
               </div>
               <div className="flex flex-wrap gap-5 pt-1">
-                <label className="inline-flex items-center gap-2 text-xs text-[#C8CEEA] cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs text-[#A8ABB6] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={form.announcementActive}
@@ -223,7 +223,7 @@ export default function AdminSettingsPage() {
                   />
                   <span>Tampilkan Banner Pengumuman</span>
                 </label>
-                <label className="inline-flex items-center gap-2 text-xs text-[#C8CEEA] cursor-pointer">
+                <label className="inline-flex items-center gap-2 text-xs text-[#A8ABB6] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={form.registrationOpen}
@@ -244,7 +244,7 @@ export default function AdminSettingsPage() {
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#242456] flex justify-end">
+            <div className="pt-3 border-t border-white/[0.09] flex justify-end">
               <button
                 type="submit"
                 disabled={saving}

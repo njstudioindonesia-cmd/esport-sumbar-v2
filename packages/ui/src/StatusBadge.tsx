@@ -28,16 +28,16 @@ interface BadgeConfig {
 }
 
 const statusConfigs: Record<string, BadgeConfig> = {
-  // Emas murni #D4AF37 HANYA untuk lencana terverifikasi
+  // Emas murni #D8A93A HANYA untuk lencana terverifikasi
   verified: {
     label: "Terverifikasi",
     icon: ShieldCheck,
-    classes: "bg-[#D4AF37]/15 border-[#D4AF37]/40 text-[#D4AF37]",
+    classes: "bg-[#D8A93A]/15 border-[#D8A93A]/40 text-[#D8A93A]",
   },
   prov_verified: {
     label: "Provinsi Terverifikasi",
     icon: ShieldCheck,
-    classes: "bg-[#D4AF37]/15 border-[#D4AF37]/40 text-[#D4AF37]",
+    classes: "bg-[#D8A93A]/15 border-[#D8A93A]/40 text-[#D8A93A]",
   },
   under_review: {
     label: "Menunggu Review",

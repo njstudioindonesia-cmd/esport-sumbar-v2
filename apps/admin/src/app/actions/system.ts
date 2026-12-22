@@ -117,36 +117,43 @@ export async function getSystemStorageAction(): Promise<{
       throw new Error(bErr.message || "Gagal membaca bucket storage Supabase");
     }
 
-    const bucketInfos: StorageBucketInfo[] = [];
-    let totalBytes = 0;
-    let proofBytes = 0;
-    let proofCount = 0;
+    const sortedBucketNames = Array.from(bucketNames).sort();
     const hasRpcSummary = summaryByBucket.size > 0;
 
-    for (const bucketName of Array.from(bucketNames).sort()) {
-      let bBytes = 0;
-      let bCount = 0;
-      let formatted = "0 Bytes";
+    const bucketInfos: StorageBucketInfo[] = await Promise.all(
+      sortedBucketNames.map(async (bucketName) => {
+        let bBytes = 0;
+        let bCount = 0;
+        let formatted = "0 Bytes";
 
-      if (hasRpcSummary) {
-        const stat = summaryByBucket.get(bucketName);
-        bBytes = stat?.totalBytes || 0;
-        bCount = stat?.fileCount || 0;
-        formatted = bBytes > 0 ? formatBytes(bBytes) : "0 Bytes";
-      } else {
-        const { data: files } = await admin.storage.from(bucketName).list("", { limit: 1000 });
-        if (files) {
-          for (const f of files) {
-            const size = Number((f.metadata as any)?.size || 0);
-            if (size > 0) {
-              bBytes += size;
-              bCount += 1;
-            } else if (!f.id && f.name) {
-              // Nested folder fallback when get_storage_summary RPC is not deployed
-              const { data: nested } = await admin.storage
-                .from(bucketName)
-                .list(f.name, { limit: 1000 });
-              if (nested) {
+        if (hasRpcSummary) {
+          const stat = summaryByBucket.get(bucketName);
+          bBytes = stat?.totalBytes || 0;
+          bCount = stat?.fileCount || 0;
+          formatted = bBytes > 0 ? formatBytes(bBytes) : "0 Bytes";
+        } else {
+          const { data: files } = await admin.storage.from(bucketName).list("", { limit: 200 });
+          if (files) {
+            const nestedFolders: string[] = [];
+            for (const f of files) {
+              const size = Number((f.metadata as any)?.size || 0);
+              if (size > 0) {
+                bBytes += size;
+                bCount += 1;
+              } else if (!f.id && f.name) {
+                nestedFolders.push(f.name);
+              }
+            }
+            if (nestedFolders.length > 0) {
+              const nestedResults = await Promise.all(
+                nestedFolders.slice(0, 15).map((folder) =>
+                  admin.storage
+                    .from(bucketName)
+                    .list(folder, { limit: 100 })
+                    .then((r) => r.data || [], () => [])
+                )
+              );
+              for (const nested of nestedResults) {
                 for (const nf of nested) {
                   const nSize = Number((nf.metadata as any)?.size || 0);
                   bBytes += nSize;
@@ -155,22 +162,27 @@ export async function getSystemStorageAction(): Promise<{
               }
             }
           }
+          formatted = formatBytes(bBytes);
         }
-        formatted = formatBytes(bBytes);
-      }
 
-      totalBytes += bBytes;
-      if (bucketName === "verification-proofs" || bucketName === "evidence") {
-        proofBytes += bBytes;
-        proofCount += bCount;
-      }
+        return {
+          name: bucketName,
+          fileCount: bCount,
+          totalBytes: bBytes,
+          formattedSize: formatted,
+        };
+      })
+    );
 
-      bucketInfos.push({
-        name: bucketName,
-        fileCount: bCount,
-        totalBytes: bBytes,
-        formattedSize: formatted,
-      });
+    let totalBytes = 0;
+    let proofBytes = 0;
+    let proofCount = 0;
+    for (const info of bucketInfos) {
+      totalBytes += info.totalBytes;
+      if (info.name === "verification-proofs" || info.name === "evidence") {
+        proofBytes += info.totalBytes;
+        proofCount += info.fileCount;
+      }
     }
 
     const limitBytes = 10 * 1024 * 1024 * 1024; // 10 GB

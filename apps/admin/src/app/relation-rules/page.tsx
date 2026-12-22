@@ -63,17 +63,17 @@ export default function AdminRelationRulesPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex flex-col lg:flex-row">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
       <main className="flex-1 p-5 sm:p-8 flex flex-col gap-6 overflow-y-auto">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#242456] pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.09] pb-5">
           <div>
             <h1 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white flex items-center gap-2.5">
               <Network className="w-7 h-7 text-[#FF4D79]" />
               <span>Aturan Relasi 8 Entitas (Live)</span>
             </h1>
-            <p className="text-xs text-[#8E97B4] mt-1">
+            <p className="text-xs text-[#8B8F9C] mt-1">
               Kelola kuota maksimal, wajib cocok game, dan status aktif seluruh aturan interkoneksi di tabel public.relation_rules.
             </p>
           </div>
@@ -81,7 +81,7 @@ export default function AdminRelationRulesPage() {
             type="button"
             onClick={loadRules}
             disabled={loading}
-            className="min-h-[40px] px-4 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-xs font-semibold text-white inline-flex items-center gap-2 cursor-pointer self-start"
+            className="min-h-[40px] px-4 rounded-xl bg-[#1C1F29] hover:bg-[#252936] border border-white/[0.09] text-xs font-semibold text-white inline-flex items-center gap-2 cursor-pointer self-start"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             <span>Segarkan</span>
@@ -105,15 +105,15 @@ export default function AdminRelationRulesPage() {
           </div>
         )}
 
-        <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-x-auto">
+        <div className="rounded-2xl bg-[#14161D] border border-white/[0.09] overflow-x-auto">
           {loading ? (
-            <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#8E97B4]">
+            <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#8B8F9C]">
               <Loader2 className="w-5 h-5 animate-spin" />
               <span>Memuat aturan relasi dari Supabase...</span>
             </div>
           ) : (
             <table className="w-full text-left text-xs min-w-[740px]">
-              <thead className="bg-[#14143A] border-b border-[#242456] text-[#C8CEEA] font-mono uppercase">
+              <thead className="bg-[#1C1F29] border-b border-white/[0.09] text-[#A8ABB6] font-mono uppercase">
                 <tr>
                   <th className="py-3.5 px-4">Sumber -&gt; Target</th>
                   <th className="py-3.5 px-4">Jenis Relasi</th>
@@ -123,13 +123,13 @@ export default function AdminRelationRulesPage() {
                   <th className="py-3.5 px-4 text-right">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#242456]">
+              <tbody className="divide-y divide-white/[0.07]">
                 {rules.map((r) => (
-                  <tr key={r.id} className="hover:bg-[#14143A]/40">
+                  <tr key={r.id} className="hover:bg-[#1C1F29]/40">
                     <td className="py-3.5 px-4 font-mono font-bold text-white uppercase">
                       {r.source_entity_type} -&gt; {r.target_entity_type}
                     </td>
-                    <td className="py-3.5 px-4 text-[#C8CEEA] font-mono">{r.relation_type}</td>
+                    <td className="py-3.5 px-4 text-[#A8ABB6] font-mono">{r.relation_type}</td>
                     <td className="py-3.5 px-4">
                       <input
                         type="number"
@@ -143,7 +143,7 @@ export default function AdminRelationRulesPage() {
                             handleUpdate(r.id, { max_active_limit: v });
                           }
                         }}
-                        className="w-16 px-2 py-1 rounded-lg bg-[#14143A] border border-[#242456] text-white font-mono text-xs"
+                        className="w-16 px-2 py-1 rounded-lg bg-[#1C1F29] border border-white/[0.09] text-white font-mono text-xs"
                       />
                     </td>
                     <td className="py-3.5 px-4">
@@ -161,7 +161,7 @@ export default function AdminRelationRulesPage() {
                             handleUpdate(r.id, { target_max_active_limit: nextVal });
                           }
                         }}
-                        className="w-20 px-2 py-1 rounded-lg bg-[#14143A] border border-[#242456] text-white font-mono text-xs"
+                        className="w-20 px-2 py-1 rounded-lg bg-[#1C1F29] border border-white/[0.09] text-white font-mono text-xs"
                       />
                     </td>
                     <td className="py-3.5 px-4">
@@ -173,8 +173,8 @@ export default function AdminRelationRulesPage() {
                         }
                         className={`px-3 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
                           r.game_match_required
-                            ? "bg-[#D4AF37]/20 text-[#D4AF37] border border-[#D4AF37]/40"
-                            : "bg-[#14143A] text-[#8E97B4] border border-[#242456]"
+                            ? "bg-[#D8A93A]/20 text-[#D8A93A] border border-[#D8A93A]/40"
+                            : "bg-[#1C1F29] text-[#8B8F9C] border border-white/[0.09]"
                         }`}
                       >
                         {r.game_match_required ? "Wajib Cocok" : "Bebas Game"}

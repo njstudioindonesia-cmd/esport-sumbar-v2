@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Barlow_Condensed, Plus_Jakarta_Sans } from "next/font/google";
+import { AdminShell } from "@/components/AdminShell";
 import "./globals.css";
 
 const barlowCondensed = Barlow_Condensed({
@@ -17,7 +18,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#05051A",
+  themeColor: "#0B0C10",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -40,8 +41,8 @@ export default function AdminRootLayout({
 }) {
   return (
     <html lang="id" className={`${barlowCondensed.variable} ${plusJakartaSans.variable} dark`}>
-      <body className="min-h-screen bg-[#05051A] text-white font-sans antialiased">
-        {children}
+      <body className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] font-sans antialiased">
+        <AdminShell>{children}</AdminShell>
       </body>
     </html>
   );

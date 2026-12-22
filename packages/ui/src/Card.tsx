@@ -14,8 +14,8 @@ export function Card({
 }: CardProps) {
   return (
     <Component
-      className={`bg-[#0C0C26] rounded-2xl border border-white/[0.08] transition-all duration-200 ${
-        hoverable ? "hover:border-white/20 hover:bg-[#101032]" : ""
+      className={`bg-[#14161D] rounded-xl border border-white/[0.09] transition-colors duration-150 ${
+        hoverable ? "hover:border-white/20 hover:bg-[#191C26]" : ""
       } ${className}`}
       {...props}
     >

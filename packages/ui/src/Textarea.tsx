@@ -21,10 +21,10 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
         <textarea
           ref={ref}
           id={textareaId}
-          className={`w-full min-h-[96px] p-3.5 bg-[#14143A] text-white text-sm placeholder:text-white/30 rounded-lg border transition-all duration-150 outline-none resize-y ${
+          className={`w-full min-h-[96px] p-3.5 bg-[#14161D] text-[#F7F6F2] text-sm placeholder:text-[#7A7E8D] rounded-lg border transition-colors duration-150 outline-none resize-y ${
             error
               ? "border-[#F04438] focus:border-[#F04438] focus:ring-1 focus:ring-[#F04438]"
-              : "border-white/[0.08] hover:border-white/20 focus:border-white/40 focus:ring-1 focus:ring-white/40"
+              : "border-white/[0.11] hover:border-white/25 focus:border-[#D91147] focus:ring-1 focus:ring-[#D91147]/40"
           } ${className}`}
           {...props}
         />

@@ -975,3 +975,27 @@ export async function deleteSponsorLogoAdminAction(
     };
   }
 }
+
+export async function getAdsStudioBundleAction(days: 7 | 14 | 30 = 30) {
+  const auth = await requirePlatformAdmin();
+  if (!auth.ok) {
+    return {
+      success: false,
+      insights: null as AdInsightsDashboardData | null,
+      sponsors: [] as SponsorLogoItem[],
+      error: auth.error,
+    };
+  }
+
+  const [insightsRes, sponsorsRes] = await Promise.all([
+    getAdInsightsDashboardAction(days),
+    listSponsorLogosAdminAction(),
+  ]);
+
+  return {
+    success: insightsRes.success || sponsorsRes.success,
+    insights: insightsRes.data,
+    sponsors: sponsorsRes.sponsors || [],
+    error: insightsRes.error || sponsorsRes.error,
+  };
+}
