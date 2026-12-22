@@ -9,174 +9,154 @@ import {
   useMotionTemplate,
 } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
-import {
-  RotateCw,
-  Trophy,
-  ShieldCheck,
-  Award,
-  Sparkles,
-  CheckCircle2,
-  Users,
-  Calendar,
-  MapPin,
-} from "lucide-react";
+import { RotateCw, ShieldCheck } from "lucide-react";
 import { formatStatsForCard } from "@esport-sumbar/domain";
 import { EsportCardProps, CardRarity, CardSize } from "@/types/card";
 
 /**
- * 4 Unmistakable EA FC Collector Tier Material Specifications
- * Strictly faithful to ref_v4_eafc_4tier_cards_1797939524432.jpg:
- * - rookie: Burnished Matte Bronze (light metallic bronze + crisp dark espresso ink)
- * - contender: Brushed Platinum Silver (cool satin chrome + crisp slate-graphite ink)
- * - elite: 24K Championship Gold (gold foil + Minang geometric filigree + dark gold lower stage)
- * - legend: Crowned Carbon Obsidian + Iridescent Crimson-Gold-Violet Prismatic Bevel
+ * ESPORT SUMBAR V5: "MARAWA MONOLITH" ORIGINAL COLLECTOR CARD SYSTEM
+ * Strictly faithful to ref_v5_brand_card_system_1797943296676.jpg:
+ * - ONE 100% consistent precision chamfered 5:7 monolith silhouette across all 8 entities (Front & Back)
+ * - ZERO EA FC shield cloning, ZERO V-taper clipping, 100% rectangular interior safe frame
+ * - Signature vertical 3-color Marawa heritage spine (Obsidian / Minang Crimson / Songket Gold)
+ * - Signature metallic twin-peak Bagonjong crest emblem centered cleanly in the top rail
+ * - 4 unmistakable physical materials (Burnished Copper, Brushed Platinum, 24K Songket Gold, Forged Carbon Legend)
  */
-interface TierTheme {
+interface MonolithTierTheme {
   name: string;
   material: string;
-  isLightUpper: boolean;
-  isLightLower: boolean;
-  ovrColor: string;
-  railTextColor: string;
-  railMutedColor: string;
-  nameColor: string;
-  subColor: string;
-  statLabelColor: string;
-  statValueColor: string;
+  rimStops: [string, string, string, string];
+  innerHairline: string;
+  bodyStops: [string, string];
+  accentInk: string;
+  ovrInk: string;
+  badgeBorder: string;
+  badgeText: string;
   dividerColor: string;
-  crestRibbonBg: string;
-  crestRibbonText: string;
-  rimOuterStops: [string, string, string, string];
-  rimInnerColor: string;
-  upperBgStops: [string, string, string];
-  lowerBgStops: [string, string];
-  glowShadow: string;
+  labelInk: string;
+  valueInk: string;
+  serialInk: string;
+  bagonjongFill: [string, string];
+  dropShadow: string;
   flipBtnClass: string;
 }
 
-const TIER_THEMES: Record<CardRarity, TierTheme> = {
+const MONOLITH_THEMES: Record<CardRarity, MonolithTierTheme> = {
   rookie: {
     name: "ROOKIE",
-    material: "Burnished Bronze",
-    isLightUpper: true,
-    isLightLower: true,
-    ovrColor: "text-[#2B150A]",
-    railTextColor: "text-[#3B1E0F]",
-    railMutedColor: "text-[#542D18]",
-    nameColor: "text-[#241108]",
-    subColor: "text-[#4D2815]",
-    statLabelColor: "text-[#512A16]",
-    statValueColor: "text-[#210E06]",
-    dividerColor: "rgba(66, 34, 16, 0.34)",
-    crestRibbonBg: "#2E170B",
-    crestRibbonText: "#F3C7A3",
-    rimOuterStops: ["#E5B289", "#A66A42", "#6C3E21", "#D89E72"],
-    rimInnerColor: "#F2CAA8",
-    upperBgStops: ["#D7A27B", "#BA7E55", "#935A36"],
-    lowerBgStops: ["#C48A62", "#9D633E"],
-    glowShadow: "drop-shadow(0 14px 28px rgba(154, 92, 54, 0.32))",
-    flipBtnClass: "bg-[#2C160B]/85 text-[#F6D3B6] border-[#E5B289]/50 hover:bg-[#2C160B]",
+    material: "Burnished Copper-Bronze",
+    rimStops: ["#E5AA80", "#B97549", "#724023", "#D18E62"],
+    innerHairline: "rgba(229, 170, 128, 0.45)",
+    bodyStops: ["#1E1714", "#110D0B"],
+    accentInk: "#E5AA80",
+    ovrInk: "#FAF3EB",
+    badgeBorder: "rgba(229, 170, 128, 0.55)",
+    badgeText: "#F2C5A4",
+    dividerColor: "rgba(229, 170, 128, 0.28)",
+    labelInk: "#C6A48D",
+    valueInk: "#FAF3EB",
+    serialInk: "#B5947E",
+    bagonjongFill: ["#E8B088", "#9D5F38"],
+    dropShadow: "drop-shadow(0 18px 34px rgba(0, 0, 0, 0.58))",
+    flipBtnClass:
+      "border-[#E5AA80]/45 text-[#F2C5A4] hover:bg-[#E5AA80]/15 hover:border-[#E5AA80]",
   },
   contender: {
     name: "CONTENDER",
-    material: "Platinum Silver",
-    isLightUpper: true,
-    isLightLower: true,
-    ovrColor: "text-[#111927]",
-    railTextColor: "text-[#1E293B]",
-    railMutedColor: "text-[#334155]",
-    nameColor: "text-[#0F172A]",
-    subColor: "text-[#334155]",
-    statLabelColor: "text-[#334155]",
-    statValueColor: "text-[#0B1120]",
-    dividerColor: "rgba(30, 41, 59, 0.28)",
-    crestRibbonBg: "#182234",
-    crestRibbonText: "#E2E8F0",
-    rimOuterStops: ["#F1F5F9", "#94A3B8", "#475569", "#CBD5E1"],
-    rimInnerColor: "#FFFFFF",
-    upperBgStops: ["#E2E8F0", "#B8C4D4", "#8D9DB2"],
-    lowerBgStops: ["#D5DEE8", "#A3B1C4"],
-    glowShadow: "drop-shadow(0 14px 28px rgba(148, 163, 184, 0.28))",
-    flipBtnClass: "bg-[#151F30]/85 text-[#F1F5F9] border-[#CBD5E1]/50 hover:bg-[#0F172A]",
+    material: "Brushed Titanium-Silver",
+    rimStops: ["#F1F5F9", "#AEB9C9", "#5C687A", "#CBD5E1"],
+    innerHairline: "rgba(226, 232, 240, 0.46)",
+    bodyStops: ["#171E2B", "#0D1119"],
+    accentInk: "#E2E8F0",
+    ovrInk: "#FFFFFF",
+    badgeBorder: "rgba(226, 232, 240, 0.55)",
+    badgeText: "#E2E8F0",
+    dividerColor: "rgba(203, 213, 225, 0.28)",
+    labelInk: "#9FB0C7",
+    valueInk: "#F8FAFC",
+    serialInk: "#94A3B8",
+    bagonjongFill: ["#F8FAFC", "#8A9BB2"],
+    dropShadow: "drop-shadow(0 18px 34px rgba(0, 0, 0, 0.62))",
+    flipBtnClass:
+      "border-[#CBD5E1]/45 text-[#E2E8F0] hover:bg-white/10 hover:border-white/75",
   },
   elite: {
     name: "ELITE",
-    material: "24K Championship Gold",
-    isLightUpper: true,
-    isLightLower: false,
-    ovrColor: "text-[#291C04]",
-    railTextColor: "text-[#3A2706]",
-    railMutedColor: "text-[#593C0A]",
-    nameColor: "text-[#FDE68A]",
-    subColor: "text-[#E5C672]",
-    statLabelColor: "text-[#D4AF37]",
-    statValueColor: "text-[#FFFDF5]",
-    dividerColor: "rgba(212, 175, 55, 0.45)",
-    crestRibbonBg: "#1A1305",
-    crestRibbonText: "#FDE68A",
-    rimOuterStops: ["#FFF0A8", "#D4AF37", "#8A620E", "#F5D061"],
-    rimInnerColor: "#FEF0A5",
-    upperBgStops: ["#F5D87B", "#D9AF3E", "#A67C19"],
-    lowerBgStops: ["#1E1708", "#0E0A03"],
-    glowShadow: "drop-shadow(0 18px 34px rgba(212, 175, 55, 0.34))",
-    flipBtnClass: "bg-[#1B1406]/90 text-[#FDE68A] border-[#D4AF37]/70 hover:bg-[#2B2009]",
+    material: "24K Songket Gold",
+    rimStops: ["#FFF1AC", "#E2B542", "#8F6512", "#F6D776"],
+    innerHairline: "rgba(246, 215, 118, 0.55)",
+    bodyStops: ["#1B1509", "#0D0A04"],
+    accentInk: "#F6D776",
+    ovrInk: "#FFF9E0",
+    badgeBorder: "rgba(246, 215, 118, 0.65)",
+    badgeText: "#F6D776",
+    dividerColor: "rgba(246, 215, 118, 0.34)",
+    labelInk: "#D8BC74",
+    valueInk: "#FFFDF5",
+    serialInk: "#C5A85E",
+    bagonjongFill: ["#FFF0A6", "#B68419"],
+    dropShadow: "drop-shadow(0 20px 38px rgba(180, 130, 20, 0.28))",
+    flipBtnClass:
+      "border-[#F6D776]/55 text-[#F6D776] hover:bg-[#F6D776]/15 hover:border-[#FFF1AC]",
   },
   legend: {
     name: "LEGEND",
-    material: "Prismatic Obsidian",
-    isLightUpper: false,
-    isLightLower: false,
-    ovrColor: "text-[#FBE082]",
-    railTextColor: "text-[#FFF6D6]",
-    railMutedColor: "text-[#E2C287]",
-    nameColor: "text-[#FBE082]",
-    subColor: "text-[#E2E8F0]",
-    statLabelColor: "text-[#F5C563]",
-    statValueColor: "text-[#FFFFFF]",
-    dividerColor: "rgba(245, 197, 99, 0.42)",
-    crestRibbonBg: "#2E0B1A",
-    crestRibbonText: "#FDE68A",
-    rimOuterStops: ["#F7D774", "#FF2E63", "#9333EA", "#F7D774"],
-    rimInnerColor: "#FDE68A",
-    upperBgStops: ["#1F1024", "#0C0B17", "#230B18"],
-    lowerBgStops: ["#160914", "#07060E"],
-    glowShadow: "drop-shadow(0 20px 38px rgba(217, 17, 71, 0.36))",
-    flipBtnClass: "bg-[#240B1A]/90 text-[#FDE68A] border-[#F7D774]/60 hover:bg-[#380E25]",
+    material: "Forged Carbon Marawa",
+    rimStops: ["#D91147", "#F6D776", "#D91147", "#F6D776"],
+    innerHairline: "rgba(246, 215, 118, 0.58)",
+    bodyStops: ["#130E16", "#08070B"],
+    accentInk: "#F6D776",
+    ovrInk: "#FFFFFF",
+    badgeBorder: "rgba(246, 215, 118, 0.72)",
+    badgeText: "#FDE68A",
+    dividerColor: "rgba(246, 215, 118, 0.34)",
+    labelInk: "#D4B678",
+    valueInk: "#FFFFFF",
+    serialInk: "#C2A670",
+    bagonjongFill: ["#FDE68A", "#D8A93A"],
+    dropShadow: "drop-shadow(0 22px 42px rgba(217, 17, 71, 0.28))",
+    flipBtnClass:
+      "border-[#F6D776]/55 text-[#FDE68A] hover:bg-[#D91147]/25 hover:border-[#FDE68A]",
   },
 };
 
+const ENTITY_TAG_LABELS: Record<string, string> = {
+  player: "ATLET",
+  team: "TIM",
+  coach: "PELATIH",
+  organizer: "EVENT ORGANIZER",
+  community: "KOMUNITAS",
+  venue: "VENUE",
+  campus: "KAMPUS",
+  school: "SEKOLAH",
+};
+
 const DESIGNED_AVATAR_PLACEHOLDER =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%231E2440'/%3E%3Cstop offset='1' stop-color='%230A0D1C'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='120' cy='86' r='44' fill='url(%23g)'/%3E%3Cpath d='M36 236c0-48 38-84 84-84s84 36 84 84H36z' fill='url(%23g)'/%3E%3Cpath d='M100 100L120 134L140 100H131L120 119L109 100H100Z' fill='%23D91147'/%3E%3C/svg%3E";
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%23232734'/%3E%3Cstop offset='1' stop-color='%230D0E13'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='120' cy='86' r='44' fill='url(%23g)'/%3E%3Cpath d='M36 236c0-48 38-84 84-84s84 36 84 84H36z' fill='url(%23g)'/%3E%3Cpath d='M98 110L120 138L142 110H132L120 125L108 110H98Z' fill='%23D91147'/%3E%3C/svg%3E";
 
 const DESIGNED_TEAM_PLACEHOLDER =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpolygon points='100,18 172,56 172,138 100,182 28,138 28,56' fill='%2311162C' stroke='%23D4AF37' stroke-width='4'/%3E%3Cpath d='M74 78L100 130L126 78H113L100 104L87 78H74Z' fill='%23D91147'/%3E%3C/svg%3E";
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cpolygon points='100,18 174,56 174,142 100,182 26,142 26,56' fill='%2312141B' stroke='%23D8A93A' stroke-width='4'/%3E%3Cpath d='M62 72 L86 112 L100 94 L114 112 L138 72 L124 128 L100 110 L76 128 Z' fill='%23D91147'/%3E%3C/svg%3E";
 
-// Exact percentage clip-paths matching our 300x420 SVG sculpted silhouettes
-// Vertical walls extend cleanly to y=82.9% (348/420) so 6-stat grid & QR code sit 100% inside the safe zone!
-const SHIELD_CLIP_POLYGON =
-  "polygon(50% 2.9%, 64% 4.8%, 83% 7.4%, 95% 9.8%, 96.7% 12.4%, 96.7% 82.9%, 93.3% 87.6%, 82% 91.9%, 50% 98.1%, 18% 91.9%, 6.7% 87.6%, 3.3% 82.9%, 3.3% 12.4%, 5% 9.8%, 17% 7.4%, 36% 4.8%)";
+/**
+ * UNIFIED MARAWA MONOLITH GEOMETRY (viewBox 300x420)
+ * Precision 45-degree bevel ONLY on outer top-right (282->296) & outer bottom-left (18->4).
+ * Inner content safe rectangle is 100% unclipped at every size.
+ */
+const MONOLITH_OUTER_PATH =
+  "M 14 4 L 280 4 L 296 20 L 296 406 Q 296 416 286 416 L 20 416 L 4 400 L 4 14 Q 4 4 14 4 Z";
 
-const CREST_CLIP_POLYGON =
-  "polygon(30% 3.8%, 70% 3.8%, 95.3% 10.5%, 96.7% 14%, 96.7% 83.8%, 85.3% 92.4%, 50% 97.6%, 14.7% 92.4%, 3.3% 83.8%, 3.3% 14%, 4.7% 10.5%)";
+const MONOLITH_INNER_PATH =
+  "M 17 10 L 277 10 L 290 23 L 290 403 Q 290 410 283 410 L 23 410 L 10 397 L 10 17 Q 10 10 17 10 Z";
 
-const SHIELD_OUTER_PATH =
-  "M 150 12 L 192 20 L 249 31 L 285 41 L 290 52 L 290 348 L 280 368 L 246 386 L 150 412 L 54 386 L 20 368 L 10 348 L 10 52 L 15 41 L 51 31 L 108 20 Z";
+const MONOLITH_CLIP_POLYGON =
+  "polygon(1.3% 1.0%, 93.3% 1.0%, 98.7% 4.8%, 98.7% 99.0%, 6.7% 99.0%, 1.3% 95.2%)";
 
-const SHIELD_INNER_PATH =
-  "M 150 20 L 190 27 L 245 38 L 279 47 L 282 56 L 282 344 L 273 362 L 242 379 L 150 404 L 58 379 L 27 362 L 18 344 L 18 56 L 21 47 L 55 38 L 110 27 Z";
-
-const CREST_OUTER_PATH =
-  "M 90 16 L 210 16 L 286 44 L 290 59 L 290 352 L 256 388 L 150 410 L 44 388 L 10 352 L 10 59 L 14 44 Z";
-
-const CREST_INNER_PATH =
-  "M 92 24 L 208 24 L 279 50 L 282 62 L 282 348 L 251 380 L 150 401 L 49 380 L 18 348 L 18 62 L 21 50 Z";
-
-// Strictly locked 5:7 aspect ratio across every size
+// Locked 5:7 physical collector ratio across every size
 const SIZE_CLASSES: Record<CardSize, string> = {
-  sm: "w-[244px] aspect-[5/7]",
+  sm: "w-[248px] aspect-[5/7]",
   md: "w-[292px] aspect-[5/7]",
   lg: "w-[336px] aspect-[5/7]",
-  mobile: "w-[272px] sm:w-[292px] max-w-full aspect-[5/7]",
+  mobile: "w-[276px] sm:w-[292px] max-w-full aspect-[5/7]",
   fluid: "w-full max-w-[308px] aspect-[5/7]",
 };
 
@@ -197,7 +177,8 @@ function shortenRoleCode(role: string | undefined, type: string): string {
   if (up.includes("GOLD") || up.includes("MARKSMAN") || up.includes("ADC")) return "GOLD";
   if (up.includes("EXP") || up.includes("OFFLAN") || up.includes("TOP")) return "EXP";
   if (up.includes("IGL") || up.includes("CAPTAIN") || up.includes("KAPTEN")) return "IGL";
-  if (up.includes("RUSHER") || up.includes("ENTRY") || up.includes("DUELIST") || up.includes("FRAG")) return "FRAG";
+  if (up.includes("RUSHER") || up.includes("ENTRY") || up.includes("DUELIST") || up.includes("FRAG"))
+    return "FRAG";
   if (up.includes("SNIPER") || up.includes("AWP")) return "SNIP";
   if (up.includes("SUPPORT") || up.includes("SENTINEL")) return "SUPP";
   if (up.includes("ANALYST") || up.includes("ANALIS")) return "ANLS";
@@ -219,6 +200,38 @@ function shortenGameCode(game?: string): string {
   if (g.includes("call of duty") || g.includes("cod")) return "CODM";
   if (g.includes("point blank")) return "PB";
   return game.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 5) || "ESP";
+}
+
+/**
+ * Minimalist Bagonjong Twin-Peak Architectural Crest Emblem (Original ESPORT SUMBAR Mark)
+ */
+function BagonjongCrest({
+  fillTop,
+  fillBottom,
+  uid,
+  className = "w-7 h-5",
+}: {
+  fillTop: string;
+  fillBottom: string;
+  uid: string;
+  className?: string;
+}) {
+  return (
+    <svg viewBox="0 0 44 30" className={className} aria-hidden="true">
+      <defs>
+        <linearGradient id={`bgj-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor={fillTop} />
+          <stop offset="100%" stopColor={fillBottom} />
+        </linearGradient>
+      </defs>
+      {/* Sculpted Rumah Gadang twin-spire silhouette with crisp central notch */}
+      <path
+        d="M3 4 L14 26 L22 18 L30 26 L41 4 L30 14 L22 9 L14 14 Z"
+        fill={`url(#bgj-${uid})`}
+      />
+      <path d="M16 25 L22 20 L28 25 L22 28 Z" fill={fillTop} opacity="0.9" />
+    </svg>
+  );
 }
 
 export function EsportCard({
@@ -256,17 +269,17 @@ export function EsportCard({
   const mouseY = useMotionValue(0.5);
 
   const rotateX = useSpring(
-    useTransform(mouseY, [0, 1], reducedMotion ? [0, 0] : [9, -9]),
+    useTransform(mouseY, [0, 1], reducedMotion ? [0, 0] : [7, -7]),
     { stiffness: 260, damping: 24 }
   );
   const rotateY = useSpring(
-    useTransform(mouseX, [0, 1], reducedMotion ? [0, 0] : [-9, 9]),
+    useTransform(mouseX, [0, 1], reducedMotion ? [0, 0] : [-7, 7]),
     { stiffness: 260, damping: 24 }
   );
 
   const glareX = useTransform(mouseX, [0, 1], ["0%", "100%"]);
   const glareY = useTransform(mouseY, [0, 1], ["0%", "100%"]);
-  const glareBackground = useMotionTemplate`radial-gradient(circle at ${glareX} ${glareY}, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.10) 32%, transparent 68%)`;
+  const glareBackground = useMotionTemplate`radial-gradient(circle at ${glareX} ${glareY}, rgba(255,255,255,0.22) 0%, rgba(255,255,255,0.06) 34%, transparent 68%)`;
 
   const handleMouseEnter = () => {
     if (!interactive || reducedMotion) return;
@@ -370,14 +383,11 @@ export function EsportCard({
     };
   }, [interactive, enableGyroscope, reducedMotion, isFlipped, mouseX, mouseY]);
 
-  const theme = TIER_THEMES[rarity] ?? TIER_THEMES.rookie;
+  const theme = MONOLITH_THEMES[rarity] ?? MONOLITH_THEMES.rookie;
   const isCompetitive = type === "player" || type === "team" || type === "coach";
   const isVerified = verification === "verified";
   const isCompact = size === "sm";
-
-  const clipPathValue = isCompetitive ? SHIELD_CLIP_POLYGON : CREST_CLIP_POLYGON;
-  const outerPath = isCompetitive ? SHIELD_OUTER_PATH : CREST_OUTER_PATH;
-  const innerPath = isCompetitive ? SHIELD_INNER_PATH : CREST_INNER_PATH;
+  const entityTag = ENTITY_TAG_LABELS[type] || "ENTITAS";
 
   const slug =
     data.slug ||
@@ -401,27 +411,29 @@ export function EsportCard({
 
   const secondarySubtitle =
     type === "team"
-      ? `${data.game || "Esport"} • ${data.rosterCount?.current ?? 0}/${data.rosterCount?.max ?? 7} Roster`
+      ? `${data.region.name} • ${data.rosterCount?.current ?? 0}/${data.rosterCount?.max ?? 7} Roster`
       : type === "organizer"
-      ? `${data.organizer?.organizationType || "Event Organizer"} • ${data.region.code}`
+      ? `${data.organizer?.organizationType || "Event Organizer"} • ${data.region.name}`
       : type === "venue"
-      ? `${data.venue?.venueType || "Gaming Arena"} • ${data.region.code}`
+      ? `${data.venue?.venueType || "Gaming Arena"} • ${data.region.name}`
       : type === "community"
-      ? `${data.game || "Multi-Game"} • ${data.region.name}`
+      ? `${data.region.name} • ${data.game || "Multi-Game"}`
       : type === "campus"
-      ? data.campus?.campusName || data.region.name
+      ? `${data.campus?.campusName || data.region.name}`
       : type === "school"
-      ? `${data.school?.educationLevel || "Sekolah"} • ${data.region.code}`
+      ? `${data.school?.educationLevel || "Sekolah"} • ${data.region.name}`
       : type === "coach"
-      ? `${data.team?.name || data.displayName} • ${data.game || "Esport"}`
-      : `${data.team?.name || data.displayName}`;
+      ? `${data.region.name} • ${data.team?.name || data.displayName}`
+      : `${data.region.name} • ${data.team?.name || data.displayName}`;
 
-  const ovrValue = data.rating?.ovr ?? (rarity === "legend" ? 90 : rarity === "elite" ? 82 : rarity === "contender" ? 71 : 58);
+  const ovrValue =
+    data.rating?.ovr ??
+    (rarity === "legend" ? 90 : rarity === "elite" ? 82 : rarity === "contender" ? 71 : 58);
   const roleCode = shortenRoleCode(data.role, type);
   const gameCode = shortenGameCode(data.game);
   const regionCode = (data.region?.code || "SB").toUpperCase().slice(0, 6);
 
-  // Build 6-stat (competitive) or 4-metric (ecosystem) grid
+  // Build 6-stat (competitive + EO -> 3x2 grid) or 4-metric (ecosystem -> 2x2 grid)
   const statItems = isCompetitive
     ? formatStatsForCard(type, data.rating?.subStats, ovrValue)
     : type === "organizer"
@@ -444,13 +456,128 @@ export function EsportCard({
         { code: "GAME", label: "Fokus", value: gameCode },
       ];
 
-  const leftStats = isCompetitive ? statItems.slice(0, 3) : statItems.slice(0, 2);
-  const rightStats = isCompetitive ? statItems.slice(3, 6) : statItems.slice(2, 4);
+  const isSixStat = statItems.length >= 6;
+  const col1 = isSixStat ? [statItems[0], statItems[3]] : [statItems[0], statItems[2]];
+  const col2 = isSixStat ? [statItems[1], statItems[4]] : [statItems[1], statItems[3]];
+  const col3 = isSixStat ? [statItems[2], statItems[5]] : null;
 
   const isEmblemEntity = type === "team" || type === "organizer";
   const heroImageSrc = isEmblemEntity
     ? data.logoUrl || data.avatarUrl || DESIGNED_TEAM_PLACEHOLDER
     : data.avatarUrl || DESIGNED_AVATAR_PLACEHOLDER;
+
+  const backAffiliation =
+    type === "team"
+      ? `Tim • ${data.game || "Esport"}`
+      : type === "organizer"
+      ? data.organizer?.organizationType || "Event Organizer"
+      : type === "community"
+      ? `Komunitas • ${data.region.name}`
+      : type === "venue"
+      ? data.venue?.venueType || "Gaming Arena"
+      : data.team?.name ||
+        data.campus?.campusName ||
+        data.school?.schoolName ||
+        "Independen Sumbar";
+
+  const backRecordText =
+    data.rating && (data.rating.matchesPlayed ?? 0) > 0
+      ? `${data.rating.wins ?? 0}W - ${data.rating.losses ?? 0}L (${data.rating.esbrPoints ?? 1200} PTS)`
+      : `OVR ${ovrValue} • ${data.rating?.isProvisional ? "Provisional" : theme.name}`;
+
+  const renderChassisSvg = (faceId: string, isBackFace: boolean) => (
+    <svg
+      viewBox="0 0 300 420"
+      className="absolute inset-0 w-full h-full pointer-events-none"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <defs>
+        <linearGradient id={`rim-${uid}-${faceId}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={theme.rimStops[0]} />
+          <stop offset="36%" stopColor={theme.rimStops[1]} />
+          <stop offset="72%" stopColor={theme.rimStops[2]} />
+          <stop offset="100%" stopColor={theme.rimStops[3]} />
+        </linearGradient>
+
+        <linearGradient id={`body-${uid}-${faceId}`} x1="15%" y1="0%" x2="85%" y2="100%">
+          <stop offset="0%" stopColor={theme.bodyStops[0]} />
+          <stop offset="100%" stopColor={theme.bodyStops[1]} />
+        </linearGradient>
+
+        <linearGradient id={`sheen-${uid}-${faceId}`} x1="0%" y1="0%" x2="100%" y2="75%">
+          <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.11" />
+          <stop offset="35%" stopColor="#FFFFFF" stopOpacity="0.0" />
+          <stop offset="65%" stopColor="#FFFFFF" stopOpacity="0.06" />
+          <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.0" />
+        </linearGradient>
+
+        {/* Elite Songket Minang Geometric Corner Filigree */}
+        <pattern
+          id={`songket-${uid}-${faceId}`}
+          width="22"
+          height="22"
+          patternUnits="userSpaceOnUse"
+        >
+          <path
+            d="M11 2 L20 11 L11 20 L2 11 Z M11 6 L16 11 L11 16 L6 11 Z"
+            fill="none"
+            stroke="#F6D776"
+            strokeWidth="0.75"
+            strokeOpacity="0.24"
+          />
+        </pattern>
+
+        {/* Legend Forged Carbon Diagonal Weave */}
+        <pattern
+          id={`carbon-${uid}-${faceId}`}
+          width="10"
+          height="10"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <rect width="5" height="5" fill="#FFFFFF" fillOpacity="0.045" />
+          <rect x="5" y="5" width="5" height="5" fill="#FFFFFF" fillOpacity="0.045" />
+        </pattern>
+
+        <clipPath id={`clip-${uid}-${faceId}`}>
+          <path d={MONOLITH_INNER_PATH} />
+        </clipPath>
+      </defs>
+
+      {/* Outer Metallic Bevel Monolith Frame */}
+      <path d={MONOLITH_OUTER_PATH} fill={`url(#rim-${uid}-${faceId})`} />
+
+      {/* Interior Dark Anodized Chassis */}
+      <g clipPath={`url(#clip-${uid}-${faceId})`}>
+        <rect x="0" y="0" width="300" height="420" fill={`url(#body-${uid}-${faceId})`} />
+
+        {/* Subtle Brushed Satin Diagonal Reflection */}
+        <polygon points="0,30 190,0 265,0 0,210" fill={`url(#sheen-${uid}-${faceId})`} />
+
+        {/* Tier Signature Surface Craft */}
+        {rarity === "elite" && !isBackFace && (
+          <rect x="192" y="10" width="98" height="224" fill={`url(#songket-${uid}-${faceId})`} />
+        )}
+        {rarity === "legend" && (
+          <rect x="0" y="0" width="300" height="420" fill={`url(#carbon-${uid}-${faceId})`} />
+        )}
+
+        {/* Original Signature Vertical 3-Color Marawa Heritage Spine (Left Inner Margin) */}
+        <rect x="15" y="58" width="2.2" height="302" fill="#0B0C10" />
+        <rect x="17.2" y="58" width="2.4" height="302" fill="#D91147" />
+        <rect x="19.6" y="58" width="2.2" height="302" fill="#D8A93A" />
+      </g>
+
+      {/* Crisp Inner Metallic Hairline Trim */}
+      <path
+        d={MONOLITH_INNER_PATH}
+        fill="none"
+        stroke={theme.innerHairline}
+        strokeWidth="1.2"
+      />
+    </svg>
+  );
 
   return (
     <div
@@ -466,26 +593,52 @@ export function EsportCard({
       style={{
         perspective: 1100,
         WebkitPerspective: 1100,
-        filter: theme.glowShadow,
+        filter: theme.dropShadow,
       }}
     >
+      {/* Legend Bagonjong Gold Crown Crest (Mounted cleanly above top bezel, zero content overlap) */}
+      {rarity === "legend" && !isFlipped && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-[10px] left-1/2 -translate-x-1/2 z-30"
+        >
+          <svg viewBox="0 0 64 18" className="w-14 h-4">
+            <path
+              d="M6 17 L16 6 L25 12 L32 2 L39 12 L48 6 L58 17 Z"
+              fill="#F6D776"
+              stroke="#8F6512"
+              strokeWidth="1.2"
+            />
+          </svg>
+        </div>
+      )}
+
+      {/* Outer 3D Pointer Tilt Layer (isolated from 180-degree flip layer) */}
       <motion.div
-        role={interactive || onClick ? "button" : undefined}
-        tabIndex={interactive || onClick ? 0 : undefined}
-        aria-label={`Kartu kolektor ${theme.name} ${primaryHeading} OVR ${ovrValue}, tekan Enter untuk membalik kartu`}
-        onKeyDown={handleKeyDown}
-        className="w-full h-full relative cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D79] rounded-3xl"
-        animate={{ rotateY: isFlipped ? 180 : 0 }}
-        transition={{ duration: 0.58, ease: [0.22, 1, 0.36, 1] }}
+        className="w-full h-full relative"
         style={{
           rotateX: isFlipped ? 0 : rotateX,
+          rotateY: isFlipped ? 0 : rotateY,
           transformStyle: "preserve-3d",
           WebkitTransformStyle: "preserve-3d",
           willChange: isHovered ? "transform" : "auto",
         }}
-        onClick={handleCardClick}
       >
-        {/* ==================== FRONT FACE ==================== */}
+        <motion.div
+          role={interactive || onClick ? "button" : undefined}
+          tabIndex={interactive || onClick ? 0 : undefined}
+          aria-label={`Kartu kolektor ${theme.name} ${primaryHeading} OVR ${ovrValue}, tekan Enter untuk membalik kartu`}
+          onKeyDown={handleKeyDown}
+          className="w-full h-full relative cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91147] rounded-xl"
+          animate={{ rotateY: isFlipped ? 180 : 0 }}
+          transition={{ duration: 0.52, ease: [0.22, 1, 0.36, 1] }}
+          style={{
+            transformStyle: "preserve-3d",
+            WebkitTransformStyle: "preserve-3d",
+          }}
+          onClick={handleCardClick}
+        >
+        {/* ==================== FRONT FACE (MARAWA MONOLITH) ==================== */}
         <div
           className="absolute inset-0 w-full h-full"
           style={{
@@ -497,140 +650,14 @@ export function EsportCard({
             pointerEvents: isFlipped ? "none" : "auto",
           }}
         >
-          {/* SVG Layered Sculpted Metallic Shield & Foil Textures */}
-          <svg
-            viewBox="0 0 300 420"
-            className="absolute inset-0 w-full h-full pointer-events-none"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <defs>
-              <linearGradient id={`rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor={theme.rimOuterStops[0]} />
-                <stop offset="38%" stopColor={theme.rimOuterStops[1]} />
-                <stop offset="72%" stopColor={theme.rimOuterStops[2]} />
-                <stop offset="100%" stopColor={theme.rimOuterStops[3]} />
-              </linearGradient>
+          {renderChassisSvg("front", false)}
 
-              <linearGradient id={`upper-${uid}`} x1="12%" y1="0%" x2="88%" y2="100%">
-                <stop offset="0%" stopColor={theme.upperBgStops[0]} />
-                <stop offset="52%" stopColor={theme.upperBgStops[1]} />
-                <stop offset="100%" stopColor={theme.upperBgStops[2]} />
-              </linearGradient>
-
-              <linearGradient id={`lower-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor={theme.lowerBgStops[0]} />
-                <stop offset="100%" stopColor={theme.lowerBgStops[1]} />
-              </linearGradient>
-
-              <linearGradient id={`sheen-${uid}`} x1="0%" y1="0%" x2="100%" y2="85%">
-                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.28" />
-                <stop offset="28%" stopColor="#FFFFFF" stopOpacity="0.02" />
-                <stop offset="52%" stopColor="#FFFFFF" stopOpacity="0.20" />
-                <stop offset="76%" stopColor="#FFFFFF" stopOpacity="0.0" />
-                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.16" />
-              </linearGradient>
-
-              {/* Elite Songket Minang Diamond Filigree Pattern */}
-              <pattern
-                id={`songket-${uid}`}
-                width="26"
-                height="26"
-                patternUnits="userSpaceOnUse"
-              >
-                <path
-                  d="M13 2 L24 13 L13 24 L2 13 Z M13 7 L19 13 L13 19 L7 13 Z"
-                  fill="none"
-                  stroke="#FFF3B0"
-                  strokeWidth="0.9"
-                  strokeOpacity="0.26"
-                />
-                <circle cx="13" cy="13" r="1.5" fill="#FFF3B0" fillOpacity="0.32" />
-              </pattern>
-
-              {/* Legend Forged Carbon Diagonal Weave Pattern */}
-              <pattern
-                id={`carbon-${uid}`}
-                width="10"
-                height="10"
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(45)"
-              >
-                <rect width="5" height="5" fill="#FFFFFF" fillOpacity="0.045" />
-                <rect x="5" y="5" width="5" height="5" fill="#FFFFFF" fillOpacity="0.045" />
-              </pattern>
-
-              <clipPath id={`clip-${uid}`}>
-                <path d={innerPath} />
-              </clipPath>
-            </defs>
-
-            {/* Legend Crown Top Ornament */}
-            {rarity === "legend" && (
-              <path
-                d="M128 19 L133 7 L143 13 L150 2 L157 13 L167 7 L172 19 Z"
-                fill={`url(#rim-${uid})`}
-                stroke="#FFF5C0"
-                strokeWidth="0.9"
-              />
-            )}
-
-            {/* Outer Metallic Bevel Frame */}
-            <path d={outerPath} fill={`url(#rim-${uid})`} />
-
-            {/* Inner Clipped Foil Body */}
-            <g clipPath={`url(#clip-${uid})`}>
-              {/* Upper Stage Metallic Foil */}
-              <rect x="0" y="0" width="300" height="245" fill={`url(#upper-${uid})`} />
-
-              {/* Lower Stage Foil (Dark Championship Gold Contrast for Elite, Obsidian for Legend) */}
-              <rect x="0" y="232" width="300" height="190" fill={`url(#lower-${uid})`} />
-
-              {/* Diagonal Brushed Satin Reflection Bands */}
-              <polygon
-                points="0,40 165,0 245,0 0,195"
-                fill={`url(#sheen-${uid})`}
-              />
-              <polygon
-                points="120,250 300,90 300,175 185,260"
-                fill="#FFFFFF"
-                fillOpacity={rarity === "legend" ? "0.06" : "0.14"}
-              />
-
-              {/* Tier-Specific Signature Surface Patterns */}
-              {rarity === "elite" && (
-                <rect x="195" y="24" width="95" height="215" fill={`url(#songket-${uid})`} />
-              )}
-              {rarity === "legend" && (
-                <>
-                  <rect x="0" y="0" width="300" height="420" fill={`url(#carbon-${uid})`} />
-                  {/* Subtle Crimson-Gold Diagonal Energy Vein */}
-                  <path
-                    d="M 18 242 L 282 242"
-                    stroke="#FF2E63"
-                    strokeOpacity="0.55"
-                    strokeWidth="1.5"
-                  />
-                </>
-              )}
-            </g>
-
-            {/* Crisp Inner Metallic Hairline Trim */}
-            <path
-              d={innerPath}
-              fill="none"
-              stroke={theme.rimInnerColor}
-              strokeOpacity={rarity === "legend" ? "0.7" : "0.62"}
-              strokeWidth="1.5"
-            />
-          </svg>
-
-          {/* Clipped Content Interior matching exact Shield/Crest Polygon */}
+          {/* Guaranteed 100% Unclipped Interior Layout */}
           <div
             className="absolute inset-0 w-full h-full flex flex-col justify-between overflow-hidden"
-            style={{ clipPath: clipPathValue }}
+            style={{ clipPath: MONOLITH_CLIP_POLYGON }}
           >
-            {/* Dynamic Pointer Glare Overlay */}
+            {/* Dynamic Pointer Sheen */}
             {!reducedMotion && interactive && !isFlipped && isHovered && (
               <motion.div
                 className="absolute inset-0 pointer-events-none z-30"
@@ -638,103 +665,64 @@ export function EsportCard({
               />
             )}
 
-            {/* 1. TOP CREST RIBBON ("ESPORT SUMBAR") */}
-            <div className="relative z-30 flex justify-center pt-[4.8%] pb-0.5 shrink-0">
-              <div
-                className="px-2.5 py-[2px] rounded-md border border-white/20 shadow-sm flex flex-col items-center leading-none"
-                style={{ backgroundColor: theme.crestRibbonBg }}
-              >
-                <span
-                  className="font-mono text-[8px] tracking-[0.2em] uppercase font-bold opacity-85"
-                  style={{ color: theme.crestRibbonText }}
-                >
-                  ESPORT
+            {/* ZONE 1: TOP CREDENTIAL RAIL (Brand + Bagonjong Crest + Tier/Verified) */}
+            <div
+              className={`relative z-20 flex items-center justify-between gap-1 shrink-0 ${
+                isCompact ? "px-4 pt-3 pb-2" : "px-5 pt-3.5 pb-2.5"
+              }`}
+              style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
+            >
+              <div className="flex flex-col leading-none min-w-0">
+                <span className="font-heading text-[11px] sm:text-[12px] font-extrabold tracking-wider uppercase text-[#F7F6F2] truncate">
+                  ESPORT SUMBAR
                 </span>
                 <span
-                  className="font-heading text-[11px] font-extrabold tracking-wider uppercase -mt-[1px]"
-                  style={{ color: theme.crestRibbonText }}
+                  className="font-mono text-[8.5px] font-bold uppercase tracking-widest mt-0.5 truncate"
+                  style={{ color: theme.labelInk }}
                 >
-                  SUMBAR
+                  + {entityTag}
+                </span>
+              </div>
+
+              <BagonjongCrest
+                fillTop={theme.bagonjongFill[0]}
+                fillBottom={theme.bagonjongFill[1]}
+                uid={`${uid}-f`}
+                className={isCompact ? "w-6 h-4 shrink-0" : "w-7 h-5 shrink-0"}
+              />
+
+              <div className="flex items-center gap-1 shrink-0">
+                <span
+                  className="px-1.5 py-[2px] rounded-[4px] font-mono text-[8.5px] font-bold uppercase tracking-wider leading-none flex items-center gap-1"
+                  style={{
+                    border: `1px solid ${theme.badgeBorder}`,
+                    color: theme.badgeText,
+                    backgroundColor: "rgba(0, 0, 0, 0.35)",
+                  }}
+                >
+                  <span>{theme.name}</span>
+                  {isVerified && (
+                    <ShieldCheck
+                      className="w-2.5 h-2.5 text-[#F6D776] shrink-0"
+                      aria-label="Terverifikasi Resmi"
+                    />
+                  )}
                 </span>
               </div>
             </div>
 
-            {/* 2. UPPER HERO STAGE: Left OVR Vertical Rail + Right Studio Portrait/Emblem */}
-            <div className="relative z-20 flex-1 flex items-stretch px-[9.5%] pt-0.5 min-h-0 overflow-hidden">
-              {/* Left Vertical EA FC Stat Rail */}
-              <div className="w-[31%] flex flex-col items-center justify-start pt-1 pr-1 shrink-0 text-center">
-                <div className="relative flex flex-col items-center">
-                  <span
-                    className={`font-heading font-extrabold leading-[0.88] tabular-nums tracking-tight ${
-                      isCompact ? "text-[32px]" : "text-[40px]"
-                    } ${theme.ovrColor}`}
-                  >
-                    {ovrValue}
-                  </span>
-                  {data.rating?.isProvisional && isCompetitive && (
-                    <span className="mt-0.5 px-1 py-[1px] rounded text-[8px] font-mono font-bold uppercase tracking-wider bg-black/35 text-white/90">
-                      PRO
-                    </span>
-                  )}
-                </div>
-
-                <span
-                  className={`font-heading font-bold uppercase tracking-wider mt-1 leading-none ${
-                    isCompact ? "text-[11px]" : "text-[12px]"
-                  } ${theme.railTextColor}`}
-                >
-                  {roleCode}
-                </span>
-
-                <div
-                  className="w-7 h-[1.5px] my-1.5 rounded-full"
-                  style={{ backgroundColor: theme.dividerColor }}
-                />
-
-                <span
-                  className={`font-heading font-bold uppercase tracking-wide leading-none ${
-                    isCompact ? "text-[10px]" : "text-[11px]"
-                  } ${theme.railMutedColor}`}
-                >
-                  {regionCode}
-                </span>
-
-                <span
-                  className={`mt-1 px-1.5 py-[2px] rounded text-[9px] font-mono font-bold uppercase leading-none ${
-                    theme.isLightUpper
-                      ? "bg-black/15 text-[#111927]"
-                      : "bg-white/10 text-[#FDE68A] border border-[#D4AF37]/40"
-                  }`}
-                >
-                  {gameCode}
-                </span>
-
-                {/* Verified Gold Seal */}
-                {isVerified && (
-                  <div
-                    className="mt-1.5 w-6 h-6 rounded-full bg-[#1C1405] border border-[#F7D774] flex items-center justify-center shadow-md"
-                    title={
-                      data.badgeNumber
-                        ? `Terverifikasi Resmi • ${data.badgeNumber}`
-                        : "Terverifikasi Resmi ESPORT SUMBAR"
-                    }
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 text-[#F7D774]" />
-                  </div>
-                )}
-              </div>
-
-              {/* Center-Right Hero Portrait / Emblem Stage (strictly contained below top crest ribbon) */}
-              <div className="relative flex-1 flex items-end justify-center overflow-hidden rounded-t-xl">
+            {/* ZONE 2: HERO PORTRAIT / EMBLEM + RIGHT TELEMETRY RAIL */}
+            <div
+              className={`relative z-20 flex-1 flex items-stretch min-h-0 overflow-hidden ${
+                isCompact ? "pl-[26px] pr-3.5" : "pl-[30px] pr-4"
+              }`}
+              style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
+            >
+              {/* Left-Center Studio Portrait / Emblem */}
+              <div className="relative flex-1 flex items-end justify-center overflow-hidden pr-2 pt-1.5">
                 {isEmblemEntity ? (
-                  <div className="w-full h-full flex flex-col items-center justify-center pb-1.5">
-                    <div
-                      className={`w-[80px] h-[80px] sm:w-[92px] sm:h-[92px] rounded-2xl p-2 flex items-center justify-center border shadow-lg ${
-                        theme.isLightUpper
-                          ? "bg-[#0E1224]/90 border-black/25"
-                          : "bg-[#120F24]/90 border-[#F7D774]/45"
-                      }`}
-                    >
+                  <div className="w-full h-full flex items-center justify-center pb-2">
+                    <div className="w-[82px] h-[82px] sm:w-[96px] sm:h-[96px] rounded-xl bg-black/45 border border-white/15 p-2 flex items-center justify-center">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={heroImageSrc}
@@ -755,9 +743,9 @@ export function EsportCard({
                       className="w-full h-full object-cover object-top"
                       style={{
                         WebkitMaskImage:
-                          "linear-gradient(to bottom, rgba(0,0,0,1) 66%, rgba(0,0,0,0) 100%)",
+                          "linear-gradient(to bottom, rgba(0,0,0,1) 76%, rgba(0,0,0,0.08) 100%)",
                         maskImage:
-                          "linear-gradient(to bottom, rgba(0,0,0,1) 66%, rgba(0,0,0,0) 100%)",
+                          "linear-gradient(to bottom, rgba(0,0,0,1) 76%, rgba(0,0,0,0.08) 100%)",
                       }}
                       onError={(e) => {
                         (e.target as HTMLImageElement).src = DESIGNED_AVATAR_PLACEHOLDER;
@@ -766,120 +754,157 @@ export function EsportCard({
                   </div>
                 )}
               </div>
+
+              {/* Right High-Contrast OVR + Role + Game + Region Column */}
+              <div
+                className={`${
+                  isCompact ? "w-[62px]" : "w-[70px]"
+                } shrink-0 flex flex-col items-center justify-center text-center pl-2 py-2`}
+                style={{ borderLeft: `1px solid ${theme.dividerColor}` }}
+              >
+                <span
+                  className={`font-heading font-extrabold leading-[0.86] tabular-nums tracking-tight ${
+                    isCompact ? "text-[34px]" : "text-[42px]"
+                  }`}
+                  style={{ color: theme.ovrInk }}
+                >
+                  {ovrValue}
+                </span>
+
+                {data.rating?.isProvisional && isCompetitive && (
+                  <span className="mt-0.5 px-1 py-[1px] rounded-[3px] text-[7.5px] font-mono font-bold uppercase tracking-wider bg-white/10 text-[#F6D776]">
+                    PRO
+                  </span>
+                )}
+
+                <span
+                  className={`font-heading font-bold uppercase tracking-wider mt-1.5 leading-none ${
+                    isCompact ? "text-[11px]" : "text-[12px]"
+                  }`}
+                  style={{ color: theme.accentInk }}
+                >
+                  {roleCode}
+                </span>
+
+                <span
+                  className={`font-mono font-bold uppercase tracking-wide mt-1 leading-none ${
+                    isCompact ? "text-[9.5px]" : "text-[10.5px]"
+                  } text-[#F7F6F2]`}
+                >
+                  {gameCode}
+                </span>
+
+                <span
+                  className="font-mono font-semibold uppercase tracking-widest mt-1 leading-none text-[9px]"
+                  style={{ color: theme.labelInk }}
+                >
+                  {regionCode}
+                </span>
+              </div>
             </div>
 
-            {/* 3. NAMEPLATE RIBBON + 6-STAT COLLECTOR GRID (inscribed safely above V-taper) */}
-            <div className="relative z-20 px-[11%] pb-[7.5%] pt-0.5 flex flex-col shrink-0">
-              {/* Top Metallic Divider */}
+            {/* ZONE 3: IDENTITY NAMEPLATE BAND */}
+            <div
+              className={`relative z-20 shrink-0 text-center ${
+                isCompact ? "pl-[26px] pr-4 py-2" : "pl-[30px] pr-5 py-2.5"
+              }`}
+              style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
+            >
+              <h3
+                className={`font-heading font-extrabold uppercase tracking-wider leading-none truncate ${
+                  isCompact ? "text-[19px]" : "text-[22px]"
+                }`}
+                style={{ color: theme.valueInk }}
+              >
+                {primaryHeading}
+              </h3>
+              <p
+                className="text-[10.5px] font-medium truncate mt-1 leading-tight"
+                style={{ color: theme.labelInk }}
+              >
+                {secondarySubtitle}
+              </p>
+            </div>
+
+            {/* ZONE 4: BORDERLESS TABULAR TELEMETRY STRIP (3x2 or 2x2) */}
+            <div
+              className={`relative z-20 shrink-0 ${
+                isCompact ? "pl-[26px] pr-3.5 py-2" : "pl-[30px] pr-4 py-2.5"
+              }`}
+              style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
+            >
               <div
-                className="w-full h-[1.5px] mb-1"
-                style={{ backgroundColor: theme.dividerColor }}
-              />
-
-              {/* Primary Nameplate */}
-              <div className="text-center">
-                <h3
-                  className={`font-heading font-extrabold uppercase tracking-wider leading-none truncate ${
-                    isCompact ? "text-[17px]" : "text-[20px]"
-                  } ${theme.nameColor}`}
-                >
-                  {primaryHeading}
-                </h3>
-                <p
-                  className={`text-[10px] font-medium truncate mt-0.5 leading-tight ${theme.subColor}`}
-                >
-                  {secondarySubtitle}
-                </p>
-              </div>
-
-              {/* Mid Metallic Divider */}
-              <div
-                className="w-[86%] mx-auto h-[1px] my-1.5"
-                style={{ backgroundColor: theme.dividerColor }}
-              />
-
-              {/* 2-Column Collector Stat Grid */}
-              <div className="grid grid-cols-2 items-center relative px-1.5">
-                <div
-                  className="absolute left-1/2 top-0.5 bottom-0.5 w-[1px] -translate-x-1/2"
-                  style={{ backgroundColor: theme.dividerColor }}
-                />
-
-                <div className="flex flex-col gap-[2px] pr-2.5">
-                  {leftStats.map((st) => (
-                    <div
-                      key={st.code}
-                      className="flex items-baseline justify-between gap-1 leading-none"
-                    >
-                      <span
-                        className={`font-heading font-bold uppercase tracking-wide ${
-                          isCompact ? "text-[10.5px]" : "text-[11.5px]"
-                        } ${theme.statLabelColor}`}
-                      >
-                        {st.code}
-                      </span>
-                      <span
-                        className={`font-heading font-extrabold tabular-nums ${
-                          isCompact ? "text-[13.5px]" : "text-[15px]"
-                        } ${theme.statValueColor}`}
-                      >
-                        {st.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex flex-col gap-[2px] pl-2.5">
-                  {rightStats.map((st) => (
-                    <div
-                      key={st.code}
-                      className="flex items-baseline justify-between gap-1 leading-none"
-                    >
-                      <span
-                        className={`font-heading font-bold uppercase tracking-wide ${
-                          isCompact ? "text-[10.5px]" : "text-[11.5px]"
-                        } ${theme.statLabelColor}`}
-                      >
-                        {st.code}
-                      </span>
-                      <span
-                        className={`font-heading font-extrabold tabular-nums ${
-                          isCompact ? "text-[13.5px]" : "text-[15px]"
-                        } ${theme.statValueColor}`}
-                      >
-                        {st.value}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Bottom Crest Tip: Centered cleanly inside the lower V-point */}
-              <div className="mt-2 flex items-center justify-center gap-1.5 px-6">
-                <span
-                  className={`font-mono text-[9px] uppercase font-bold tracking-wider ${
-                    theme.isLightLower ? "text-[#2B150A]/85" : "text-[#FDE68A]/85"
-                  }`}
-                >
-                  {theme.name}
-                </span>
-                {interactive && (
-                  <button
-                    type="button"
-                    onClick={handleFlip}
-                    aria-label={`Balik kartu ${primaryHeading} untuk melihat QR dan statistik rating`}
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] font-semibold transition-colors cursor-pointer ${theme.flipBtnClass}`}
+                className={`grid ${isSixStat ? "grid-cols-3" : "grid-cols-2"} items-center`}
+              >
+                {[col1, col2, ...(col3 ? [col3] : [])].map((column, colIdx) => (
+                  <div
+                    key={colIdx}
+                    className={`flex flex-col gap-1 ${
+                      colIdx > 0 ? "pl-2" : ""
+                    } ${colIdx < (col3 ? 2 : 1) ? "pr-2" : ""}`}
+                    style={
+                      colIdx > 0
+                        ? { borderLeft: `1px solid ${theme.dividerColor}` }
+                        : undefined
+                    }
                   >
-                    <RotateCw className="w-2.5 h-2.5" />
-                    <span>Balik</span>
-                  </button>
-                )}
+                    {column.map((st) => (
+                      <div
+                        key={st.code}
+                        className="flex items-baseline justify-between gap-1 leading-none"
+                      >
+                        <span
+                          className={`font-heading font-bold uppercase tracking-wide ${
+                            isCompact ? "text-[10px]" : "text-[11px]"
+                          }`}
+                          style={{ color: theme.labelInk }}
+                        >
+                          {st.code}
+                        </span>
+                        <span
+                          className={`font-heading font-extrabold tabular-nums ${
+                            isCompact ? "text-[13px]" : "text-[14.5px]"
+                          }`}
+                          style={{ color: theme.valueInk }}
+                        >
+                          {st.value}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ))}
               </div>
+            </div>
+
+            {/* ZONE 5: SERIAL BAR & FLIP FOOTER (100% Clear of Bottom-Left Chamfer) */}
+            <div
+              className={`relative z-20 shrink-0 flex items-center justify-between gap-2 ${
+                isCompact ? "pl-6 pr-3.5 py-2" : "pl-7 pr-4 py-2.5"
+              }`}
+            >
+              <span
+                className="font-mono text-[8.5px] sm:text-[9px] font-semibold uppercase tracking-wider truncate"
+                style={{ color: theme.serialInk }}
+              >
+                {data.esportId || "ESB-SB-00000"}
+              </span>
+
+              {interactive && (
+                <button
+                  type="button"
+                  onClick={handleFlip}
+                  aria-label={`Balik kartu ${primaryHeading} untuk melihat QR dan data verifikasi`}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] border text-[9.5px] font-bold transition-colors cursor-pointer shrink-0 ${theme.flipBtnClass}`}
+                >
+                  <RotateCw className="w-2.5 h-2.5" aria-hidden="true" />
+                  <span>Balik</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
 
-        {/* ==================== BACK FACE (MATCHING SCULPTED SHIELD) ==================== */}
+        {/* ==================== BACK FACE (EXACT MATCHING MONOLITH) ==================== */}
         <div
           className="absolute inset-0 w-full h-full"
           style={{
@@ -891,158 +916,132 @@ export function EsportCard({
             pointerEvents: isFlipped ? "auto" : "none",
           }}
         >
-          {/* Sculpted Dark Obsidian-Metallic Back Shield */}
-          <svg
-            viewBox="0 0 300 420"
-            className="absolute inset-0 w-full h-full pointer-events-none"
-            preserveAspectRatio="none"
-            aria-hidden="true"
-          >
-            <path d={outerPath} fill={`url(#rim-${uid})`} />
-            <path d={innerPath} fill="#090C1C" />
-            <path
-              d={innerPath}
-              fill="none"
-              stroke={theme.rimInnerColor}
-              strokeOpacity="0.6"
-              strokeWidth="1.4"
-            />
-          </svg>
+          {renderChassisSvg("back", true)}
 
           <div
-            className="absolute inset-0 w-full h-full flex flex-col justify-between px-[11%] pt-[12%] pb-[13%] text-[#F5F7FF] overflow-hidden"
-            style={{ clipPath: clipPathValue }}
+            className="absolute inset-0 w-full h-full flex flex-col justify-between overflow-hidden"
+            style={{ clipPath: MONOLITH_CLIP_POLYGON }}
           >
-            {/* Back Top Header (sits safely inside shield upper shoulders) */}
-            <div className="flex items-start justify-between gap-2 pb-1.5 border-b border-white/10">
-              <div className="min-w-0">
-                <span className="text-[9px] font-mono font-bold uppercase tracking-wider text-[#F7D774] block truncate">
-                  {theme.name} • {theme.material}
+            {/* BACK ZONE 1: HEADER */}
+            <div
+              className={`relative z-20 flex items-center justify-between gap-2 shrink-0 ${
+                isCompact ? "px-4 pt-3 pb-2" : "px-5 pt-3.5 pb-2.5"
+              }`}
+              style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
+            >
+              <div className="flex flex-col leading-none min-w-0">
+                <span className="font-heading text-[11px] sm:text-[12px] font-extrabold tracking-wider uppercase text-[#F7F6F2] truncate">
+                  ESPORT SUMBAR
                 </span>
-                <span className="font-mono text-[10.5px] font-bold text-white truncate block mt-0.5">
-                  {data.esportId}
+                <span
+                  className="font-mono text-[8.5px] font-bold uppercase tracking-widest mt-0.5 truncate"
+                  style={{ color: isVerified ? "#F6D776" : theme.labelInk }}
+                >
+                  {isVerified ? "+ TERVERIFIKASI RESMI" : `+ KARTU ${entityTag}`}
                 </span>
               </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <span
+                  className="font-heading text-lg font-extrabold tabular-nums leading-none"
+                  style={{ color: theme.accentInk }}
+                >
+                  {ovrValue}
+                </span>
+                <BagonjongCrest
+                  fillTop={theme.bagonjongFill[0]}
+                  fillBottom={theme.bagonjongFill[1]}
+                  uid={`${uid}-b`}
+                  className="w-6 h-4 shrink-0"
+                />
+              </div>
+            </div>
+
+            {/* BACK ZONE 2: STRUCTURED TELEMETRY ROWS */}
+            <div
+              className={`relative z-20 flex flex-col shrink-0 ${
+                isCompact ? "pl-[26px] pr-4 pt-2" : "pl-[30px] pr-5 pt-3"
+              }`}
+            >
+              {[
+                { label: "WILAYAH", val: data.region?.name || "Sumatera Barat" },
+                { label: "GAME", val: data.game || "Multi-Game" },
+                { label: "AFILIASI", val: backAffiliation },
+                { label: "REKOR", val: backRecordText },
+              ].map((row) => (
+                <div
+                  key={row.label}
+                  className="flex items-baseline justify-between gap-2 py-1.5"
+                  style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
+                >
+                  <span
+                    className="font-mono text-[8.5px] sm:text-[9px] font-bold uppercase tracking-wider shrink-0"
+                    style={{ color: theme.labelInk }}
+                  >
+                    {row.label}
+                  </span>
+                  <span
+                    className="font-heading text-[12px] sm:text-[13px] font-bold uppercase tracking-wide truncate text-right"
+                    style={{ color: theme.valueInk }}
+                  >
+                    {row.val}
+                  </span>
+                </div>
+              ))}
+            </div>
+
+            {/* BACK ZONE 3: UNCLIPPED PURE-WHITE QUIET-ZONE QR CODE */}
+            <div
+              className={`relative z-20 flex-1 flex flex-col items-center justify-center gap-1.5 ${
+                isCompact ? "pl-[26px] pr-4 py-2" : "pl-[30px] pr-5 py-3"
+              }`}
+            >
+              <div className="p-2 rounded-lg bg-white shadow-md">
+                <QRCodeSVG
+                  value={publicUrl}
+                  size={isCompact ? 76 : 92}
+                  level="M"
+                  bgColor="#FFFFFF"
+                  fgColor="#0B0C10"
+                />
+              </div>
+              <span
+                className="font-mono text-[8px] uppercase tracking-widest text-center"
+                style={{ color: theme.labelInk }}
+              >
+                Pindai untuk verifikasi profil
+              </span>
+            </div>
+
+            {/* BACK ZONE 4: REGISTRY SERIAL & RETURN BUTTON */}
+            <div
+              className={`relative z-20 shrink-0 flex items-center justify-between gap-2 ${
+                isCompact ? "pl-6 pr-3.5 py-2" : "pl-7 pr-4 py-2.5"
+              }`}
+              style={{ borderTop: `1px solid ${theme.dividerColor}` }}
+            >
+              <span
+                className="font-mono text-[8.5px] font-bold uppercase tracking-wider truncate"
+                style={{ color: theme.serialInk }}
+              >
+                ESPORT SUMBAR REGISTRY
+              </span>
+
               {interactive && (
                 <button
                   type="button"
                   onClick={handleFlip}
-                  aria-label="Kembali ke sisi depan kartu"
-                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-white/10 border border-white/15 hover:bg-white/20 text-[10px] font-semibold text-white shrink-0 cursor-pointer"
+                  aria-label={`Kembali ke sisi depan kartu ${primaryHeading}`}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] border text-[9.5px] font-bold transition-colors cursor-pointer shrink-0 ${theme.flipBtnClass}`}
                 >
-                  <RotateCw className="w-2.5 h-2.5" />
+                  <RotateCw className="w-2.5 h-2.5" aria-hidden="true" />
                   <span>Depan</span>
                 </button>
               )}
             </div>
-
-            {/* ESBR Rating & Track Record Summary */}
-            <div className="flex-1 py-1.5 flex flex-col gap-1.5 min-h-0 overflow-hidden">
-              <div className="grid grid-cols-3 gap-1.5 text-center">
-                <div className="p-1.5 rounded-lg bg-[#131830] border border-white/10">
-                  <span className="text-[9px] font-mono text-[#94A3B8] block">OVR</span>
-                  <span className="font-heading text-base font-extrabold text-[#F7D774] leading-none">
-                    {ovrValue}
-                  </span>
-                </div>
-                <div className="p-1.5 rounded-lg bg-[#131830] border border-white/10">
-                  <span className="text-[9px] font-mono text-[#94A3B8] block">ESBR</span>
-                  <span className="font-heading text-sm font-bold text-white leading-none">
-                    {data.rating?.esbrPoints ?? 1200}
-                  </span>
-                </div>
-                <div className="p-1.5 rounded-lg bg-[#131830] border border-white/10">
-                  <span className="text-[9px] font-mono text-[#94A3B8] block">W-L</span>
-                  <span className="font-heading text-sm font-bold text-[#2BB673] leading-none">
-                    {data.rating?.wins ?? 0}-{data.rating?.losses ?? 0}
-                  </span>
-                </div>
-              </div>
-
-              {/* Highlights / Achievements */}
-              <div className="flex-1 min-h-0">
-                <span className="text-[9px] font-mono uppercase tracking-wider text-[#94A3B8] flex items-center gap-1 mb-1">
-                  <Trophy className="w-3 h-3 text-[#F7D774]" />
-                  <span>Rekam Jejak &amp; Afiliasi</span>
-                </span>
-
-                {data.achievements && data.achievements.length > 0 ? (
-                  <div className="flex flex-col gap-1">
-                    {data.achievements.slice(0, 2).map((ach, i) => (
-                      <div
-                        key={i}
-                        className="px-2 py-1 rounded-lg bg-[#131830] border border-white/10 flex items-center justify-between gap-1.5 text-[10px]"
-                      >
-                        <span className="text-white font-semibold truncate">{ach.title}</span>
-                        <span className="text-[#F7D774] font-mono shrink-0">{ach.year}</span>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="px-2.5 py-1.5 rounded-lg bg-[#131830] border border-white/10 text-[10px] text-[#CBD5E1] flex flex-col gap-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[#94A3B8] flex items-center gap-1">
-                        <MapPin className="w-3 h-3 text-[#FF4D79]" /> Wilayah
-                      </span>
-                      <span className="font-semibold text-white truncate max-w-[110px]">
-                        {data.region.name}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-[#94A3B8] flex items-center gap-1">
-                        <Users className="w-3 h-3 text-[#F7D774]" /> Afiliasi
-                      </span>
-                      <span className="font-semibold text-white truncate max-w-[110px]">
-                        {data.team?.name ||
-                          (type === "organizer"
-                            ? data.organizer?.organizationType || "Event Organizer"
-                            : type === "team"
-                            ? `Tim • ${data.game}`
-                            : "Independen")}
-                      </span>
-                    </div>
-                    {data.badgeNumber && (
-                      <div className="flex items-center justify-between">
-                        <span className="text-[#94A3B8] flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-[#2BB673]" /> Lencana
-                        </span>
-                        <span className="font-mono text-[#F7D774] truncate max-w-[110px]">
-                          {data.badgeNumber}
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Scannable QR Verification Block — inscribed safely above lower V-taper (zero corner clipping!) */}
-            <div className="pt-2 border-t border-white/10 flex items-center gap-2.5 px-1">
-              <div className="p-1.5 rounded-lg bg-white shadow-md shrink-0">
-                <QRCodeSVG
-                  value={publicUrl}
-                  size={isCompact ? 62 : 70}
-                  level="M"
-                  includeMargin={false}
-                />
-              </div>
-              <div className="min-w-0 flex-1">
-                <div className="inline-flex items-center gap-1 text-[10px] font-bold text-[#F7D774]">
-                  <Award className="w-3 h-3 shrink-0" />
-                  <span>Pindai Keaslian</span>
-                </div>
-                <p className="text-[9.5px] text-[#CBD5E1] leading-snug mt-0.5">
-                  Verifikasi OVR &amp; kartu resmi ESPORT SUMBAR.
-                </p>
-                {data.joinedAt && (
-                  <span className="mt-0.5 inline-flex items-center gap-1 text-[9px] font-mono text-[#94A3B8]">
-                    <Calendar className="w-2.5 h-2.5" /> {data.joinedAt}
-                  </span>
-                )}
-              </div>
-            </div>
           </div>
         </div>
+        </motion.div>
       </motion.div>
     </div>
   );

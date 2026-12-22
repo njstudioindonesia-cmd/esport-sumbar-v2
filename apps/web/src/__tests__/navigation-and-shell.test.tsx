@@ -44,10 +44,10 @@ describe("Kerangka Aplikasi dan Navigasi V3 (Bagian 6)", () => {
       expect(html).toContain('aria-label="Cari profil, tim, turnamen, atau berita (Ctrl+K)"');
     });
 
-    it("harus merender tombol Masuk dan Buat Kartu saat pengguna berstatus tamu", () => {
+    it("harus merender tombol Masuk dan Buat ESPORT ID saat pengguna berstatus tamu", () => {
       const html = renderToString(<Navbar />);
       expect(html).toContain("Masuk");
-      expect(html).toContain("Buat Kartu");
+      expect(html).toContain("Buat ESPORT ID");
     });
   });
 

@@ -1,9 +1,13 @@
 import React from "react";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { LifecycleProgressStrip } from "@/components/journey/LifecycleProgressStrip";
 import { createClient } from "@/lib/supabase/server";
 import { getTournamentDetail } from "@/lib/services/tournaments";
+import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { OrganizerTournamentManager } from "@/components/tournaments/OrganizerTournamentManager";
 
 export const instant = false;
@@ -29,11 +33,35 @@ export default async function ManageOrganizerTournamentPage({
     redirect(`/tournaments/${tournament.slug}`);
   }
 
+  const managed = await getManagedProfilesForAccount(auth.user.id);
+  const isVerified = managed.some((p) => p.verificationStatus === "verified");
+
   return (
-    <div className="min-h-screen bg-[#060814] text-[#F5F7FF] flex flex-col">
+    <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col">
       <Navbar />
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-28 lg:pb-16">
-        <OrganizerTournamentManager tournament={tournament} />
+      <LifecycleProgressStrip
+        hasProfile={managed.length > 0}
+        isVerified={isVerified}
+        hasRelations={true}
+        tone="dark"
+      />
+      <main className="flex-1 w-full bg-[#0B0C10] pb-28 lg:pb-16">
+        <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-2 border-b border-white/10 mb-6 flex items-center justify-between gap-4">
+          <Link
+            href="/me/organizer"
+            className="inline-flex items-center gap-1.5 text-xs font-mono text-[#A8ABB6] hover:text-white"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Kembali ke Workspace EO</span>
+          </Link>
+          <span className="font-mono text-[11px] uppercase tracking-wider text-[#D8A93A]">
+            Panel Kontrol Pertandingan &amp; Podium
+          </span>
+        </div>
+
+        <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8">
+          <OrganizerTournamentManager tournament={tournament} />
+        </div>
       </main>
       <Footer />
     </div>

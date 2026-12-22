@@ -7,10 +7,10 @@ import { DesktopRegionsView } from "@/components/regions/DesktopRegionsView";
 
 export default function RegionsIndexPage() {
   return (
-    <div className="min-h-screen bg-[var(--bg-base)] text-white flex flex-col selection:bg-[#FF1752]/30 selection:text-white">
+    <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
+      <main className="flex-1 pb-16 lg:pb-0">
         <DesktopRegionsView />
       </main>
 

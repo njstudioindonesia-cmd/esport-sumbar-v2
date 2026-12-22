@@ -10,8 +10,9 @@ interface MobileBottomNavProps {
 }
 
 /**
- * Dynamic Floating Frosted Mobile Bottom Dock (< 1024px)
- * Faithfully modeled on ref_v4_fresh_arena_ui_and_docks_1797939534198.jpg
+ * ESPORT SUMBAR V5 Edge-Anchored Architectural Mobile Bottom Dock (< 1024px)
+ * Modeled on ref_v5_pages_buttons_and_onboarding_1797943344205.jpg:
+ * Clean hairline top edge, crisp top Crimson indicator bar, >= 52px tap targets, zero pill clutter.
  */
 export function MobileBottomNav({ isAuthenticated = false }: MobileBottomNavProps) {
   const pathname = usePathname();
@@ -58,36 +59,35 @@ export function MobileBottomNav({ isAuthenticated = false }: MobileBottomNavProp
   return (
     <nav
       aria-label="Navigasi Bawah Mobile"
-      className="lg:hidden fixed bottom-3 inset-x-3 z-40 pb-[env(safe-area-inset-bottom)] pointer-events-none"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0D0E14]/96 backdrop-blur-md border-t border-white/12 pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="pointer-events-auto max-w-lg mx-auto rounded-2xl bg-[#0D1126]/92 backdrop-blur-xl border border-white/[0.14] shadow-[0_16px_44px_rgba(0,0,0,0.72)] p-1.5">
-        <div className="grid grid-cols-5 gap-1">
-          {items.map((item) => {
-            const Icon = item.icon;
-            const active = item.match(pathname);
-            return (
-              <Link
-                key={item.label}
-                href={item.href}
-                aria-current={active ? "page" : undefined}
-                className={`relative min-h-[52px] rounded-xl flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-all ${
-                  active
-                    ? "bg-gradient-to-b from-[#D91147]/28 to-[#D91147]/10 border border-[#D91147]/50 text-white shadow-[0_4px_16px_rgba(217,17,71,0.28)]"
-                    : "text-[#94A3B8] hover:text-white border border-transparent"
-                }`}
-              >
-                {active && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute -top-[1px] left-1/2 -translate-x-1/2 w-6 h-[2.5px] rounded-full bg-gradient-to-r from-[#FF4D79] via-[#F7D774] to-[#FF4D79]"
-                  />
-                )}
-                <Icon className={`w-4 h-4 ${active ? "text-[#FF4D79]" : "text-current"}`} />
-                <span className="leading-none tracking-tight">{item.label}</span>
-              </Link>
-            );
-          })}
-        </div>
+      <div className="max-w-lg mx-auto grid grid-cols-5">
+        {items.map((item) => {
+          const Icon = item.icon;
+          const active = item.match(pathname);
+          return (
+            <Link
+              key={item.label}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={`relative min-h-[56px] flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
+                active ? "text-[#F7F6F2]" : "text-[#8B8F9C] hover:text-[#F7F6F2]"
+              }`}
+            >
+              {active && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-0 left-3 right-3 h-[2.5px] bg-[#D91147]"
+                />
+              )}
+              <Icon
+                className={`w-[18px] h-[18px] ${active ? "text-[#D91147]" : "text-current"}`}
+                aria-hidden="true"
+              />
+              <span className="leading-none tracking-tight">{item.label}</span>
+            </Link>
+          );
+        })}
       </div>
     </nav>
   );

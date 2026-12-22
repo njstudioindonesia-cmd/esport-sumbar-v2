@@ -3,31 +3,39 @@
 import React, { useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   Search,
   X,
   LayoutGrid,
   List as ListIcon,
   RotateCcw,
-  Award,
   ExternalLink,
-  Users,
-  Trophy,
   Filter,
-  Gamepad2,
-  Building,
-  GraduationCap,
-  Flame,
   Loader2,
   AlertTriangle,
   RefreshCw,
   ShieldCheck,
+  ArrowRight,
 } from "lucide-react";
 import { CardVariantItem } from "@/types/card";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { EsportCard } from "@/components/card/EsportCard";
+import { RevealBlock } from "@/components/motion/EditorialMotion";
+
+const ENTITY_TABS = [
+  { id: "all", label: "Semua" },
+  { id: "player", label: "Atlet" },
+  { id: "coach", label: "Pelatih" },
+  { id: "team", label: "Tim" },
+  { id: "organizer", label: "Event Organizer" },
+  { id: "community", label: "Komunitas" },
+  { id: "venue", label: "Venue" },
+  { id: "campus", label: "Kampus" },
+  { id: "school", label: "Sekolah" },
+] as const;
 
 export function DesktopExplore() {
   const searchParams = useSearchParams();
@@ -97,6 +105,19 @@ export function DesktopExplore() {
     }
   }, [searchParams]);
 
+  // Escape key closes open drawer or mobile filter sheet
+  useEffect(() => {
+    if (!previewCard && !mobileFilterOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setPreviewCard(null);
+        setMobileFilterOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [previewCard, mobileFilterOpen]);
+
   const handleResetFilters = () => {
     setSearchQuery("");
     setSelectedEntity("all");
@@ -119,8 +140,12 @@ export function DesktopExplore() {
     const list = dbCards.filter((card) => {
       if (selectedEntity !== "all" && card.type !== selectedEntity) return false;
       if (selectedGame !== "all" && card.data.game !== selectedGame) return false;
-      if (selectedRegion !== "all" && card.data.region.code.toUpperCase() !== selectedRegion.toUpperCase())
+      if (
+        selectedRegion !== "all" &&
+        card.data.region.code.toUpperCase() !== selectedRegion.toUpperCase()
+      ) {
         return false;
+      }
       if (selectedVerif !== "all") {
         if (selectedVerif === "verified" && card.verification !== "verified") return false;
         if (selectedVerif === "pending" && card.verification !== "reverify") return false;
@@ -166,6 +191,14 @@ export function DesktopExplore() {
     sortBy,
   ]);
 
+  const verifiedTotal = useMemo(
+    () => dbCards.filter((card) => card.verification === "verified").length,
+    [dbCards]
+  );
+
+  const activeEntityLabel =
+    ENTITY_TABS.find((t) => t.id === selectedEntity)?.label || "Semua";
+
   const getProfileSlug = (card: CardVariantItem) => {
     const slug =
       card.slug ||
@@ -174,423 +207,507 @@ export function DesktopExplore() {
     return `/${card.type || "player"}/${slug}`;
   };
 
-  const entityTabs = [
-    { id: "all", label: "Semua", icon: Users },
-    { id: "player", label: "Atlet", icon: Gamepad2 },
-    { id: "coach", label: "Pelatih", icon: Award },
-    { id: "team", label: "Tim", icon: Trophy },
-    { id: "organizer", label: "Event Organizer", icon: Trophy },
-    { id: "community", label: "Komunitas", icon: Flame },
-    { id: "venue", label: "Venue", icon: Building },
-    { id: "campus", label: "Kampus", icon: GraduationCap },
-    { id: "school", label: "Sekolah", icon: Building },
-  ];
-
-  // Shared filter controls reused across Desktop Sidebar AND Mobile Filter Bottom Sheet (100% parity!)
-  const renderFilterFields = () => (
-    <div className="flex flex-col gap-5">
-      <div>
-        <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">Divisi Game</label>
-        <select
-          value={selectedGame}
-          onChange={(e) => setSelectedGame(e.target.value)}
-          className="w-full min-h-[42px] bg-[#14143A] border border-[#242456] text-xs text-white rounded-xl px-3 outline-none focus:border-[#D91147]"
-        >
-          <option value="all" className="bg-[#0C0C26]">
-            Semua Game
-          </option>
-          {OFFICIAL_GAMES.map((g) => (
-            <option key={g.id} value={g.name} className="bg-[#0C0C26]">
-              {g.name}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
-          Wilayah Sumatera Barat (19)
-        </label>
-        <select
-          value={selectedRegion}
-          onChange={(e) => setSelectedRegion(e.target.value)}
-          className="w-full min-h-[42px] bg-[#14143A] border border-[#242456] text-xs text-white rounded-xl px-3 outline-none focus:border-[#D91147]"
-        >
-          <option value="all" className="bg-[#0C0C26]">
-            Semua Wilayah
-          </option>
-          {REGIONS_DETAIL.map((r) => (
-            <option key={r.code} value={r.code} className="bg-[#0C0C26]">
-              {r.name} ({r.code})
-            </option>
-          ))}
-        </select>
-      </div>
-
-      <div>
-        <span className="text-xs font-semibold text-[#C8CEEA] block mb-2">Status Verifikasi</span>
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            { id: "all", label: "Semua" },
-            { id: "verified", label: "Terverifikasi" },
-            { id: "pending", label: "Telaah" },
-            { id: "unverified", label: "Belum" },
-          ].map((v) => (
-            <button
-              key={v.id}
-              type="button"
-              onClick={() => setSelectedVerif(v.id)}
-              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                selectedVerif === v.id
-                  ? "bg-[#D4AF37] text-[#05051A]"
-                  : "bg-[#14143A] text-[#C8CEEA] border border-[#242456] hover:text-white"
-              }`}
-            >
-              {v.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div>
-        <span className="text-xs font-semibold text-[#C8CEEA] block mb-2">Tier Kartu</span>
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            { id: "all", label: "Semua" },
-            { id: "legend", label: "Legend" },
-            { id: "elite", label: "Elite" },
-            { id: "contender", label: "Contender" },
-            { id: "rookie", label: "Rookie" },
-          ].map((r) => (
-            <button
-              key={r.id}
-              type="button"
-              onClick={() => setSelectedRarity(r.id)}
-              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                selectedRarity === r.id
-                  ? "bg-[#D91147] text-white"
-                  : "bg-[#14143A] text-[#C8CEEA] border border-[#242456] hover:text-white"
-              }`}
-            >
-              {r.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-24 lg:pb-14">
-      {/* Page Title & Inline Search Bar */}
-      <div className="max-w-3xl mx-auto text-center mb-8">
-        <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#FF4D79]">
-          Direktori Resmi 8 Entitas
-        </span>
-        <h1 className="font-heading text-3xl sm:text-4xl font-bold uppercase text-white mt-1 mb-5">
-          Jelajah Ekosistem Sumatera Barat
-        </h1>
+    <div className="w-full flex flex-col">
+      {/* ================================================================ */}
+      {/* BAND 1: FULL-BLEED ARENA OBSIDIAN (#0B0C10) EDITORIAL MASTHEAD   */}
+      {/* ================================================================ */}
+      <section className="w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+            <div className="lg:col-span-8">
+              <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2]">
+                JELAJAH EKOSISTEM{" "}
+                <span className="text-[#D8A93A]">SUMATERA BARAT</span>
+              </h1>
+              <p className="text-sm sm:text-base text-[#A8ABB6] max-w-2xl leading-relaxed mt-3">
+                Direktori resmi 8 entitas esport lintas 19 kota dan kabupaten Sumatera Barat.
+                Telusuri kartu kolektor Marawa Monolith, status verifikasi Emas, serta afiliasi
+                roster aktif.
+              </p>
+            </div>
 
-        {/* Clean Inline Flex Search Bar (Icon guaranteed inline left, never stacked above) */}
-        <div className="flex items-center w-full min-h-[48px] rounded-2xl bg-[#0C0C26] border border-[#242456] focus-within:border-[#D91147] px-3.5 gap-2.5 transition-colors">
-          <Search className="w-5 h-5 text-[#FF4D79] shrink-0" />
-          <input
-            id="explore-search"
-            name="explore_search"
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama atlet, IGN, tim, komunitas, ESPORT ID, atau wilayah..."
-            aria-label="Cari profil ekosistem"
-            className="flex-1 min-w-0 bg-transparent py-2.5 text-sm text-white placeholder:text-[#8E97B4] focus:outline-none"
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery("")}
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-[#8E97B4] hover:text-white hover:bg-[#14143A] cursor-pointer shrink-0"
-              aria-label="Hapus kata kunci pencarian"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
+            <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col xl:flex-row lg:items-end xl:items-center justify-between gap-5 pt-5 lg:pt-0 border-t lg:border-t-0 lg:border-l border-white/12 lg:pl-8">
+              <div className="flex items-center divide-x divide-white/12">
+                <div className="pr-5">
+                  <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block">
+                    {isLoading ? "..." : filteredCards.length}
+                  </span>
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#A8ABB6] mt-1 block">
+                    Profil Tampil
+                  </span>
+                </div>
+                <div className="pl-5">
+                  <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#D8A93A] block">
+                    {isLoading ? "..." : verifiedTotal}
+                  </span>
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#A8ABB6] mt-1 block">
+                    Verified Emas
+                  </span>
+                </div>
+              </div>
+
+              <Link href="/register" className="btn-v5-outline-dark text-xs shrink-0 w-fit">
+                <span>Terbitkan Kartu</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
         </div>
-      </div>
+      </section>
 
-      {/* 7-Entity Segmented Tabs */}
-      <div className="flex items-center justify-start sm:justify-center gap-2 mb-8 overflow-x-auto pb-2 scrollbar-none">
-        {entityTabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = selectedEntity === tab.id;
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setSelectedEntity(tab.id)}
-              className={`min-h-[42px] flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
-                isActive
-                  ? "bg-[#D91147] text-white"
-                  : "bg-[#0C0C26] text-[#C8CEEA] hover:text-white hover:bg-[#14143A] border border-[#242456]"
-              }`}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      {/* ================================================================ */}
+      {/* BAND 2: WARM EDITORIAL STONE (#F3F0E8) TABS & INLINE FILTER RAIL */}
+      {/* ================================================================ */}
+      <section className="w-full bg-[#F3F0E8] text-[#111216] border-b border-[#111216]/14">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Sliding-Underline 8-Entity Architectural Tab Bar */}
+          <div
+            role="tablist"
+            aria-label="Filter kategori entitas ekosistem"
+            className="flex items-center gap-5 sm:gap-7 overflow-x-auto scrollbar-none border-b border-[#111216]/14"
+          >
+            {ENTITY_TABS.map((tab) => {
+              const isActive = selectedEntity === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => setSelectedEntity(tab.id)}
+                  className={`relative min-h-[50px] py-3 text-xs sm:text-sm whitespace-nowrap transition-colors cursor-pointer flex items-center ${
+                    isActive
+                      ? "text-[#111216] font-extrabold"
+                      : "text-[#4E5260] hover:text-[#111216] font-semibold"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  {isActive && (
+                    <motion.span
+                      layoutId="explore-entity-underline"
+                      aria-hidden="true"
+                      className="absolute bottom-0 left-0 right-0 h-[2.5px] bg-[#D91147]"
+                      transition={{ type: "spring", stiffness: 440, damping: 34 }}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
 
-      {/* Mobile Result Count + Filter & View Controls */}
-      <div className="flex lg:hidden items-center justify-between gap-3 mb-5">
-        <div className="flex items-center gap-2">
-          <span className="font-heading text-base font-bold uppercase text-white">
-            {isLoading ? "Memuat..." : `${filteredCards.length} Profil`}
-          </span>
-          {hasActiveFilters && (
-            <span className="px-2 py-0.5 rounded bg-[#14143A] border border-[#D91147]/40 text-xs font-mono text-[#FF4D79]">
-              Aktif
-            </span>
-          )}
-        </div>
+          {/* Inline Hairline Search + Filter Strip */}
+          <div className="py-5 flex flex-col gap-4">
+            <div className="flex flex-col lg:flex-row lg:items-center gap-4">
+              {/* Hairline Inline Search Input */}
+              <div className="flex-1 flex items-center gap-2.5 border-b-2 border-[#111216]/25 focus-within:border-[#D91147] pb-1.5 transition-colors">
+                <Search className="w-4 h-4 text-[#B80D3B] shrink-0" aria-hidden="true" />
+                <label htmlFor="explore-search" className="sr-only">
+                  Cari profil ekosistem
+                </label>
+                <input
+                  id="explore-search"
+                  name="explore_search"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari nama atlet, IGN, tim, komunitas, ESPORT ID, atau wilayah..."
+                  aria-label="Cari profil ekosistem"
+                  className="flex-1 min-w-0 bg-transparent py-1.5 text-sm text-[#111216] placeholder:text-[#4E5260] focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="w-9 h-9 rounded-lg flex items-center justify-center text-[#4E5260] hover:text-[#111216] hover:bg-[#111216]/10 cursor-pointer shrink-0"
+                    aria-label="Hapus kata kunci pencarian"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
 
-        <button
-          type="button"
-          onClick={() => setMobileFilterOpen(true)}
-          className="min-h-[42px] px-4 py-2 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-xs font-semibold text-white inline-flex items-center gap-2 cursor-pointer"
-        >
-          <Filter className="w-4 h-4 text-[#FF4D79]" />
-          <span>Filter &amp; Urutkan</span>
-        </button>
-      </div>
+              {/* Mobile Compact Controls */}
+              <div className="flex lg:hidden items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="font-heading text-base font-black uppercase text-[#111216]">
+                    {isLoading ? "Memuat..." : `${filteredCards.length} Profil`}
+                  </span>
+                  {hasActiveFilters && (
+                    <span className="font-mono text-[11px] font-bold uppercase text-[#B80D3B]">
+                      Filter Aktif
+                    </span>
+                  )}
+                </div>
 
-      {/* Main Grid: Desktop Sidebar + Results */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
-        <aside className="hidden lg:block lg:col-span-3">
-          <div className="p-5 rounded-2xl bg-[#0C0C26] border border-[#242456]">
-            <div className="flex items-center justify-between pb-3.5 mb-5 border-b border-[#242456]">
-              <span className="font-heading text-base font-bold uppercase text-white">
-                Filter Pencarian
-              </span>
-              {hasActiveFilters && (
                 <button
                   type="button"
-                  onClick={handleResetFilters}
-                  className="text-xs font-semibold text-[#FF4D79] hover:text-white inline-flex items-center gap-1 cursor-pointer"
+                  onClick={() => setMobileFilterOpen(true)}
+                  className="btn-v5-outline-light text-xs py-2 px-3.5 min-h-[42px]"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset</span>
+                  <Filter className="w-3.5 h-3.5 text-[#B80D3B]" aria-hidden="true" />
+                  <span>Filter &amp; Urutkan</span>
                 </button>
-              )}
-            </div>
-            {renderFilterFields()}
-          </div>
-        </aside>
-
-        <section className="col-span-1 lg:col-span-9 flex flex-col gap-5">
-          {/* Desktop Toolbar */}
-          <div className="hidden lg:flex items-center justify-between p-4 rounded-2xl bg-[#0C0C26] border border-[#242456]">
-            <div className="flex items-center gap-2.5">
-              <span className="font-heading text-base font-bold uppercase text-white">
-                {isLoading ? "Memuat direktori..." : `${filteredCards.length} Profil Terdata`}
-              </span>
-              {hasActiveFilters && (
-                <span className="px-2.5 py-0.5 rounded bg-[#14143A] border border-[#D91147]/40 text-xs font-mono text-[#FF4D79]">
-                  Filter Aktif
-                </span>
-              )}
+              </div>
             </div>
 
-            <div className="flex items-center gap-3">
-              <div className="flex items-center bg-[#05051A] border border-[#242456] rounded-xl p-1 text-xs">
-                {(
-                  [
-                    { id: "recent", label: "Terbaru" },
-                    { id: "rarity", label: "Tier" },
-                    { id: "name", label: "Nama" },
-                  ] as const
-                ).map((s) => (
+            {/* Desktop Inline Selects & View Mode Switcher */}
+            <div className="hidden lg:flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <div>
+                  <label htmlFor="explore-game-filter" className="sr-only">
+                    Divisi Game
+                  </label>
+                  <select
+                    id="explore-game-filter"
+                    value={selectedGame}
+                    onChange={(e) => setSelectedGame(e.target.value)}
+                    className="min-h-[42px] bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216] rounded-lg px-3"
+                  >
+                    <option value="all">Semua Divisi Game</option>
+                    {OFFICIAL_GAMES.map((g) => (
+                      <option key={g.id} value={g.name}>
+                        {g.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="explore-region-filter" className="sr-only">
+                    Wilayah Sumatera Barat
+                  </label>
+                  <select
+                    id="explore-region-filter"
+                    value={selectedRegion}
+                    onChange={(e) => setSelectedRegion(e.target.value)}
+                    className="min-h-[42px] bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216] rounded-lg px-3"
+                  >
+                    <option value="all">Semua 19 Wilayah Sumbar</option>
+                    {REGIONS_DETAIL.map((r) => (
+                      <option key={r.code} value={r.code}>
+                        {r.name} ({r.code})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="explore-verif-filter" className="sr-only">
+                    Status Verifikasi
+                  </label>
+                  <select
+                    id="explore-verif-filter"
+                    value={selectedVerif}
+                    onChange={(e) => setSelectedVerif(e.target.value)}
+                    className="min-h-[42px] bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216] rounded-lg px-3"
+                  >
+                    <option value="all">Semua Status Verifikasi</option>
+                    <option value="verified">Terverifikasi Emas</option>
+                    <option value="pending">Dalam Telaah</option>
+                    <option value="unverified">Belum Verifikasi</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label htmlFor="explore-rarity-filter" className="sr-only">
+                    Tier Kartu
+                  </label>
+                  <select
+                    id="explore-rarity-filter"
+                    value={selectedRarity}
+                    onChange={(e) => setSelectedRarity(e.target.value)}
+                    className="min-h-[42px] bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216] rounded-lg px-3"
+                  >
+                    <option value="all">Semua Tier Kartu</option>
+                    <option value="legend">Legend</option>
+                    <option value="elite">Elite</option>
+                    <option value="contender">Contender</option>
+                    <option value="rookie">Rookie</option>
+                  </select>
+                </div>
+
+                {hasActiveFilters && (
                   <button
-                    key={s.id}
                     type="button"
-                    onClick={() => setSortBy(s.id)}
-                    className={`min-h-[34px] px-3 rounded-lg font-semibold transition-colors cursor-pointer ${
-                      sortBy === s.id
-                        ? "bg-[#14143A] text-white"
-                        : "text-[#8E97B4] hover:text-white"
+                    onClick={handleResetFilters}
+                    className="min-h-[42px] px-3 text-xs font-bold text-[#B80D3B] hover:text-[#111216] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Reset Filter</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div>
+                  <label htmlFor="explore-sort-select" className="sr-only">
+                    Urutkan profil
+                  </label>
+                  <select
+                    id="explore-sort-select"
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as "recent" | "rarity" | "name")}
+                    className="min-h-[42px] bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216] rounded-lg px-3"
+                  >
+                    <option value="recent">Urutkan: Terbaru</option>
+                    <option value="rarity">Urutkan: Tier Tertinggi</option>
+                    <option value="name">Urutkan: Nama (A-Z)</option>
+                  </select>
+                </div>
+
+                <div
+                  className="inline-flex border border-[#111216]/25 rounded-lg overflow-hidden bg-[#FAF9F5]"
+                  role="group"
+                  aria-label="Mode tampilan direktori"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("grid")}
+                    aria-label="Tampilan Kartu"
+                    aria-pressed={viewMode === "grid"}
+                    className={`min-h-[40px] px-3 inline-flex items-center gap-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                      viewMode === "grid"
+                        ? "bg-[#111216] text-[#FAF9F5]"
+                        : "text-[#4E5260] hover:text-[#111216]"
                     }`}
                   >
-                    {s.label}
+                    <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Kartu</span>
                   </button>
-                ))}
-              </div>
-
-              <div className="flex items-center bg-[#05051A] border border-[#242456] rounded-xl p-1">
-                <button
-                  type="button"
-                  onClick={() => setViewMode("grid")}
-                  aria-label="Tampilan Kartu"
-                  className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                    viewMode === "grid"
-                      ? "bg-[#D91147] text-white"
-                      : "text-[#8E97B4] hover:text-white"
-                  }`}
-                >
-                  <LayoutGrid className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setViewMode("table")}
-                  aria-label="Tampilan Tabel"
-                  className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
-                    viewMode === "table"
-                      ? "bg-[#D91147] text-white"
-                      : "text-[#8E97B4] hover:text-white"
-                  }`}
-                >
-                  <ListIcon className="w-4 h-4" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("table")}
+                    aria-label="Tampilan Tabel"
+                    aria-pressed={viewMode === "table"}
+                    className={`min-h-[40px] px-3 inline-flex items-center gap-1.5 text-xs font-bold border-l border-[#111216]/20 transition-colors cursor-pointer ${
+                      viewMode === "table"
+                        ? "bg-[#111216] text-[#FAF9F5]"
+                        : "text-[#4E5260] hover:text-[#111216]"
+                    }`}
+                  >
+                    <ListIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Tabel</span>
+                  </button>
+                </div>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ================================================================ */}
+      {/* BAND 3: ARENA OBSIDIAN (#0B0C10) GALLERY OR BORDERLESS TABLE     */}
+      {/* ================================================================ */}
+      <section className="w-full bg-[#0B0C10] text-[#F7F6F2] py-10 sm:py-14 pb-24 lg:pb-16 flex-1">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {/* Open Result Header Hairline */}
+          <div className="flex flex-wrap items-baseline justify-between gap-3 pb-4 mb-8 border-b border-white/12">
+            <div className="flex items-baseline gap-3">
+              <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase tracking-tight text-[#F7F6F2]">
+                {activeEntityLabel}
+              </h2>
+              <span className="font-mono text-xs text-[#A8ABB6]">
+                {isLoading
+                  ? "Memuat data profil..."
+                  : `${filteredCards.length} profil terdata`}
+              </span>
+            </div>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleResetFilters}
+                className="link-editorial text-xs text-[#D8A93A] hover:text-[#F7F6F2] cursor-pointer"
+              >
+                Tampilkan Semua Entitas
+              </button>
+            )}
           </div>
 
           {/* 1. LOADING STATE */}
           {isLoading ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6 justify-items-center">
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <div
-                  key={n}
-                  className="w-[250px] aspect-[5/7] rounded-2xl bg-[#0C0C26] border border-[#242456] animate-pulse flex items-center justify-center"
-                >
-                  <Loader2 className="w-6 h-6 animate-spin text-[#8E97B4]/40" />
-                </div>
-              ))}
+            <div className="flex flex-col gap-6" aria-live="polite">
+              <div className="flex items-center gap-2.5 text-xs font-mono text-[#A8ABB6]">
+                <Loader2 className="w-4 h-4 animate-spin text-[#D8A93A]" aria-hidden="true" />
+                <span>Mengambil kartu Marawa Monolith dari direktori resmi...</span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8 justify-items-center">
+                {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
+                  <div
+                    key={n}
+                    className="w-[248px] aspect-[5/7] border border-white/10 bg-[#13151C] flex items-center justify-center"
+                  >
+                    <span className="font-mono text-[10px] uppercase tracking-widest text-[#8B8F9C]">
+                      Memuat...
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           ) : fetchError ? (
             /* 2. ERROR STATE */
-            <div className="p-10 rounded-2xl bg-[#0C0C26] border border-[#F04438]/40 text-center flex flex-col items-center gap-3">
-              <AlertTriangle className="w-8 h-8 text-[#F87171]" />
-              <h3 className="font-heading text-xl font-bold uppercase text-white">
-                Gagal Memuat Direktori
-              </h3>
-              <p className="text-xs text-[#8E97B4] max-w-md">{fetchError}</p>
+            <div className="py-12 border-y border-[#D92D20]/45 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+              <div className="flex items-start gap-4">
+                <AlertTriangle
+                  className="w-6 h-6 text-[#FF6B63] shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <div>
+                  <h3 className="font-heading text-2xl font-black uppercase text-[#F7F6F2]">
+                    Gagal Memuat Direktori
+                  </h3>
+                  <p className="text-sm text-[#A8ABB6] mt-1 max-w-xl">{fetchError}</p>
+                </div>
+              </div>
               <button
                 type="button"
                 onClick={fetchLiveProfiles}
-                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2 mt-2 cursor-pointer"
+                className="btn-v5-primary text-xs shrink-0 w-fit"
               >
-                <RefreshCw className="w-4 h-4" />
-                <span>Muat Ulang</span>
+                <RefreshCw className="w-4 h-4" aria-hidden="true" />
+                <span>Muat Ulang Direktori</span>
               </button>
             </div>
           ) : filteredCards.length === 0 ? (
-            /* 3. EMPTY STATE */
-            <div className="p-12 rounded-2xl bg-[#0C0C26] border border-[#242456] text-center flex flex-col items-center gap-3">
-              <Search className="w-8 h-8 text-[#8E97B4]" />
-              <h3 className="font-heading text-xl font-bold uppercase text-white">
-                Tidak Ada Profil yang Cocok
-              </h3>
-              <p className="text-xs text-[#8E97B4] max-w-sm">
-                Ubah kata kunci pencarian atau atur ulang filter wilayah, game, dan status.
-              </p>
-              {hasActiveFilters && (
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold mt-2 cursor-pointer"
-                >
-                  Reset Semua Filter
-                </button>
-              )}
+            /* 3. ACTIONABLE EMPTY STATE */
+            <div className="py-14 border-y border-white/12 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+              <div>
+                <h3 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#F7F6F2]">
+                  {hasActiveFilters
+                    ? "Tidak Ada Profil yang Sesuai Filter"
+                    : "Belum Ada Profil di Direktori"}
+                </h3>
+                <p className="text-sm text-[#A8ABB6] mt-2 max-w-xl leading-relaxed">
+                  {hasActiveFilters
+                    ? "Coba ubah kata kunci pencarian atau atur ulang filter wilayah, divisi game, dan status verifikasi."
+                    : "Jadilah yang pertama menerbitkan kartu identitas Marawa Monolith resmi di ESPORT SUMBAR."}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-3 shrink-0">
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="btn-v5-primary text-xs"
+                  >
+                    <RotateCcw className="w-4 h-4" aria-hidden="true" />
+                    <span>Reset Semua Filter</span>
+                  </button>
+                )}
+                <Link href="/register" className="btn-v5-outline-dark text-xs">
+                  <span>Daftarkan Profil</span>
+                </Link>
+              </div>
             </div>
           ) : viewMode === "grid" ? (
-            /* 4A. GRID VIEW (Consistent 5:7 EsportCard) */
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6 justify-items-center">
-              {filteredCards.map((card) => (
-                <div key={card.id} className="w-[250px] flex flex-col items-center gap-2">
-                  <EsportCard
-                    type={card.type}
-                    rarity={card.rarity}
-                    verification={card.verification}
-                    data={card.data}
-                    size="sm"
-                    interactive={true}
-                  />
-                  <div className="w-full flex items-center justify-between gap-2 px-1">
-                    <Link
-                      href={getProfileSlug(card)}
-                      className="text-xs font-bold text-white hover:text-[#FF4D79] truncate transition-colors"
-                    >
-                      {card.data.ign || card.data.displayName}
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={() => setPreviewCard(card)}
-                      className="text-xs font-mono text-[#D4AF37] hover:text-white shrink-0 cursor-pointer"
-                    >
-                      Ringkasan
-                    </button>
+            /* 4A. OPEN GALLERY OF PHYSICAL MARAWA MONOLITH CARDS */
+            <RevealBlock>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-x-8 gap-y-10 justify-items-center">
+                {filteredCards.map((card) => (
+                  <div key={card.id} className="w-[248px] flex flex-col items-center gap-3">
+                    <EsportCard
+                      type={card.type}
+                      rarity={card.rarity}
+                      verification={card.verification}
+                      data={card.data}
+                      size="sm"
+                      interactive={true}
+                    />
+                    <div className="w-full py-2 border-b border-white/14 flex items-center justify-between gap-2">
+                      <Link
+                        href={getProfileSlug(card)}
+                        className="text-xs font-bold text-[#F7F6F2] hover:text-[#D8A93A] truncate transition-colors min-h-[36px] flex items-center"
+                      >
+                        {card.data.ign || card.data.displayName}
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewCard(card)}
+                        className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#D8A93A] hover:text-[#F7F6F2] shrink-0 min-h-[36px] px-1 cursor-pointer transition-colors"
+                      >
+                        Ringkasan
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </RevealBlock>
           ) : (
-            /* 4B. TABLE VIEW */
-            <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-x-auto">
-              <table className="w-full text-left text-xs min-w-[640px]">
-                <thead className="bg-[#14143A] border-b border-[#242456] text-[#C8CEEA] font-mono uppercase">
-                  <tr>
-                    <th className="py-3.5 px-4">Profil / Entitas</th>
+            /* 4B. FULL-WIDTH BORDERLESS HAIRLINE TABLE */
+            <div className="overflow-x-auto border-y border-white/12">
+              <table className="w-full text-left border-collapse min-w-[680px]">
+                <thead>
+                  <tr className="border-b border-white/16 text-[11px] font-mono uppercase tracking-wider text-[#A8ABB6]">
+                    <th className="py-3.5 pr-4">Profil / ESPORT ID</th>
                     <th className="py-3.5 px-4">Game &amp; Peran</th>
                     <th className="py-3.5 px-4">Wilayah</th>
                     <th className="py-3.5 px-4">Status</th>
-                    <th className="py-3.5 px-4 text-right">Aksi</th>
+                    <th className="py-3.5 pl-4 text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#242456]">
+                <tbody className="divide-y divide-white/10 text-xs">
                   {filteredCards.map((card) => (
                     <tr
                       key={card.id}
-                      onClick={() => setPreviewCard(card)}
-                      className="hover:bg-[#14143A]/60 transition-colors cursor-pointer"
+                      className="hover:bg-white/[0.03] transition-colors"
                     >
-                      <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-2.5">
-                          <span className="font-bold text-white">
+                      <td className="py-4 pr-4">
+                        <div className="flex items-center gap-2">
+                          <Link
+                            href={getProfileSlug(card)}
+                            className="font-heading text-lg font-extrabold uppercase text-[#F7F6F2] hover:text-[#D8A93A] transition-colors"
+                          >
                             {card.data.ign || card.data.displayName}
-                          </span>
+                          </Link>
                           {card.verification === "verified" && (
-                            <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                            <ShieldCheck
+                              className="w-4 h-4 text-[#D8A93A] shrink-0"
+                              aria-label="Terverifikasi Emas"
+                            />
                           )}
                         </div>
-                        <span className="text-xs font-mono text-[#8E97B4]">
+                        <span className="text-[11px] font-mono text-[#A8ABB6] block">
                           {card.data.esportId}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4">
-                        <span className="font-semibold text-white block">{card.data.game}</span>
-                        <span className="text-xs text-[#8E97B4]">{card.data.role || card.type}</span>
-                      </td>
-                      <td className="py-3.5 px-4 text-[#C8CEEA]">{card.data.region.name}</td>
-                      <td className="py-3.5 px-4">
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-xs font-mono ${
-                            card.verification === "verified"
-                              ? "bg-[#1D1A12] border border-[#D4AF37]/60 text-[#D4AF37]"
-                              : "bg-[#14143A] border border-[#242456] text-[#8E97B4]"
-                          }`}
-                        >
-                          {card.verification === "verified" ? "Terverifikasi" : "Terdaftar"}
+                      <td className="py-4 px-4">
+                        <span className="font-semibold text-[#F7F6F2] block">
+                          {card.data.game}
+                        </span>
+                        <span className="text-[11px] text-[#A8ABB6] uppercase font-mono">
+                          {card.data.role || card.type}
                         </span>
                       </td>
-                      <td className="py-3.5 px-4 text-right">
-                        <Link
-                          href={getProfileSlug(card)}
-                          onClick={(e) => e.stopPropagation()}
-                          className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#14143A] hover:bg-[#D91147] border border-[#242456] text-xs font-semibold text-white inline-flex items-center gap-1 transition-colors"
+                      <td className="py-4 px-4 text-[#F7F6F2]">{card.data.region.name}</td>
+                      <td className="py-4 px-4">
+                        <span
+                          className={`font-mono text-[11px] font-bold uppercase ${
+                            card.verification === "verified"
+                              ? "text-[#D8A93A]"
+                              : "text-[#A8ABB6]"
+                          }`}
                         >
-                          <span>Buka</span>
-                          <ExternalLink className="w-3.5 h-3.5" />
-                        </Link>
+                          {card.verification === "verified" ? "Terverifikasi Emas" : "Terdaftar"}
+                        </span>
+                      </td>
+                      <td className="py-4 pl-4 text-right">
+                        <div className="inline-flex items-center gap-4">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewCard(card)}
+                            className="text-[11px] font-mono font-bold uppercase text-[#A8ABB6] hover:text-[#D8A93A] min-h-[36px] cursor-pointer"
+                          >
+                            Pratinjau
+                          </button>
+                          <Link
+                            href={getProfileSlug(card)}
+                            className="link-editorial text-xs text-[#F7F6F2] hover:text-[#D8A93A] min-h-[36px]"
+                          >
+                            <span>Buka</span>
+                            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                          </Link>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -598,25 +715,35 @@ export function DesktopExplore() {
               </table>
             </div>
           )}
-        </section>
-      </div>
+        </div>
+      </section>
 
-      {/* Quick Preview Drawer */}
+      {/* ================================================================ */}
+      {/* QUICK PREVIEW DRAWER (Arena Obsidian, Escape-closable)           */}
+      {/* ================================================================ */}
       {previewCard && (
-        <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
-          <div className="fixed inset-0 bg-[#05051A]/80" onClick={() => setPreviewCard(null)} />
-          <div className="relative z-10 w-full max-w-md bg-[#0C0C26] border-l border-[#242456] h-full shadow-2xl flex flex-col p-6 overflow-y-auto">
-            <div className="flex items-center justify-between pb-4 border-b border-[#242456] mb-6">
-              <span className="text-xs font-mono font-bold text-[#D4AF37] uppercase">
+        <div
+          className="fixed inset-0 z-50 flex justify-end"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pratinjau Kartu Digital"
+        >
+          <div
+            className="fixed inset-0 bg-[#0B0C10]/85 backdrop-blur-sm"
+            onClick={() => setPreviewCard(null)}
+          />
+          <div className="relative z-10 w-full max-w-md bg-[#13151C] border-l border-white/14 h-full shadow-panel flex flex-col p-6 overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-white/12 mb-6">
+              <span className="text-xs font-mono font-bold text-[#D8A93A] uppercase tracking-wider">
                 Pratinjau Kartu Digital
               </span>
               <button
                 type="button"
                 onClick={() => setPreviewCard(null)}
                 aria-label="Tutup pratinjau"
-                className="w-9 h-9 rounded-lg bg-[#14143A] flex items-center justify-center text-[#C8CEEA] hover:text-white cursor-pointer"
+                className="w-10 h-10 rounded-lg border border-white/15 flex items-center justify-center text-[#F7F6F2] hover:bg-white/10 cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
@@ -631,94 +758,188 @@ export function DesktopExplore() {
               />
             </div>
 
-            <div className="p-4 rounded-xl bg-[#14143A] border border-[#242456] space-y-2 text-xs mb-6">
-              <div className="flex justify-between">
-                <span className="text-[#8E97B4]">ESPORT ID</span>
-                <span className="font-mono text-[#D4AF37] font-bold">
+            <dl className="divide-y divide-white/10 border-y border-white/12 text-xs mb-6">
+              <div className="py-3 flex justify-between gap-4">
+                <dt className="font-mono uppercase text-[#A8ABB6]">ESPORT ID</dt>
+                <dd className="font-mono text-[#D8A93A] font-bold">
                   {previewCard.data.esportId}
-                </span>
+                </dd>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#8E97B4]">Cabang Game</span>
-                <span className="font-semibold text-white">{previewCard.data.game}</span>
+              <div className="py-3 flex justify-between gap-4">
+                <dt className="font-mono uppercase text-[#A8ABB6]">Cabang Game</dt>
+                <dd className="font-semibold text-[#F7F6F2]">{previewCard.data.game}</dd>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#8E97B4]">Wilayah</span>
-                <span className="font-semibold text-white">
+              <div className="py-3 flex justify-between gap-4">
+                <dt className="font-mono uppercase text-[#A8ABB6]">Wilayah</dt>
+                <dd className="font-semibold text-[#F7F6F2]">
                   {previewCard.data.region.name} ({previewCard.data.region.code})
-                </span>
+                </dd>
               </div>
-            </div>
+            </dl>
 
-            <div className="mt-auto pt-4 border-t border-[#242456]">
+            <div className="mt-auto pt-4 border-t border-white/12">
               <Link
                 href={getProfileSlug(previewCard)}
                 onClick={() => setPreviewCard(null)}
-                className="w-full min-h-[46px] px-4 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
+                className="btn-v5-primary w-full text-xs uppercase tracking-wider"
               >
                 <span>Buka Profil Lengkap</span>
-                <ExternalLink className="w-4 h-4" />
+                <ExternalLink className="w-4 h-4" aria-hidden="true" />
               </Link>
             </div>
           </div>
         </div>
       )}
 
-      {/* Mobile Full-Parity Filter Bottom Sheet */}
+      {/* ================================================================ */}
+      {/* MOBILE FILTER BOTTOM SHEET (Warm Editorial Stone, Escape-safe)   */}
+      {/* ================================================================ */}
       {mobileFilterOpen && (
         <div
           className="fixed inset-0 z-50 flex items-end sm:items-center justify-center lg:hidden"
           role="dialog"
           aria-modal="true"
+          aria-label="Filter dan Urutkan Direktori"
         >
           <div
-            className="fixed inset-0 bg-[#05051A]/85"
+            className="fixed inset-0 bg-[#0B0C10]/85"
             onClick={() => setMobileFilterOpen(false)}
           />
-          <div className="relative z-10 w-full max-w-lg bg-[#0C0C26] border-t sm:border border-[#242456] rounded-t-2xl sm:rounded-2xl p-6 max-h-[88vh] overflow-y-auto shadow-2xl">
-            <div className="flex items-center justify-between pb-3.5 mb-5 border-b border-[#242456]">
-              <span className="font-heading text-lg font-bold uppercase text-white">
+          <div className="relative z-10 w-full max-w-lg bg-[#F3F0E8] text-[#111216] border-t border-[#111216]/20 rounded-t-2xl sm:rounded-xl p-6 max-h-[88vh] overflow-y-auto shadow-panel">
+            <div className="flex items-center justify-between pb-4 mb-5 border-b border-[#111216]/14">
+              <span className="font-heading text-xl font-black uppercase text-[#111216]">
                 Filter &amp; Tampilan
               </span>
               <button
                 type="button"
                 onClick={() => setMobileFilterOpen(false)}
                 aria-label="Tutup filter"
-                className="w-9 h-9 rounded-lg bg-[#14143A] flex items-center justify-center text-white cursor-pointer"
+                className="w-10 h-10 rounded-lg border border-[#111216]/20 flex items-center justify-center text-[#111216] cursor-pointer"
               >
-                <X className="w-4 h-4" />
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <div className="flex flex-col gap-5">
-              {renderFilterFields()}
+            <div className="flex flex-col gap-4">
+              <div>
+                <label
+                  htmlFor="mobile-game-filter"
+                  className="text-xs font-bold text-[#111216] block mb-1.5"
+                >
+                  Divisi Game
+                </label>
+                <select
+                  id="mobile-game-filter"
+                  value={selectedGame}
+                  onChange={(e) => setSelectedGame(e.target.value)}
+                  className="w-full min-h-[44px] bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] rounded-lg px-3"
+                >
+                  <option value="all">Semua Game</option>
+                  {OFFICIAL_GAMES.map((g) => (
+                    <option key={g.id} value={g.name}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-              {/* Mobile Sort + View Toggle Parity */}
-              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#242456]">
+              <div>
+                <label
+                  htmlFor="mobile-region-filter"
+                  className="text-xs font-bold text-[#111216] block mb-1.5"
+                >
+                  Wilayah Sumatera Barat (19)
+                </label>
+                <select
+                  id="mobile-region-filter"
+                  value={selectedRegion}
+                  onChange={(e) => setSelectedRegion(e.target.value)}
+                  className="w-full min-h-[44px] bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] rounded-lg px-3"
+                >
+                  <option value="all">Semua Wilayah</option>
+                  {REGIONS_DETAIL.map((r) => (
+                    <option key={r.code} value={r.code}>
+                      {r.name} ({r.code})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                  <label
+                    htmlFor="mobile-verif-filter"
+                    className="text-xs font-bold text-[#111216] block mb-1.5"
+                  >
+                    Verifikasi
+                  </label>
+                  <select
+                    id="mobile-verif-filter"
+                    value={selectedVerif}
+                    onChange={(e) => setSelectedVerif(e.target.value)}
+                    className="w-full min-h-[44px] bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] rounded-lg px-3"
+                  >
+                    <option value="all">Semua</option>
+                    <option value="verified">Terverifikasi</option>
+                    <option value="pending">Telaah</option>
+                    <option value="unverified">Belum</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="mobile-rarity-filter"
+                    className="text-xs font-bold text-[#111216] block mb-1.5"
+                  >
+                    Tier Kartu
+                  </label>
+                  <select
+                    id="mobile-rarity-filter"
+                    value={selectedRarity}
+                    onChange={(e) => setSelectedRarity(e.target.value)}
+                    className="w-full min-h-[44px] bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] rounded-lg px-3"
+                  >
+                    <option value="all">Semua</option>
+                    <option value="legend">Legend</option>
+                    <option value="elite">Elite</option>
+                    <option value="contender">Contender</option>
+                    <option value="rookie">Rookie</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 pt-3 border-t border-[#111216]/14">
+                <div>
+                  <label
+                    htmlFor="mobile-sort-filter"
+                    className="text-xs font-bold text-[#111216] block mb-1.5"
+                  >
                     Urutkan
                   </label>
                   <select
+                    id="mobile-sort-filter"
                     value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as any)}
-                    className="w-full min-h-[42px] bg-[#14143A] border border-[#242456] text-xs text-white rounded-xl px-3 outline-none"
+                    onChange={(e) => setSortBy(e.target.value as "recent" | "rarity" | "name")}
+                    className="w-full min-h-[44px] bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] rounded-lg px-3"
                   >
                     <option value="recent">Terbaru</option>
                     <option value="rarity">Tier Tertinggi</option>
                     <option value="name">Nama (A-Z)</option>
                   </select>
                 </div>
+
                 <div>
-                  <span className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                  <span className="text-xs font-bold text-[#111216] block mb-1.5">
                     Mode Tampilan
                   </span>
-                  <div className="grid grid-cols-2 gap-1.5 bg-[#05051A] p-1 rounded-xl border border-[#242456]">
+                  <div className="grid grid-cols-2 border border-[#111216]/25 rounded-lg overflow-hidden bg-[#FAF9F5]">
                     <button
                       type="button"
                       onClick={() => setViewMode("grid")}
-                      className={`min-h-[34px] rounded-lg text-xs font-semibold cursor-pointer ${
-                        viewMode === "grid" ? "bg-[#D91147] text-white" : "text-[#8E97B4]"
+                      className={`min-h-[42px] text-xs font-bold cursor-pointer ${
+                        viewMode === "grid"
+                          ? "bg-[#111216] text-[#FAF9F5]"
+                          : "text-[#4E5260]"
                       }`}
                     >
                       Kartu
@@ -726,8 +947,10 @@ export function DesktopExplore() {
                     <button
                       type="button"
                       onClick={() => setViewMode("table")}
-                      className={`min-h-[34px] rounded-lg text-xs font-semibold cursor-pointer ${
-                        viewMode === "table" ? "bg-[#D91147] text-white" : "text-[#8E97B4]"
+                      className={`min-h-[42px] text-xs font-bold border-l border-[#111216]/20 cursor-pointer ${
+                        viewMode === "table"
+                          ? "bg-[#111216] text-[#FAF9F5]"
+                          : "text-[#4E5260]"
                       }`}
                     >
                       Tabel
@@ -736,18 +959,18 @@ export function DesktopExplore() {
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-[#242456] flex gap-3">
+              <div className="pt-4 border-t border-[#111216]/14 flex gap-3">
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="flex-1 min-h-[44px] rounded-xl bg-[#14143A] border border-[#242456] text-xs font-semibold text-[#C8CEEA] cursor-pointer"
+                  className="btn-v5-outline-light flex-1 text-xs"
                 >
                   Reset
                 </button>
                 <button
                   type="button"
                   onClick={() => setMobileFilterOpen(false)}
-                  className="flex-1 min-h-[44px] rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-xs font-bold text-white cursor-pointer"
+                  className="btn-v5-primary flex-1 text-xs"
                 >
                   Terapkan ({filteredCards.length})
                 </button>

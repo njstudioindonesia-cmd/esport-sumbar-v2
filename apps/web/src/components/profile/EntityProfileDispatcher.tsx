@@ -108,44 +108,48 @@ export function EntityProfileDispatcher({
   const dir = getEntityDirectoryLink();
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-[#F5F7FF] flex flex-col font-sans selection:bg-[#D91147]/30 selection:text-white">
+    <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans selection:bg-[#D91147]/30 selection:text-white overflow-x-clip">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 pb-24 lg:pb-12">
-        {/* Breadcrumb */}
-        <nav
-          aria-label="Navigasi halaman"
-          className="flex items-center gap-2 text-xs text-[#8E97B4] mb-6 font-mono overflow-x-auto whitespace-nowrap scrollbar-none"
-        >
-          <Link href="/" className="hover:text-white transition-colors">
-            Beranda
-          </Link>
-          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-          <Link href={dir.href} className="hover:text-white transition-colors">
-            {dir.label}
-          </Link>
-          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-          <span className="text-white font-semibold truncate max-w-[220px] sm:max-w-none">
-            {profile.displayName}
-          </span>
-        </nav>
+      <main className="flex-1 pb-16 lg:pb-0">
+        {/* Top Breadcrumb & Owner Controls Strip */}
+        <div className="bg-[#0B0C10]">
+          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-2">
+            <nav
+              aria-label="Navigasi halaman"
+              className="flex items-center gap-2 text-xs text-[#8B8F9C] mb-4 font-mono overflow-x-auto whitespace-nowrap scrollbar-none"
+            >
+              <Link href="/" className="hover:text-white transition-colors">
+                Beranda
+              </Link>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <Link href={dir.href} className="hover:text-white transition-colors">
+                {dir.label}
+              </Link>
+              <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span className="text-[#F7F6F2] font-semibold truncate max-w-[220px] sm:max-w-none">
+                {profile.displayName}
+              </span>
+            </nav>
 
-        {profile.isDemo && <DemoBanner className="mb-6" />}
+            {profile.isDemo && <DemoBanner className="mb-4" />}
 
-        {isOwnerOrManager && (
-          <OwnerControlBar
-            profile={profile}
-            previewAsPublic={previewAsPublic}
-            onTogglePreviewPublic={setPreviewAsPublic}
-            onProfileUpdated={() => router.refresh()}
-            onSelectTab={(tab) => {
-              if (tab === "ecosystem") {
-                router.push(`/me/ecosystem?profile=${profile.id}`);
-              }
-            }}
-            initialAction={actionParam}
-          />
-        )}
+            {isOwnerOrManager && (
+              <OwnerControlBar
+                profile={profile}
+                previewAsPublic={previewAsPublic}
+                onTogglePreviewPublic={setPreviewAsPublic}
+                onProfileUpdated={() => router.refresh()}
+                onSelectTab={(tab) => {
+                  if (tab === "ecosystem") {
+                    router.push(`/me/ecosystem?profile=${profile.id}`);
+                  }
+                }}
+                initialAction={actionParam}
+              />
+            )}
+          </div>
+        </div>
 
         {renderTemplate()}
       </main>

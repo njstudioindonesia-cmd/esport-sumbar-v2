@@ -20,9 +20,9 @@ export default async function LeaderboardPage() {
   ]);
 
   return (
-    <div className="min-h-screen bg-[#060814] text-[#F5F7FF] flex flex-col">
+    <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans overflow-x-clip">
       <Navbar />
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-28 lg:pb-16">
+      <main className="flex-1 w-full pb-16 lg:pb-0">
         <LeaderboardClient
           players={players}
           teams={teams}

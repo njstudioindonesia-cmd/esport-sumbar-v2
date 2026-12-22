@@ -1,10 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import Link from "next/link";
+import { motion, useReducedMotion } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
-import { HelpCircle, ChevronDown, Search, MessageSquare } from "lucide-react";
+import { RevealBlock } from "@/components/motion/EditorialMotion";
+import {
+  HelpCircle,
+  ChevronDown,
+  ChevronRight,
+  Search,
+  MessageSquare,
+  ArrowRight,
+} from "lucide-react";
 
 interface FaqItem {
   q: string;
@@ -26,12 +35,12 @@ const FAQ_DATA: FaqItem[] = [
   {
     category: "Kartu & Identitas",
     q: "Bagaimana cara menerbitkan kartu digital ESPORT ID?",
-    a: "Daftar akun, konfirmasi email, lalu selesaikan alur pendaftaran profil (/onboarding). Setelah memilih bidang entitas, melengkapi data, dan mengunggah foto atau logo, kartu digital 5:7 dan ESPORT ID unik langsung aktif.",
+    a: "Daftar akun, konfirmasi email, lalu selesaikan alur pendaftaran profil (/onboarding). Setelah memilih bidang entitas, melengkapi data, dan mengunggah foto atau logo, kartu digital 5:7 Marawa Monolith dan ESPORT ID unik langsung aktif.",
   },
   {
     category: "Kartu & Identitas",
     q: "Apa perbedaan Tier Kartu dan Lencana Verifikasi?",
-    a: "Tier Kartu terdiri dari 4 tingkatan fisik: Rookie (Matte Bronze), Contender (Satin Silver), Elite (Brushed Gold), dan Legend (Prismatic Obsidian) yang berkembang dari kelengkapan data, koneksi ekosistem, dan prestasi tervalidasi. Lencana Verifikasi Emas diberikan setelah penelaahan berkas bukti oleh tim kurator ESPORT SUMBAR.",
+    a: "Tier Kartu terdiri dari 4 tingkatan fisik: Rookie (Bronze), Contender (Silver), Elite (24K Gold), dan Legend (Prismatic Obsidian) yang berkembang dari kelengkapan data, koneksi ekosistem, dan performa turnamen. Lencana Verifikasi Emas diberikan setelah penelaahan berkas bukti oleh tim kurator ESPORT SUMBAR.",
   },
   {
     category: "Verifikasi",
@@ -50,116 +59,207 @@ const FAQ_DATA: FaqItem[] = [
   },
 ];
 
+const CATEGORIES = [
+  "Semua",
+  "Dasar & Akun",
+  "Kartu & Identitas",
+  "Verifikasi",
+  "Ekosistem",
+  "Privasi & Keamanan",
+];
+
 export default function FaqPage() {
+  const prefersReduced = useReducedMotion();
   const [search, setSearch] = useState("");
+  const [activeCategory, setActiveCategory] = useState("Semua");
   const [openIdx, setOpenIdx] = useState<number | null>(0);
 
-  const filteredFaqs = FAQ_DATA.filter(
-    (item) =>
-      item.q.toLowerCase().includes(search.toLowerCase()) ||
-      item.a.toLowerCase().includes(search.toLowerCase()) ||
-      item.category.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredFaqs = useMemo(() => {
+    const q = search.toLowerCase().trim();
+    return FAQ_DATA.filter((item) => {
+      const matchCat = activeCategory === "Semua" || item.category === activeCategory;
+      const matchSearch =
+        !q ||
+        item.q.toLowerCase().includes(q) ||
+        item.a.toLowerCase().includes(q) ||
+        item.category.toLowerCase().includes(q);
+      return matchCat && matchSearch;
+    });
+  }, [search, activeCategory]);
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-[#F5F7FF] flex flex-col">
+    <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans">
       <Navbar />
 
-      <main className="flex-1 py-10 pb-24 lg:pb-16 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full">
-        <div className="flex items-center gap-2 text-xs font-mono text-[#8E97B4] mb-6">
-          <Link href="/" className="hover:text-white transition-colors">
-            Beranda
-          </Link>
-          <span>/</span>
-          <span className="text-white">Tanya Jawab (FAQ)</span>
-        </div>
+      <main className="flex-1 pb-16 lg:pb-0">
+        {/* Band 1: Arena Obsidian Editorial Masthead */}
+        <section className="bg-[#0B0C10] border-b border-white/12 py-12 sm:py-16">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <nav
+              aria-label="Navigasi halaman"
+              className="flex items-center gap-2 text-xs font-mono text-[#8B8F9C] mb-6"
+            >
+              <Link href="/" className="hover:text-[#F7F6F2] transition-colors">
+                Beranda
+              </Link>
+              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="text-[#D8A93A] font-bold">Tanya Jawab (FAQ)</span>
+            </nav>
 
-        <header className="mb-10 text-center flex flex-col items-center">
-          <span className="inline-flex items-center gap-2 text-xs font-mono font-semibold uppercase tracking-widest text-[#D4AF37] mb-2">
-            <HelpCircle className="w-4 h-4" />
-            <span>Pusat Informasi</span>
-          </span>
-          <h1 className="font-heading text-3xl sm:text-5xl font-bold uppercase tracking-tight text-white mb-3">
-            Pertanyaan yang Sering Diajukan
-          </h1>
-          <p className="text-sm sm:text-base text-[#8E97B4] max-w-xl leading-relaxed">
-            Jawaban ringkas seputar kartu digital ESPORT ID, aturan ekosistem 8 entitas, dan
-            verifikasi satu pintu ESPORT SUMBAR.
-          </p>
-
-          <div className="w-full max-w-md mt-6 relative">
-            <Search className="w-4 h-4 text-[#8E97B4] absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Cari pertanyaan atau kata kunci..."
-              className="w-full min-h-[46px] bg-[#0C0C26] border border-[#242456] focus:border-[#D91147] rounded-xl pl-11 pr-4 text-sm text-white placeholder:text-[#8E97B4] outline-none"
-            />
-          </div>
-        </header>
-
-        <div className="flex flex-col gap-3">
-          {filteredFaqs.length > 0 ? (
-            filteredFaqs.map((faq, idx) => {
-              const isOpen = openIdx === idx;
-              return (
-                <div
-                  key={idx}
-                  className="rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-hidden"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setOpenIdx(isOpen ? null : idx)}
-                    className="w-full p-5 text-left flex items-center justify-between gap-4 hover:bg-[#14143A]/60 transition-colors cursor-pointer"
-                  >
-                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
-                      <span className="text-xs font-mono px-2.5 py-0.5 rounded-lg bg-[#14143A] border border-[#242456] text-[#C8CEEA] shrink-0">
-                        {faq.category}
-                      </span>
-                      <h2 className="text-sm sm:text-base font-bold text-white leading-snug">
-                        {faq.q}
-                      </h2>
-                    </div>
-                    <ChevronDown
-                      className={`w-4 h-4 text-[#D4AF37] shrink-0 transition-transform ${
-                        isOpen ? "rotate-180" : ""
-                      }`}
-                    />
-                  </button>
-
-                  {isOpen && (
-                    <div className="px-5 pb-5 pt-3 text-sm text-[#C8CEEA] leading-relaxed border-t border-[#242456]">
-                      {faq.a}
-                    </div>
-                  )}
-                </div>
-              );
-            })
-          ) : (
-            <div className="p-8 text-center rounded-2xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
-              Tidak ada pertanyaan yang cocok dengan kata kunci tersebut.
-            </div>
-          )}
-        </div>
-
-        <div className="mt-10 p-6 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h3 className="font-heading text-xl font-bold uppercase text-white">
-              Masih Punya Pertanyaan?
-            </h3>
-            <p className="text-xs text-[#8E97B4] mt-1">
-              Hubungi tim layanan ESPORT SUMBAR melalui formulir kontak resmi atau halo@esportsumbar.id.
+            <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
+              <HelpCircle className="w-4 h-4" aria-hidden="true" />
+              <span>Pusat Informasi &amp; Panduan</span>
+            </span>
+            <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95]">
+              Pertanyaan yang Sering Diajukan
+            </h1>
+            <p className="text-sm sm:text-base text-[#A8ABB6] max-w-2xl mt-4 leading-relaxed">
+              Jawaban ringkas seputar kartu digital ESPORT ID, aturan ekosistem 8 entitas,
+              perlindungan data UU PDP, dan verifikasi satu pintu ESPORT SUMBAR.
             </p>
           </div>
-          <Link
-            href="/contact"
-            className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white font-bold text-xs inline-flex items-center gap-2 shrink-0 transition-colors"
-          >
-            <MessageSquare className="w-4 h-4" />
-            <span>Hubungi Kami</span>
-          </Link>
-        </div>
+        </section>
+
+        {/* Band 2: Warm Editorial Stone Search + Open Hairline Accordion */}
+        <section className="bg-[#F3F0E8] text-[#111216] py-12 sm:py-16 min-h-[55vh]">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <RevealBlock>
+              {/* Search & Sliding Category Filter */}
+              <div className="flex flex-col gap-5 pb-6 border-b border-[#111216]/14 mb-4">
+                <div className="relative w-full">
+                  <Search
+                    className="w-4 h-4 text-[#4E5260] absolute left-0 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setOpenIdx(0);
+                    }}
+                    placeholder="Cari pertanyaan, verifikasi, ESPORT ID, atau kata kunci..."
+                    aria-label="Cari pertanyaan FAQ"
+                    className="w-full min-h-[46px] bg-transparent border-b-2 border-[#111216]/25 focus:border-[#B80D3B] pl-7 pr-3 text-base text-[#111216] placeholder:text-[#4E5260]/70 outline-none transition-colors"
+                  />
+                </div>
+
+                <div
+                  role="tablist"
+                  aria-label="Filter kategori pertanyaan"
+                  className="flex items-center gap-5 overflow-x-auto scrollbar-none"
+                >
+                  {CATEGORIES.map((cat) => {
+                    const active = activeCategory === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => {
+                          setActiveCategory(cat);
+                          setOpenIdx(0);
+                        }}
+                        className={`relative pb-2.5 text-xs font-mono uppercase tracking-wider whitespace-nowrap transition-colors min-h-[40px] flex items-center cursor-pointer ${
+                          active
+                            ? "text-[#111216] font-bold"
+                            : "text-[#4E5260] hover:text-[#111216]"
+                        }`}
+                      >
+                        <span>{cat}</span>
+                        {active &&
+                          (prefersReduced ? (
+                            <span className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#B80D3B]" />
+                          ) : (
+                            <motion.span
+                              layoutId="faq-cat-underline"
+                              transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                              className="absolute left-0 right-0 bottom-0 h-[2px] bg-[#B80D3B]"
+                            />
+                          ))}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Open Hairline Accordion */}
+              {filteredFaqs.length > 0 ? (
+                <div className="divide-y divide-[#111216]/14 border-b border-[#111216]/14">
+                  {filteredFaqs.map((faq, idx) => {
+                    const isOpen = openIdx === idx;
+                    return (
+                      <div key={faq.q}>
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => setOpenIdx(isOpen ? null : idx)}
+                          className="w-full py-5 text-left flex items-start sm:items-center justify-between gap-4 hover:text-[#B80D3B] transition-colors cursor-pointer"
+                        >
+                          <div className="flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-4">
+                            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#B80D3B] sm:w-36 shrink-0">
+                              {faq.category}
+                            </span>
+                            <h2 className="font-heading text-xl sm:text-2xl font-bold text-[#111216] leading-snug">
+                              {faq.q}
+                            </h2>
+                          </div>
+                          <ChevronDown
+                            className={`w-5 h-5 text-[#111216] shrink-0 mt-1 sm:mt-0 transition-transform duration-200 ${
+                              isOpen ? "rotate-180 text-[#B80D3B]" : ""
+                            }`}
+                            aria-hidden="true"
+                          />
+                        </button>
+
+                        {isOpen && (
+                          <div className="pb-6 sm:pl-40 pr-4 text-sm sm:text-base text-[#4E5260] leading-relaxed">
+                            {faq.a}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="py-12 border-b border-[#111216]/14 text-sm text-[#4E5260]">
+                  Tidak ada pertanyaan yang cocok dengan kata kunci tersebut.
+                </div>
+              )}
+
+              {/* Bottom Editorial Escalation Strip */}
+              <div className="mt-12 pt-8 border-t-2 border-[#111216] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+                <div>
+                  <span className="font-mono text-xs uppercase tracking-widest text-[#8A6208] font-bold">
+                    Butuh Bantuan Langsung?
+                  </span>
+                  <h3 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#111216] mt-1">
+                    Masih Punya Pertanyaan?
+                  </h3>
+                  <p className="text-sm text-[#4E5260] mt-1">
+                    Hubungi tim layanan ESPORT SUMBAR melalui formulir kontak resmi atau email{" "}
+                    <a
+                      href="mailto:halo@esportsumbar.id"
+                      className="text-[#B80D3B] font-semibold underline"
+                    >
+                      halo@esportsumbar.id
+                    </a>
+                    .
+                  </p>
+                </div>
+                <Link
+                  href="/contact"
+                  className="btn-v5-primary text-xs uppercase tracking-wider shrink-0"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>Hubungi Kami</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </RevealBlock>
+          </div>
+        </section>
       </main>
 
       <Footer />

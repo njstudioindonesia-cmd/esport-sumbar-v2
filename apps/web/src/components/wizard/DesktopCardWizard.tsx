@@ -1,38 +1,34 @@
 "use client";
 
-import React, { useState, useMemo, useEffect, useRef } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from "framer-motion";
+import { useSearchParams } from "next/navigation";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   Gamepad2,
   GraduationCap,
   Users,
-  Shield,
   ShieldCheck,
   Eye,
   Lock,
-  Search,
   Check,
   ArrowLeft,
   ArrowRight,
   Sparkles,
   Upload,
-  Calendar,
   AlertCircle,
   Trophy,
   Award,
   ChevronRight,
-  Share2,
-  PlusCircle,
   Building,
-  MapPin,
   Landmark,
-  RotateCcw,
+  Network,
+  Copy,
+  CreditCard,
 } from "lucide-react";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { REGIONS_DETAIL } from "@/data/regions";
-import { createProfileAction, saveProfileDraftAction } from "@/app/actions/profile";
+import { createProfileAction } from "@/app/actions/profile";
 import {
   ENTITY_REGISTRY,
   isEntityTypeEnabled,
@@ -45,34 +41,41 @@ import { ImageCropperModal } from "./ImageCropperModal";
 import { EsportCard } from "@/components/card/EsportCard";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { saveWizardDraft, loadWizardDraft, clearWizardDraft } from "@/lib/entities/draft";
-import { CardSuccessCelebration } from "@/components/glass/CardSuccessCelebration";
+import { MarawaTopRule } from "@/components/motion/EditorialMotion";
 
 const ENTITY_CHOICES: {
   type: EntityType;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   code: string;
+  category: "Pribadi" | "Organisasi";
 }[] = [
-  { type: "player", label: "Pemain", icon: Gamepad2, code: "PL" },
-  { type: "coach", label: "Pelatih", icon: GraduationCap, code: "CO" },
-  { type: "team", label: "Tim", icon: Users, code: "TM" },
-  { type: "community", label: "Komunitas", icon: Sparkles, code: "CM" },
-  { type: "venue", label: "Venue", icon: Building, code: "VN" },
-  { type: "campus", label: "Kampus", icon: Landmark, code: "CP" },
-  { type: "school", label: "Sekolah", icon: Award, code: "SC" },
-  { type: "organizer", label: "Event Organizer", icon: Trophy, code: "EO" },
+  { type: "player", label: "Pemain", icon: Gamepad2, code: "PL", category: "Pribadi" },
+  { type: "coach", label: "Pelatih", icon: GraduationCap, code: "CO", category: "Pribadi" },
+  { type: "team", label: "Tim", icon: Users, code: "TM", category: "Organisasi" },
+  { type: "community", label: "Komunitas", icon: Sparkles, code: "CM", category: "Organisasi" },
+  { type: "venue", label: "Venue", icon: Building, code: "VN", category: "Organisasi" },
+  { type: "campus", label: "Kampus", icon: Landmark, code: "CP", category: "Organisasi" },
+  { type: "school", label: "Sekolah", icon: Award, code: "SC", category: "Organisasi" },
+  { type: "organizer", label: "Event Organizer", icon: Trophy, code: "EO", category: "Organisasi" },
+];
+
+const STEP_LABELS = [
+  "Pilih Bidang",
+  "Usia / Tahun",
+  "Identitas & Atribut",
+  "Foto / Logo",
+  "Privasi Data",
+  "Tinjau & Terbitkan",
 ];
 
 export function DesktopCardWizard() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const isOrgMode = searchParams.get("mode") === "org";
   const requestedType = searchParams.get("type") as EntityType | null;
 
-  // Wizard Steps (1 - 6): Progress bar tipis emas di paling atas
   const [step, setStep] = useState<number>(1);
 
-  // Form State
   const [entityType, setEntityType] = useState<EntityType>(
     requestedType && ENTITY_CHOICES.some((c) => c.type === requestedType)
       ? requestedType
@@ -88,13 +91,11 @@ export function DesktopCardWizard() {
 
   const [displayName, setDisplayName] = useState<string>("");
   const [regionCode, setRegionCode] = useState<string>("PDG");
-  const [regionSearch, setRegionSearch] = useState<string>("");
 
   const [avatarUrl, setAvatarUrl] = useState<string>("");
   const [coverUrl, setCoverUrl] = useState<string>("");
   const [bio, setBio] = useState<string>("");
 
-  // Atribut dinamis sesuai 7 bidang
   const [attributes, setAttributes] = useState<Record<string, any>>({});
 
   // Pengaturan Privasi per Field (Default Aman sesuai UU PDP No. 27/2022)
@@ -104,36 +105,28 @@ export function DesktopCardWizard() {
     statistik: boolean;
     fotoPublik: boolean;
   }>({
-    kontak: false, // privat default
-    tglLahir: false, // privat default
-    statistik: true, // publik default
-    fotoPublik: true, // publik default untuk dewasa
+    kontak: false,
+    tglLahir: false,
+    statistik: true,
+    fotoPublik: true,
   });
 
-  // Toggle Mode Pratinjau Kartu: Publik vs Pemilik
   const [previewMode, setPreviewMode] = useState<"owner" | "public">("owner");
-
-  // Modal Cropper State
   const [cropperOpen, setCropperOpen] = useState<boolean>(false);
   const [cropperType, setCropperType] = useState<"avatar" | "logo" | "cover">("avatar");
-
-  // Konfirmasi Bidang Final Modal State & Mobile Preview State
   const [showEntityConfirmModal, setShowEntityConfirmModal] = useState<boolean>(false);
   const [showMobilePreview, setShowMobilePreview] = useState<boolean>(false);
 
-  // Loading, Finishing, dan Hasil Penerbitan
   const [isFinishing, setIsFinishing] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [copiedId, setCopiedId] = useState<boolean>(false);
   const [issuedResult, setIssuedResult] = useState<{
     profileId: string;
     esportId: string;
     slug: string;
   } | null>(null);
 
-  // Auto-Save Draft Banner
   const [hasDraftRestored, setHasDraftRestored] = useState<boolean>(false);
-
-  // Under-18 detection via useEffect
   const [isUnder18, setIsUnder18] = useState<boolean>(false);
 
   useEffect(() => {
@@ -146,16 +139,18 @@ export function DesktopCardWizard() {
     const under = currentYear - birthYear < 18;
     setIsUnder18(under);
 
-    // Jika di bawah 18 tahun, set foto privat secara default demi perlindungan anak
     if (under) {
       setPrivacy((prev) => ({ ...prev, fotoPublik: false }));
     }
   }, [birthDate, entityType]);
 
-  // Load existing draft pada saat pertama kali komponen dimuat (abaikan draf personal bila mode=org)
   useEffect(() => {
     if (isOrgMode) {
-      setEntityType("team");
+      if (requestedType && ENTITY_CHOICES.some((c) => c.type === requestedType)) {
+        setEntityType(requestedType);
+      } else {
+        setEntityType("team");
+      }
       return;
     }
     const draft = loadWizardDraft();
@@ -175,9 +170,8 @@ export function DesktopCardWizard() {
       if (draft.step) setStep(Math.min(draft.step, 6));
       setHasDraftRestored(true);
     }
-  }, []);
+  }, [isOrgMode, requestedType]);
 
-  // Simpan draf ke localStorage setiap kali ada perubahan data
   useEffect(() => {
     if (step < 6 && !issuedResult) {
       saveWizardDraft({
@@ -215,31 +209,17 @@ export function DesktopCardWizard() {
     issuedResult,
   ]);
 
-  // Selected region details
   const selectedRegion = useMemo(() => {
     return REGIONS_DETAIL.find((r) => r.code === regionCode) || REGIONS_DETAIL[0];
   }, [regionCode]);
 
-  // Filtered 19 regions for search
-  const filteredRegions = useMemo(() => {
-    if (!regionSearch.trim()) return REGIONS_DETAIL;
-    return REGIONS_DETAIL.filter(
-      (r) =>
-        r.name.toLowerCase().includes(regionSearch.toLowerCase()) ||
-        r.code.toLowerCase().includes(regionSearch.toLowerCase())
-    );
-  }, [regionSearch]);
-
-  // Active game details
   const activeGame = useMemo(() => {
-    // 1. Explicit game_id / main_game_id
     const explicitId = attributes.game_id || attributes.main_game_id;
     if (explicitId) {
       const found = OFFICIAL_GAMES.find((g) => g.id === explicitId || g.slug === explicitId);
       if (found) return found;
     }
 
-    // 2. Divisi game tim (game_division)
     if (attributes.game_division) {
       const div = String(attributes.game_division).trim().toLowerCase();
       const found = OFFICIAL_GAMES.find(
@@ -252,7 +232,6 @@ export function DesktopCardWizard() {
       if (found) return found;
     }
 
-    // 3. Primary game / Game fokus komunitas atau institusi (primary_game)
     if (attributes.primary_game) {
       const pGame = String(attributes.primary_game).trim().toLowerCase();
       const found = OFFICIAL_GAMES.find(
@@ -265,7 +244,6 @@ export function DesktopCardWizard() {
       if (found) return found;
     }
 
-    // 4. Fokus game komunitas (game_focus)
     if (Array.isArray(attributes.game_focus) && attributes.game_focus.length > 0) {
       const fId = String(attributes.game_focus[0]).trim().toLowerCase();
       const found = OFFICIAL_GAMES.find(
@@ -278,7 +256,6 @@ export function DesktopCardWizard() {
       if (found) return found;
     }
 
-    // 5. Game binaan kampus / sekolah (coached_games)
     if (Array.isArray(attributes.coached_games) && attributes.coached_games.length > 0) {
       const cId = String(attributes.coached_games[0]).trim().toLowerCase();
       const found = OFFICIAL_GAMES.find(
@@ -291,14 +268,12 @@ export function DesktopCardWizard() {
       if (found) return found;
     }
 
-    // 6. Spesialisasi game pelatih (game_specialization)
     if (Array.isArray(attributes.game_specialization) && attributes.game_specialization.length > 0) {
       const specId = attributes.game_specialization[0];
       const found = OFFICIAL_GAMES.find((g) => g.id === specId || g.slug === specId);
       if (found) return found;
     }
 
-    // 7. Default aman: game-mlbb atau entri game pertama
     return OFFICIAL_GAMES.find((g) => g.id === "game-mlbb" || g.slug === "mlbb") || OFFICIAL_GAMES[0];
   }, [
     attributes.game_id,
@@ -310,7 +285,6 @@ export function DesktopCardWizard() {
     attributes.game_specialization,
   ]);
 
-  // Kalkulasi Skor Kelengkapan & Rarity Tier Real-Time
   const completenessScore = useMemo(() => {
     return calculateCompletenessScore(
       entityType,
@@ -333,35 +307,6 @@ export function DesktopCardWizard() {
     });
   }, [completenessScore]);
 
-  // 3D Tilt Card Motion Values
-  const cardRef = useRef<HTMLDivElement>(null);
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
-
-  const rotateX = useSpring(useTransform(mouseY, [-200, 200], [12, -12]), {
-    stiffness: 180,
-    damping: 24,
-  });
-  const rotateY = useSpring(useTransform(mouseX, [-200, 200], [-12, 12]), {
-    stiffness: 180,
-    damping: 24,
-  });
-
-  const handleCardMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!cardRef.current) return;
-    const rect = cardRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left - rect.width / 2;
-    const y = e.clientY - rect.top - rect.height / 2;
-    mouseX.set(x);
-    mouseY.set(y);
-  };
-
-  const handleCardMouseLeave = () => {
-    mouseX.set(0);
-    mouseY.set(0);
-  };
-
-  // Final Profile & ESPORT ID Creation
   const handleFinalSubmit = async () => {
     setIsFinishing(true);
     setErrorMessage(null);
@@ -391,8 +336,14 @@ export function DesktopCardWizard() {
           game_id: activeGame.id,
           game_division: attributes.game_division || activeGame.name,
           primary_game: attributes.primary_game || activeGame.name,
-          game_focus: entityType === "community" ? (attributes.game_focus || [activeGame.id]) : attributes.game_focus,
-          coached_games: (entityType === "campus" || entityType === "school") ? (attributes.coached_games || [activeGame.id]) : attributes.coached_games,
+          game_focus:
+            entityType === "community"
+              ? attributes.game_focus || [activeGame.id]
+              : attributes.game_focus,
+          coached_games:
+            entityType === "campus" || entityType === "school"
+              ? attributes.coached_games || [activeGame.id]
+              : attributes.coached_games,
           cover_url: coverUrl || undefined,
         },
         visibility: {
@@ -407,7 +358,6 @@ export function DesktopCardWizard() {
         throw new Error(result.error || "Gagal menerbitkan profil.");
       }
 
-      // Bersihkan draf lokal setelah berhasil terbit
       clearWizardDraft();
 
       setIssuedResult({
@@ -416,17 +366,16 @@ export function DesktopCardWizard() {
         slug: result.slug || "profil-baru",
       });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Terjadi kesalahan sistem saat membuat profil.";
+      const msg =
+        err instanceof Error ? err.message : "Terjadi kesalahan sistem saat membuat profil.";
       setErrorMessage(msg);
       setIsFinishing(false);
     }
   };
 
-  // Navigasi Langkah Wizard
   const handleNext = () => {
     setErrorMessage(null);
 
-    // Validasi Langkah 1: Entitas harus aktif & konfirmasi final
     if (step === 1) {
       if (!isEntityTypeEnabled(entityType)) {
         setErrorMessage("Bidang ini belum dibuka untuk pendaftaran publik (Segera hadir).");
@@ -436,7 +385,6 @@ export function DesktopCardWizard() {
       return;
     }
 
-    // Validasi Langkah 2: Perlindungan Anak
     if (step === 2 && (entityType === "player" || entityType === "coach")) {
       if (isUnder18) {
         if (!guardianName.trim() || !guardianContact.trim()) {
@@ -450,7 +398,6 @@ export function DesktopCardWizard() {
       }
     }
 
-    // Validasi Langkah 3: Identitas Dasar
     if (step === 3 && !displayName.trim()) {
       setErrorMessage("Nama tampilan wajib diisi.");
       return;
@@ -470,7 +417,6 @@ export function DesktopCardWizard() {
     }
   };
 
-  // Navigasi Keyboard
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (cropperOpen) return;
@@ -487,14 +433,12 @@ export function DesktopCardWizard() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [step, cropperOpen, issuedResult, entityType, isUnder18, guardianConsent, displayName]);
 
-  // Tentukan Aspek Rasio Crop Sesuai Entitas
   const getEntityCropperType = (): "avatar" | "logo" | "cover" => {
     if (entityType === "player" || entityType === "coach") return "avatar";
     if (entityType === "venue") return "cover";
     return "logo";
   };
 
-  // Entity Details
   const entityDef = ENTITY_REGISTRY[entityType];
 
   const visibleEntityChoices = useMemo(() => {
@@ -504,689 +448,819 @@ export function DesktopCardWizard() {
     return ENTITY_CHOICES;
   }, [isOrgMode]);
 
+  const cardPreviewData = {
+    slug: issuedResult?.slug || "pratinjau",
+    esportId: issuedResult?.esportId || `ESB-${selectedRegion.code}-${entityDef.code}-DRAFT`,
+    displayName: displayName || entityDef.label,
+    teamName: entityType === "team" ? displayName || "Nama Tim" : undefined,
+    ign: attributes.ign || undefined,
+    region: {
+      name: selectedRegion.name,
+      code: selectedRegion.code,
+    },
+    game: entityType === "venue" ? attributes.venue_type || "Arena" : activeGame.name,
+    role: attributes.role || undefined,
+    avatarUrl:
+      avatarUrl && (previewMode === "owner" || !isUnder18 || privacy.fotoPublik)
+        ? avatarUrl
+        : undefined,
+    venue:
+      entityType === "venue"
+        ? {
+            venueType: attributes.venue_type || "Gaming Arena",
+            capacityUnits: Number(attributes.capacity_units || 0),
+          }
+        : undefined,
+    campus:
+      entityType === "campus"
+        ? {
+            campusName: attributes.campus_name || displayName,
+            clubName: attributes.esport_club_name || displayName,
+          }
+        : undefined,
+    school:
+      entityType === "school"
+        ? {
+            schoolName: attributes.school_name || displayName,
+            educationLevel: attributes.education_level || "SMA",
+          }
+        : undefined,
+    organizer:
+      entityType === "organizer"
+        ? {
+            organizationType: attributes.organization_type || "Event Organizer",
+            totalEvents: 0,
+            ratedEvents: 0,
+            totalParticipants: 0,
+          }
+        : undefined,
+  };
+
+  const handleCopyEsportId = () => {
+    if (!issuedResult?.esportId) return;
+    if (typeof navigator !== "undefined" && navigator.clipboard) {
+      navigator.clipboard.writeText(issuedResult.esportId);
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 2000);
+    }
+  };
+
   return (
-    <div className="w-full min-h-screen bg-[#05051A] text-white flex flex-col select-none">
-      {/* ========================================================= */}
-      {/* 1. PROGRESS BAR TIPIS EMAS DI PALING ATAS (TANPA "1 DARI 6") */}
-      {/* ========================================================= */}
-      <div className="sticky top-0 w-full h-1 bg-white/[0.06] z-50">
-        <motion.div
-          className="h-full bg-gradient-to-r from-[#AA7C11] via-[#D4AF37] to-[#F3E5AB]"
-          initial={{ width: "16%" }}
-          animate={{ width: `${(step / 6) * 100}%` }}
-          transition={{ ease: "easeInOut", duration: 0.35 }}
-        />
-      </div>
-
-      {/* TOP BAR / NAVIGATION */}
-      <header className="w-full border-b border-[#242456] bg-[#0C0C26] px-4 sm:px-8 py-3.5 flex items-center justify-between z-40">
-        <div className="flex items-center gap-4">
-          {step > 1 && !issuedResult ? (
-            <button
-              onClick={handleBack}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#14143A] border border-[#242456] hover:bg-[#1D1D4A] text-xs font-mono text-[#C8CEEA] hover:text-white transition-all group cursor-pointer"
-            >
-              <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
-              <span>Kembali</span>
-              <kbd className="hidden sm:inline px-1 py-0.2 bg-white/10 rounded text-[10px] text-[#8E97B4]">
-                Esc
-              </kbd>
-            </button>
-          ) : (
-            <Link
-              href={isOrgMode ? "/me/ecosystem" : "/"}
-              className="inline-flex items-center gap-2 text-xs font-mono text-[#8E97B4] hover:text-white transition-colors"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>{isOrgMode ? "Pusat Ekosistem" : "Beranda"}</span>
-            </Link>
-          )}
-
-          <div className="h-4 w-px bg-white/10" />
-
-          {/* Stepper Indicator */}
-          <div className="flex items-center gap-2">
-            {[1, 2, 3, 4, 5, 6].map((s) => (
-              <div
-                key={s}
-                className={`w-2 h-2 rounded-full transition-all ${
-                  s === step
-                    ? "bg-[#D4AF37] scale-125 shadow-[0_0_8px_rgba(212,175,55,0.8)]"
-                    : s < step
-                    ? "bg-emerald-400/80"
-                    : "bg-white/10"
-                }`}
-              />
-            ))}
-          </div>
-
-          <span className="text-xs font-mono text-white/60 ml-2">
-            Langkah {step} • {
-              step === 1 ? "Pilih Bidang" :
-              step === 2 ? "Tanggal Lahir / Tahun" :
-              step === 3 ? "Identitas & Atribut" :
-              step === 4 ? "Foto / Logo" :
-              step === 5 ? "Pengaturan Privasi" : "Tinjau & Terbitkan"
-            }
-          </span>
+    <div className="w-full min-h-screen bg-[#0B0C10] grid grid-cols-1 lg:grid-cols-12">
+      {/* =================================================================== */}
+      {/* LEFT COLUMN (7/12): WARM EDITORIAL STONE FORM (#F3F0E8)             */}
+      {/* =================================================================== */}
+      <section className="lg:col-span-7 bg-[#F3F0E8] text-[#111216] flex flex-col min-h-screen">
+        {/* Top Crimson Progress Rail */}
+        <div className="sticky top-0 w-full h-[3px] bg-[#111216]/12 z-50">
+          <motion.div
+            className="h-full bg-[#D91147]"
+            initial={{ width: "16.6%" }}
+            animate={{ width: `${(step / 6) * 100}%` }}
+            transition={{ ease: "easeInOut", duration: 0.3 }}
+          />
         </div>
 
-        {/* Draft Notification Badge */}
-        <div className="flex items-center gap-3">
-          {hasDraftRestored && (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#D4AF37]/10 border border-[#D4AF37]/30 text-[10px] font-mono text-[#D4AF37]">
-              <span>Draf Tersimpan</span>
+        {/* Clean Architectural Top Bar */}
+        <header className="w-full border-b border-[#111216]/14 bg-[#F3F0E8] px-5 sm:px-8 lg:px-10 py-3.5 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            {step > 1 && !issuedResult ? (
               <button
                 type="button"
-                onClick={() => {
-                  clearWizardDraft();
-                  setHasDraftRestored(false);
-                  window.location.reload();
-                }}
-                className="hover:underline text-white/60 ml-1"
-                title="Hapus draf dan mulai dari awal"
+                onClick={handleBack}
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg border border-[#111216]/18 bg-[#FAF9F5] hover:border-[#111216] text-xs font-bold text-[#111216] transition-colors cursor-pointer"
               >
-                Reset
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Kembali</span>
               </button>
+            ) : (
+              <Link
+                href={isOrgMode ? "/me/ecosystem" : "/"}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4E5260] hover:text-[#111216] transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{isOrgMode ? "Pusat Ekosistem" : "Beranda"}</span>
+              </Link>
+            )}
+
+            <div className="h-4 w-px bg-[#111216]/16" aria-hidden="true" />
+
+            <span className="font-mono text-xs font-bold text-[#111216] truncate">
+              0{step}/06 <span className="text-[#4E5260] font-normal">/ {STEP_LABELS[step - 1]}</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            {hasDraftRestored && !issuedResult && (
+              <div className="flex items-center gap-2 text-[11px] font-mono text-[#8A6208]">
+                <span className="hidden sm:inline">Draf Dipulihkan</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearWizardDraft();
+                    setHasDraftRestored(false);
+                    window.location.reload();
+                  }}
+                  className="underline font-bold text-[#B80D3B] cursor-pointer"
+                  title="Hapus draf dan mulai dari awal"
+                >
+                  Reset
+                </button>
+              </div>
+            )}
+            <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#4E5260]">
+              ESPORT SUMBAR
+            </span>
+          </div>
+        </header>
+
+        {/* Numbered Step Rail */}
+        <div className="px-5 sm:px-8 lg:px-10 py-3 border-b border-[#111216]/10 bg-[#EAE6DC]/60 overflow-x-auto scrollbar-none">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-max">
+            {STEP_LABELS.map((label, idx) => {
+              const sNum = idx + 1;
+              const isActive = sNum === step;
+              const isDone = sNum < step || Boolean(issuedResult);
+              return (
+                <div
+                  key={label}
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-mono ${
+                    isActive
+                      ? "text-[#111216] font-bold"
+                      : isDone
+                      ? "text-[#116B42] font-semibold"
+                      : "text-[#4E5260]"
+                  }`}
+                >
+                  <span
+                    className={`w-5 h-5 rounded-sm inline-flex items-center justify-center text-[10px] font-bold ${
+                      isDone
+                        ? "bg-[#116B42] text-white"
+                        : isActive
+                        ? "bg-[#D91147] text-white"
+                        : "bg-[#111216]/10 text-[#4E5260]"
+                    }`}
+                  >
+                    {isDone ? <Check className="w-3 h-3" /> : `0${sNum}`}
+                  </span>
+                  <span className="hidden sm:inline">{label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Main Form Canvas */}
+        <div className="flex-1 w-full max-w-3xl mx-auto px-5 sm:px-8 lg:px-10 py-7 sm:py-9 flex flex-col">
+          {/* Mobile Live Card Preview Toggle Drawer (Hidden on lg+) */}
+          <div className="block lg:hidden mb-6">
+            <button
+              type="button"
+              onClick={() => setShowMobilePreview(!showMobilePreview)}
+              className="w-full min-h-[46px] px-4 py-3 rounded-lg bg-[#0B0C10] text-[#F7F6F2] flex items-center justify-between text-xs font-bold cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
+                <span>Pratinjau Kartu Live ({completenessScore}%)</span>
+              </span>
+              <span className="font-mono text-[11px] text-[#D8A93A]">
+                {showMobilePreview ? "Tutup" : "Lihat Kartu"}
+              </span>
+            </button>
+            {showMobilePreview && (
+              <div className="mt-2 py-6 px-4 rounded-lg bg-[#0B0C10] flex flex-col items-center">
+                <EsportCard
+                  type={entityType as any}
+                  rarity={rarityTier}
+                  verification="unverified"
+                  data={cardPreviewData}
+                  size="mobile"
+                  interactive={true}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Error Alert */}
+          {errorMessage && (
+            <div
+              role="alert"
+              className="mb-6 p-4 border-l-4 border-[#D92D20] bg-[#FAF9F5] flex items-start gap-2.5 text-xs text-[#B42318]"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span className="font-medium">{errorMessage}</span>
             </div>
           )}
 
-          <span className="text-[11px] font-mono text-white/40">
-            ESPORT SUMBAR™
-          </span>
-        </div>
-      </header>
-
-      {/* ========================================================= */}
-      {/* 2. BODY DUA KOLOM: FORM KIRI (7/12) & KARTU KANAN (5/12) */}
-      {/* ========================================================= */}
-      <main className="w-full flex-1 max-w-7xl mx-auto px-6 py-8">
-        <div className="grid grid-cols-12 gap-8 items-start">
-          {/* ======================================================= */}
-          {/* KOLOM KIRI (7/12): LANGKAH INPUT WIZARD                */}
-          {/* ======================================================= */}
-          <div className="col-span-12 lg:col-span-7 flex flex-col">
-            <div className="p-8 rounded-3xl bg-[#0D1017] border border-white/[0.08] shadow-2xl relative overflow-hidden">
-              {/* Brand top accent bar */}
-              <div className="absolute top-0 inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-brand-pink to-transparent opacity-80" />
-
-              {/* Mobile Live Card Preview Accordion (Hidden on lg+) */}
-              <div className="block lg:hidden mb-6">
-                <button
-                  type="button"
-                  onClick={() => setShowMobilePreview(!showMobilePreview)}
-                  className="w-full p-3.5 rounded-2xl bg-white/[0.04] border border-white/10 flex items-center justify-between text-xs font-heading font-bold text-white hover:bg-white/[0.08] transition-all"
+          {/* Step Content */}
+          <div className="flex-1">
+            <AnimatePresence mode="wait">
+              {/* ========================================================= */}
+              {/* STEP 1: PILIH BIDANG ENTITAS (8 ENTITAS)                  */}
+              {/* ========================================================= */}
+              {step === 1 && (
+                <motion.div
+                  key="step-1"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="flex flex-col"
                 >
-                  <div className="flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#D4AF37]" />
-                    <span>Pratinjau Kartu Identitas Live</span>
-                  </div>
-                  <span className="text-[11px] font-mono text-[#D4AF37]">
-                    {showMobilePreview ? "Tutup ▲" : "Buka Pratinjau ▼"}
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#B80D3B]">
+                    Langkah 01 / Klasifikasi Peran
                   </span>
-                </button>
-                {showMobilePreview && (
-                  <div className="mt-3 p-4 rounded-3xl bg-slate-900/80 border border-white/10 flex justify-center backdrop-blur-xl animate-in fade-in">
-                    <EsportCard
-                      type={entityType as any}
-                      rarity={rarityTier}
-                      verification="unverified"
-                      data={{
-                        esportId: issuedResult?.esportId || "ESP-SB-DRAFT",
-                        displayName: displayName || "Nama Atlet",
-                        ign: attributes.ign || undefined,
-                        region: {
-                          name: selectedRegion.name,
-                          code: selectedRegion.code,
-                        },
-                        game: activeGame.name,
-                        role: attributes.role || undefined,
-                        avatarUrl: avatarUrl || undefined,
-                      }}
-                      size="mobile"
-                      interactive={true}
-                    />
-                  </div>
-                )}
-              </div>
+                  <h1 className="text-3xl sm:text-4xl font-heading font-black uppercase text-[#111216] tracking-tight mt-1">
+                    {isOrgMode ? "Daftarkan Profil Organisasi" : "Pilih Bidang Entitas"}
+                  </h1>
+                  <p className="text-sm text-[#4E5260] mt-2 mb-7 leading-relaxed">
+                    {isOrgMode
+                      ? "Buat profil organisasi (Tim, Komunitas, Venue, Kampus, Sekolah, atau Event Organizer) untuk dikelola melalui akun Anda."
+                      : "Satu akun dapat memiliki 1 profil pribadi (Atlet/Pelatih) sekaligus mengelola profil organisasi."}
+                  </p>
 
-              {/* Error Message Alert */}
-              {errorMessage && (
-                <div className="mb-6 p-4 rounded-2xl bg-red-500/10 border border-red-500/30 flex items-center gap-3 text-xs text-red-400">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {visibleEntityChoices.map((entity) => {
+                      const isEnabled = isEntityTypeEnabled(entity.type);
+                      const isSelected = entityType === entity.type;
+                      const Icon = entity.icon;
 
-              {/* Dynamic Step Content */}
-              <div className="min-h-[420px]">
-                <AnimatePresence mode="wait">
-                  {/* =================================================== */}
-                  {/* LANGKAH 1: PILIH BIDANG (7 PILIHAN)                 */}
-                  {/* =================================================== */}
-                  {step === 1 && (
-                    <motion.div
-                      key="step-1"
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -12 }}
-                      className="flex flex-col"
-                    >
-                      <h2 className="text-2xl font-heading font-bold uppercase text-white tracking-tight mb-1">
-                        {isOrgMode ? "Daftarkan Profil Organisasi" : "Pilih Bidang Entitas"}
-                      </h2>
-                      <p className="text-xs text-[#8E97B4] mb-6">
-                        {isOrgMode
-                          ? "Buat profil organisasi (Tim, Komunitas, Venue, Kampus, atau Sekolah) untuk dikelola melalui akun Anda."
-                          : "Satu akun dapat memiliki 1 profil pribadi (Atlet/Pelatih) sekaligus mengelola profil organisasi."}
-                      </p>
-
-                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                        {visibleEntityChoices.map((entity) => {
-                          const isEnabled = isEntityTypeEnabled(entity.type);
-                          const isSelected = entityType === entity.type;
-                          const Icon = entity.icon;
-
-                          return (
-                            <button
-                              key={entity.type}
-                              type="button"
-                              onClick={() => {
-                                if (isEnabled) {
-                                  setEntityType(entity.type);
-                                }
-                              }}
-                              disabled={!isEnabled}
-                              className={`p-4 rounded-2xl border text-left transition-all relative flex flex-col justify-between min-h-[110px] ${
-                                !isEnabled
-                                  ? "bg-white/[0.02] border-white/[0.05] opacity-50 cursor-not-allowed"
-                                  : isSelected
-                                  ? "bg-[#FF1752]/10 border-[#FF1752] shadow-[0_0_20px_rgba(255,23,82,0.2)]"
-                                  : "bg-[#161A24] border-white/[0.06] hover:border-white/20 hover:bg-[#1A1F2C]"
+                      return (
+                        <button
+                          key={entity.type}
+                          type="button"
+                          onClick={() => {
+                            if (isEnabled) {
+                              setEntityType(entity.type);
+                            }
+                          }}
+                          disabled={!isEnabled}
+                          className={`p-4 rounded-lg border text-left transition-all flex flex-col justify-between min-h-[116px] cursor-pointer ${
+                            !isEnabled
+                              ? "bg-[#EAE6DC]/60 border-[#111216]/10 opacity-50 cursor-not-allowed"
+                              : isSelected
+                              ? "bg-[#111216] border-[#D91147] border-2 text-[#FAF9F5]"
+                              : "bg-[#FAF9F5] border-[#111216]/16 text-[#111216] hover:border-[#111216]"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 mb-3">
+                            <span
+                              className={`w-8 h-8 rounded-md flex items-center justify-center ${
+                                isSelected
+                                  ? "bg-[#D91147] text-white"
+                                  : "bg-[#F3F0E8] text-[#111216]"
                               }`}
                             >
-                              <div className="flex items-center justify-between mb-3">
-                                <div className={`w-8 h-8 rounded-xl flex items-center justify-center ${
-                                  isSelected ? "bg-[#FF1752] text-white" : "bg-white/5 text-white/70"
-                                }`}>
-                                  <Icon className="w-4 h-4" />
-                                </div>
-                                {isSelected ? (
-                                  <div className="w-5 h-5 rounded-full bg-[#FF1752] flex items-center justify-center text-white">
-                                    <Check className="w-3 h-3 stroke-[3]" />
-                                  </div>
-                                ) : (
-                                  <span className="text-[10px] font-mono text-white/40">
-                                    {entity.code}
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="text-base font-heading font-black text-white">
-                                {entity.label}
-                              </div>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </motion.div>
-                  )}
-
-                  {/* =================================================== */}
-                  {/* LANGKAH 2: TANGGAL LAHIR & PERLINDUNGAN ANAK        */}
-                  {/* =================================================== */}
-                  {step === 2 && (
-                    <motion.div
-                      key="step-2"
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -12 }}
-                      className="flex flex-col"
-                    >
-                      {entityType === "player" || entityType === "coach" ? (
-                        <>
-                          <h2 className="text-2xl font-heading font-black text-white tracking-tight mb-1">
-                            Tanggal Lahir
-                          </h2>
-                          <p className="text-xs text-white/50 mb-6">
-                            Diperlukan untuk pembagian divisi usia kompetisi (Senior / Junior) dan perlindungan data pribadi.
-                          </p>
-
-                          <div className="p-5 rounded-2xl bg-[#161A24] border border-white/[0.08] mb-5">
-                            <label className="block text-[11px] font-mono uppercase tracking-wider text-white/60 mb-2">
-                              Pilih Tanggal Lahir Atlet
-                            </label>
-                            <input
-                              type="date"
-                              value={birthDate}
-                              onChange={(e) => setBirthDate(e.target.value)}
-                              className="w-full h-12 bg-[#0A0C13] border border-white/10 rounded-xl px-4 text-sm font-mono text-white outline-none focus:border-[#D4AF37] cursor-pointer"
-                            />
+                              <Icon className="w-4 h-4" />
+                            </span>
+                            {isSelected ? (
+                              <span className="w-5 h-5 rounded-full bg-[#D91147] flex items-center justify-center text-white">
+                                <Check className="w-3 h-3 stroke-[3]" />
+                              </span>
+                            ) : (
+                              <span className="text-[10px] font-mono font-bold text-[#4E5260]">
+                                {entity.code}
+                              </span>
+                            )}
                           </div>
 
-                          {/* Under 18 Guardian Consent Flow */}
-                          {isUnder18 && (
-                            <motion.div
-                              initial={{ opacity: 0, height: 0 }}
-                              animate={{ opacity: 1, height: "auto" }}
-                              className="p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col gap-3"
+                          <div>
+                            <div
+                              className={`text-[10px] font-mono uppercase tracking-wider ${
+                                isSelected ? "text-[#D8A93A]" : "text-[#4E5260]"
+                              }`}
                             >
-                              <div className="flex items-center gap-2 text-xs font-heading font-black text-amber-300">
-                                <ShieldCheck className="w-4 h-4 text-amber-400" />
-                                <span>Persetujuan Orang Tua / Wali (Usia &lt; 18 Tahun)</span>
-                              </div>
-                              <p className="text-[11px] text-white/70 leading-relaxed">
-                                Untuk perlindungan data pribadi pendaftar di bawah usia 18 tahun, pendaftaran atlet wajib menyertakan izin tertulis wali. Foto profil akan disembunyikan secara default.
-                              </p>
+                              {entity.category}
+                            </div>
+                            <div className="text-base font-heading font-black uppercase tracking-wide leading-tight mt-0.5">
+                              {entity.label}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
 
-                              <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mt-1">
-                                <div>
-                                  <label className="block text-[10px] font-mono text-white/60 mb-1">
-                                    Nama Orang Tua / Wali <span className="text-red-400">*</span>
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={guardianName}
-                                    onChange={(e) => setGuardianName(e.target.value)}
-                                    placeholder="Nama lengkap wali"
-                                    className="w-full h-10 bg-[#0A0C13] border border-white/10 rounded-xl px-3 text-xs text-white outline-none focus:border-amber-400"
-                                  />
-                                </div>
-                                <div>
-                                  <label className="block text-[10px] font-mono text-white/60 mb-1">
-                                    Nomor Telepon / WhatsApp <span className="text-red-400">*</span>
-                                  </label>
-                                  <input
-                                    type="text"
-                                    value={guardianContact}
-                                    onChange={(e) => setGuardianContact(e.target.value)}
-                                    placeholder="0812xxxxxxxx"
-                                    className="w-full h-10 bg-[#0A0C13] border border-white/10 rounded-xl px-3 text-xs text-white outline-none focus:border-amber-400"
-                                  />
-                                </div>
-                              </div>
+              {/* ========================================================= */}
+              {/* STEP 2: TANGGAL LAHIR & PERLINDUNGAN ANAK / TAHUN BERDIRI */}
+              {/* ========================================================= */}
+              {step === 2 && (
+                <motion.div
+                  key="step-2"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="flex flex-col"
+                >
+                  {entityType === "player" || entityType === "coach" ? (
+                    <>
+                      <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#B80D3B]">
+                        Langkah 02 / Verifikasi Divisi Usia
+                      </span>
+                      <h2 className="text-3xl font-heading font-black uppercase text-[#111216] tracking-tight mt-1">
+                        Tanggal Lahir
+                      </h2>
+                      <p className="text-sm text-[#4E5260] mt-2 mb-6 leading-relaxed">
+                        Diperlukan untuk pembagian divisi usia kompetisi (Senior / Junior) dan
+                        perlindungan data pribadi sesuai UU PDP.
+                      </p>
 
-                              <label className="flex items-start gap-3 mt-2 cursor-pointer">
-                                <input
-                                  type="checkbox"
-                                  checked={guardianConsent}
-                                  onChange={(e) => setGuardianConsent(e.target.checked)}
-                                  className="w-4 h-4 mt-0.5 rounded border-white/20 accent-[#D4AF37]"
-                                />
-                                <span className="text-[11px] text-white/80 leading-normal">
-                                  Saya menyatakan bahwa orang tua/wali telah memberikan persetujuan tertulis untuk pendaftaran profil identitas atlet digital ini (Syarat &amp; Ketentuan v1.0-2026).
-                                </span>
-                              </label>
-                            </motion.div>
-                          )}
-                        </>
-                      ) : (
-                        <>
-                          <h2 className="text-2xl font-heading font-black text-white tracking-tight mb-1">
-                            Tahun Berdiri &amp; Wilayah
-                          </h2>
-                          <p className="text-xs text-white/50 mb-6">
-                            Lembaga, komunitas, dan venue memerlukan verifikasi tahun beroperasi dan wilayah domisili.
+                      <div className="pb-6 border-b border-[#111216]/14 mb-6">
+                        <label
+                          htmlFor="wizard-birthdate"
+                          className="block text-xs font-mono font-bold uppercase tracking-wider text-[#4E5260] mb-2"
+                        >
+                          Pilih Tanggal Lahir {entityType === "coach" ? "Pelatih" : "Atlet"}
+                        </label>
+                        <input
+                          id="wizard-birthdate"
+                          type="date"
+                          value={birthDate}
+                          onChange={(e) => setBirthDate(e.target.value)}
+                          className="w-full h-12 bg-[#FAF9F5] border border-[#111216]/20 rounded-lg px-4 text-sm font-mono text-[#111216] outline-none focus:border-[#D91147] cursor-pointer"
+                        />
+                      </div>
+
+                      {isUnder18 && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          className="p-5 border-l-4 border-[#8A6208] bg-[#FAF9F5] flex flex-col gap-4"
+                        >
+                          <div className="flex items-center gap-2 text-xs font-heading font-black uppercase tracking-wide text-[#8A6208]">
+                            <ShieldCheck className="w-4 h-4 shrink-0" />
+                            <span>Persetujuan Orang Tua / Wali (Usia &lt; 18 Tahun)</span>
+                          </div>
+                          <p className="text-xs text-[#4E5260] leading-relaxed">
+                            Untuk perlindungan data pribadi pendaftar di bawah usia 18 tahun,
+                            pendaftaran atlet wajib menyertakan izin tertulis wali. Foto profil akan
+                            disembunyikan secara default pada direktori publik.
                           </p>
 
-                          <div className="p-5 rounded-2xl bg-[#161A24] border border-white/[0.08] flex flex-col gap-4">
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                             <div>
-                              <label className="block text-[11px] font-mono uppercase tracking-wider text-white/60 mb-2">
-                                Tahun Berdiri / Mulai Beroperasi
+                              <label className="block text-[11px] font-mono font-bold text-[#4E5260] mb-1.5">
+                                Nama Orang Tua / Wali <span className="text-[#B80D3B]">*</span>
                               </label>
                               <input
-                                type="number"
-                                min={1990}
-                                max={new Date().getFullYear()}
-                                value={attributes.founded_year || 2022}
-                                onChange={(e) =>
-                                  setAttributes((prev) => ({
-                                    ...prev,
-                                    founded_year: parseInt(e.target.value, 10),
-                                  }))
-                                }
-                                className="w-full h-12 bg-[#0A0C13] border border-white/10 rounded-xl px-4 text-sm font-mono text-white outline-none focus:border-[#D4AF37]"
+                                type="text"
+                                value={guardianName}
+                                onChange={(e) => setGuardianName(e.target.value)}
+                                placeholder="Nama lengkap wali"
+                                className="w-full h-11 bg-white border border-[#111216]/20 rounded-lg px-3.5 text-xs text-[#111216] outline-none focus:border-[#D91147]"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[11px] font-mono font-bold text-[#4E5260] mb-1.5">
+                                Nomor Telepon / WhatsApp <span className="text-[#B80D3B]">*</span>
+                              </label>
+                              <input
+                                type="text"
+                                value={guardianContact}
+                                onChange={(e) => setGuardianContact(e.target.value)}
+                                placeholder="0812xxxxxxxx"
+                                className="w-full h-11 bg-white border border-[#111216]/20 rounded-lg px-3.5 text-xs font-mono text-[#111216] outline-none focus:border-[#D91147]"
                               />
                             </div>
                           </div>
-                        </>
-                      )}
-                    </motion.div>
-                  )}
 
-                  {/* =================================================== */}
-                  {/* LANGKAH 3: IDENTITAS & ATRIBUT KHUSUS BIDANG        */}
-                  {/* =================================================== */}
-                  {step === 3 && (
-                    <motion.div
-                      key="step-3"
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -12 }}
-                      className="flex flex-col"
-                    >
-                      <h2 className="text-2xl font-heading font-black text-white tracking-tight mb-1">
-                        Identitas &amp; Atribut
+                          <div>
+                            <label className="block text-[11px] font-mono font-bold text-[#4E5260] mb-1.5">
+                              Hubungan dengan Pendaftar
+                            </label>
+                            <select
+                              value={guardianRelationship}
+                              onChange={(e) => setGuardianRelationship(e.target.value)}
+                              className="w-full h-11 bg-white border border-[#111216]/20 rounded-lg px-3.5 text-xs text-[#111216] outline-none focus:border-[#D91147] cursor-pointer"
+                            >
+                              <option value="Orang Tua Kandung">Orang Tua Kandung</option>
+                              <option value="Wali Resmi">Wali Resmi</option>
+                              <option value="Guru / Pembina Sekolah">Guru / Pembina Sekolah</option>
+                            </select>
+                          </div>
+
+                          <label className="flex items-start gap-3 pt-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={guardianConsent}
+                              onChange={(e) => setGuardianConsent(e.target.checked)}
+                              className="w-4 h-4 mt-0.5 rounded accent-[#D91147] shrink-0"
+                            />
+                            <span className="text-xs text-[#111216] leading-relaxed">
+                              Saya menyatakan bahwa orang tua/wali telah memberikan persetujuan
+                              tertulis untuk pendaftaran profil identitas atlet digital ini (Syarat
+                              &amp; Ketentuan v1.0-2026).
+                            </span>
+                          </label>
+                        </motion.div>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#B80D3B]">
+                        Langkah 02 / Riwayat Organisasi
+                      </span>
+                      <h2 className="text-3xl font-heading font-black uppercase text-[#111216] tracking-tight mt-1">
+                        Tahun Berdiri &amp; Domisili
                       </h2>
-                      <p className="text-xs text-white/50 mb-5">
-                        Isi data {entityDef.singularLabel.toLowerCase()} Anda untuk pembuatan kartu digital.
+                      <p className="text-sm text-[#4E5260] mt-2 mb-6 leading-relaxed">
+                        Organisasi, komunitas, venue, dan EO memerlukan catatan tahun mulai
+                        beroperasi sebagai bagian dari kredensial kartu.
                       </p>
 
-                      {/* Nama Tampil & Wilayah */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
-                        <div>
-                          <label className="block text-[11px] font-mono uppercase tracking-wider text-white/60 mb-1.5">
-                            Nama Lengkap / Tampilan <span className="text-red-400">*</span>
-                          </label>
-                          <input
-                            type="text"
-                            value={displayName}
-                            onChange={(e) => setDisplayName(e.target.value)}
-                            placeholder={
-                              entityType === "team"
-                                ? "Contoh: Singkarak Legion Esports"
-                                : entityType === "school"
-                                ? "Contoh: SMAN 1 Padang (Ekskul Esport)"
-                                : entityType === "campus"
-                                ? "Contoh: UKM Esport Universitas Andalas"
-                                : entityType === "coach"
-                                ? "Contoh: Hendra Pratama, S.Pd"
-                                : entityType === "venue"
-                                ? "Contoh: Marawa Gaming Arena"
-                                : entityType === "community"
-                                ? "Contoh: Komunitas Esport Bukittinggi"
-                                : "Contoh: Fikri Alamsyah Putra"
-                            }
-                            maxLength={100}
-                            className="w-full h-11 bg-[#161A24] border border-white/[0.08] focus:border-[#D4AF37] rounded-xl px-3.5 text-xs text-white placeholder-white/30 outline-none"
+                      <div>
+                        <label
+                          htmlFor="wizard-founded-year"
+                          className="block text-xs font-mono font-bold uppercase tracking-wider text-[#4E5260] mb-2"
+                        >
+                          Tahun Berdiri / Mulai Beroperasi
+                        </label>
+                        <input
+                          id="wizard-founded-year"
+                          type="number"
+                          min={1990}
+                          max={new Date().getFullYear()}
+                          value={attributes.founded_year || 2022}
+                          onChange={(e) =>
+                            setAttributes((prev) => ({
+                              ...prev,
+                              founded_year: parseInt(e.target.value, 10),
+                            }))
+                          }
+                          className="w-full h-12 bg-[#FAF9F5] border border-[#111216]/20 rounded-lg px-4 text-sm font-mono text-[#111216] outline-none focus:border-[#D91147]"
+                        />
+                      </div>
+                    </>
+                  )}
+                </motion.div>
+              )}
+
+              {/* ========================================================= */}
+              {/* STEP 3: IDENTITAS & ATRIBUT KHUSUS BIDANG                 */}
+              {/* ========================================================= */}
+              {step === 3 && (
+                <motion.div
+                  key="step-3"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="flex flex-col"
+                >
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#B80D3B]">
+                    Langkah 03 / Data Utama Entitas
+                  </span>
+                  <h2 className="text-3xl font-heading font-black uppercase text-[#111216] tracking-tight mt-1">
+                    Identitas &amp; Atribut
+                  </h2>
+                  <p className="text-sm text-[#4E5260] mt-2 mb-6 leading-relaxed">
+                    Isi data {entityDef.singularLabel.toLowerCase()} Anda. Kartu pratinjau di sisi
+                    kanan akan langsung diperbarui secara real-time.
+                  </p>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mb-5 pb-5 border-b border-[#111216]/14">
+                    <div>
+                      <label className="block text-[11px] font-mono font-semibold uppercase tracking-wider text-[#4E5260] mb-1.5">
+                        Nama Lengkap / Tampilan <span className="text-[#B80D3B]">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={displayName}
+                        onChange={(e) => setDisplayName(e.target.value)}
+                        placeholder={
+                          entityType === "team"
+                            ? "Contoh: Singkarak Legion Esports"
+                            : entityType === "school"
+                            ? "Contoh: SMAN 1 Padang (Ekskul Esport)"
+                            : entityType === "campus"
+                            ? "Contoh: UKM Esport Universitas Andalas"
+                            : entityType === "coach"
+                            ? "Contoh: Hendra Pratama, S.Pd"
+                            : entityType === "venue"
+                            ? "Contoh: Marawa Gaming Arena"
+                            : entityType === "community"
+                            ? "Contoh: Komunitas Esport Bukittinggi"
+                            : entityType === "organizer"
+                            ? "Contoh: Ranah Minang Championship EO"
+                            : "Contoh: Fikri Alamsyah Putra"
+                        }
+                        maxLength={100}
+                        className="w-full h-11 bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#D91147] rounded-lg px-3.5 text-xs text-[#111216] placeholder:text-[#666A78] outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-mono font-semibold uppercase tracking-wider text-[#4E5260] mb-1.5">
+                        Domisili Wilayah (Sumatera Barat) <span className="text-[#B80D3B]">*</span>
+                      </label>
+                      <select
+                        value={regionCode}
+                        onChange={(e) => setRegionCode(e.target.value)}
+                        className="w-full h-11 bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#D91147] rounded-lg px-3.5 text-xs text-[#111216] outline-none cursor-pointer"
+                      >
+                        {REGIONS_DETAIL.map((r) => (
+                          <option key={r.code} value={r.code} className="bg-[#FAF9F5] text-[#111216]">
+                            {r.name} ({r.code})
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <DynamicEntityFields
+                    entityType={entityType}
+                    attributes={attributes}
+                    onChange={(key, val) => setAttributes((prev) => ({ ...prev, [key]: val }))}
+                    bio={bio}
+                    onBioChange={setBio}
+                    tone="light"
+                  />
+                </motion.div>
+              )}
+
+              {/* ========================================================= */}
+              {/* STEP 4: FOTO / LOGO                                       */}
+              {/* ========================================================= */}
+              {step === 4 && (
+                <motion.div
+                  key="step-4"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="flex flex-col"
+                >
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#B80D3B]">
+                    Langkah 04 / Identitas Visual
+                  </span>
+                  <h2 className="text-3xl font-heading font-black uppercase text-[#111216] tracking-tight mt-1">
+                    {entityType === "team" ||
+                    entityType === "community" ||
+                    entityType === "campus" ||
+                    entityType === "school" ||
+                    entityType === "organizer"
+                      ? "Unggah Logo Resmi"
+                      : entityType === "venue"
+                      ? "Unggah Foto Sampul & Logo"
+                      : "Foto Profil Atlet"}
+                  </h2>
+                  <p className="text-sm text-[#4E5260] mt-2 mb-6 leading-relaxed">
+                    Potong dan sesuaikan gambar untuk kartu digital 5:7. Gambar dikonversi otomatis
+                    ke WebP tanpa metadata lokasi GPS.
+                  </p>
+
+                  <div className="py-8 px-6 border-y border-[#111216]/14 bg-[#FAF9F5] flex flex-col sm:flex-row items-center gap-6 mb-5">
+                    <div className="relative shrink-0">
+                      {avatarUrl ? (
+                        <div className="w-28 h-36 rounded-lg overflow-hidden border-2 border-[#111216] relative group">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={avatarUrl}
+                            alt="Foto Profil"
+                            className="w-full h-full object-cover"
                           />
                         </div>
-
-                        <div>
-                          <label className="block text-[11px] font-mono uppercase tracking-wider text-white/60 mb-1.5">
-                            Domisili Wilayah (Sumatera Barat) <span className="text-red-400">*</span>
-                          </label>
-                          <select
-                            value={regionCode}
-                            onChange={(e) => setRegionCode(e.target.value)}
-                            className="w-full h-11 bg-[#161A24] border border-white/[0.08] focus:border-[#D4AF37] rounded-xl px-3.5 text-xs text-white outline-none cursor-pointer"
-                          >
-                            {REGIONS_DETAIL.map((r) => (
-                              <option key={r.code} value={r.code} className="bg-[#161A24]">
-                                {r.name} ({r.code})
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      </div>
-
-                      {/* Formulir Dinamis Berdasarkan Entitas */}
-                      <DynamicEntityFields
-                        entityType={entityType}
-                        attributes={attributes}
-                        onChange={(key, val) =>
-                          setAttributes((prev) => ({ ...prev, [key]: val }))
-                        }
-                        bio={bio}
-                        onBioChange={setBio}
-                      />
-                    </motion.div>
-                  )}
-
-                  {/* =================================================== */}
-                  {/* LANGKAH 4: FOTO / LOGO (UNGGAH DENGAN CROP REAL)    */}
-                  {/* =================================================== */}
-                  {step === 4 && (
-                    <motion.div
-                      key="step-4"
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -12 }}
-                      className="flex flex-col"
-                    >
-                      <h2 className="text-2xl font-heading font-black text-white tracking-tight mb-1">
-                        {entityType === "team" || entityType === "community" || entityType === "campus" || entityType === "school"
-                          ? "Unggah Logo"
-                          : entityType === "venue"
-                          ? "Unggah Foto Sampul & Logo"
-                          : "Foto Profil Atlet"}
-                      </h2>
-                      <p className="text-xs text-white/50 mb-5">
-                        Potong dan sesuaikan foto dengan rasio kartu digital. Gambar akan dikonversi ke WebP otomatis tanpa metadata lokasi.
-                      </p>
-
-                      {/* Area Unggah & Tampilan Foto Saat Ini */}
-                      <div className="p-6 rounded-2xl bg-[#161A24] border border-white/[0.08] flex flex-col items-center justify-center gap-4 mb-4">
-                        <div className="relative">
-                          {avatarUrl ? (
-                            <div className="w-32 h-40 rounded-2xl overflow-hidden border-2 border-[#D4AF37] shadow-xl relative group">
-                              {/* eslint-disable-next-line @next/next/no-img-element */}
-                              <img src={avatarUrl} alt="Foto Profil" className="w-full h-full object-cover" />
-                              <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setCropperType(getEntityCropperType());
-                                    setCropperOpen(true);
-                                  }}
-                                  className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#07080C] text-[11px] font-bold"
-                                >
-                                  Ganti
-                                </button>
-                              </div>
-                            </div>
-                          ) : (
-                            <InitialsAvatar
-                              name={displayName}
-                              entityType={entityType}
-                              size="xl"
-                              isMinorProtected={isUnder18 && !privacy.fotoPublik}
-                            />
-                          )}
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCropperType(getEntityCropperType());
-                              setCropperOpen(true);
-                            }}
-                            className="px-5 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#07080C] text-xs font-heading font-black uppercase tracking-wider flex items-center gap-2 shadow-lg transition-all"
-                          >
-                            <Upload className="w-4 h-4" />
-                            <span>{avatarUrl ? "Ganti Foto" : "Unggah & Potong Foto"}</span>
-                          </button>
-
-                          {avatarUrl && (
-                            <button
-                              type="button"
-                              onClick={() => setAvatarUrl("")}
-                              className="px-3 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 hover:border-white/20 text-xs font-mono text-white/60 hover:text-white transition-all"
-                            >
-                              Gunakan Avatar Inisial
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      {/* Catatan Privasi Foto untuk Atlet <18 */}
-                      {isUnder18 && (
-                        <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-xs text-amber-300">
-                          <Lock className="w-4 h-4 shrink-0 text-amber-400" />
-                          <span>
-                            <strong>Perlindungan Anak:</strong> Karena atlet berusia di bawah 18 tahun, foto tidak akan ditampilkan secara publik kecuali jika Anda mengaktifkannya pada langkah Privasi.
-                          </span>
-                        </div>
+                      ) : (
+                        <InitialsAvatar
+                          name={displayName}
+                          entityType={entityType}
+                          size="xl"
+                          isMinorProtected={isUnder18 && !privacy.fotoPublik}
+                        />
                       )}
-                    </motion.div>
-                  )}
+                    </div>
 
-                  {/* =================================================== */}
-                  {/* LANGKAH 5: PRIVASI DATA (TOGGLE DENGAN DEFAULT AMAN)*/}
-                  {/* =================================================== */}
-                  {step === 5 && (
-                    <motion.div
-                      key="step-5"
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -12 }}
-                      className="flex flex-col"
-                    >
-                      <div className="flex items-center justify-between mb-1">
-                        <h2 className="text-2xl font-heading font-black text-white tracking-tight">
-                          Privasi Data
-                        </h2>
-                        {/* Toggle Mode Pratinjau Kartu */}
-                        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#161A24] border border-white/[0.08]">
-                          <button
-                            type="button"
-                            onClick={() => setPreviewMode("owner")}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-mono transition-all ${
-                              previewMode === "owner"
-                                ? "bg-[#D4AF37] text-[#07080C] font-bold"
-                                : "text-white/60 hover:text-white"
-                            }`}
-                          >
-                            Tampilan Anda
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setPreviewMode("public")}
-                            className={`px-2.5 py-1 rounded-lg text-[10px] font-mono transition-all ${
-                              previewMode === "public"
-                                ? "bg-emerald-500 text-white font-bold"
-                                : "text-white/60 hover:text-white"
-                            }`}
-                          >
-                            Tampilan Publik
-                          </button>
-                        </div>
+                    <div className="flex flex-col items-center sm:items-start text-center sm:text-left gap-3">
+                      <div className="text-sm font-bold text-[#111216]">
+                        {avatarUrl ? "Foto Siap Dipasang di Kartu" : "Belum Ada Foto Terpasang"}
                       </div>
-                      <p className="text-xs text-white/50 mb-5">
-                        Kontrol data mana yang dapat dilihat oleh publik dan pengunjung direktori ESPORT SUMBAR™.
+                      <p className="text-xs text-[#4E5260] max-w-sm leading-relaxed">
+                        Gunakan potret jelas (atlet/pelatih) atau emblem berlatar bersih untuk
+                        organisasi. Anda tetap bisa melewati tahap ini dan menggantinya nanti.
                       </p>
+                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCropperType(getEntityCropperType());
+                            setCropperOpen(true);
+                          }}
+                          className="min-h-[44px] px-5 py-2.5 rounded-lg bg-[#111216] hover:bg-[#D91147] text-[#FAF9F5] text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors cursor-pointer"
+                        >
+                          <Upload className="w-4 h-4" />
+                          <span>{avatarUrl ? "Ganti Foto" : "Unggah & Potong Foto"}</span>
+                        </button>
 
-                      <div className="flex flex-col gap-2.5 mb-4">
-                        {[
-                          {
-                            key: "kontak",
-                            label: "Nomor Kontak & WhatsApp",
-                            desc: "Hanya terlihat oleh Admin Verifikator Wilayah jika privat.",
-                            isPublic: privacy.kontak,
-                          },
-                          {
-                            key: "tglLahir",
-                            label: "Tanggal Lahir & Usia Spesifik",
-                            desc: "Publik hanya melihat kategori divisi (Junior / Senior).",
-                            isPublic: privacy.tglLahir,
-                          },
-                          {
-                            key: "statistik",
-                            label: "Statistik Pertandingan & Riwayat",
-                            desc: "Menampilkan prestasi dan rekam jejak turnamen.",
-                            isPublic: privacy.statistik,
-                          },
-                          ...(isUnder18
-                            ? [
-                                {
-                                  key: "fotoPublik",
-                                  label: "Tampilkan Foto di Profil Publik",
-                                  desc: "Memerlukan persetujuan wali untuk tampil di direktori.",
-                                  isPublic: privacy.fotoPublik,
-                                },
-                              ]
-                            : []),
-                        ].map((item) => (
-                          <div
-                            key={item.key}
-                            className="p-3.5 rounded-xl bg-[#161A24] border border-white/[0.06] flex items-center justify-between"
+                        {avatarUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setAvatarUrl("")}
+                            className="min-h-[44px] px-4 py-2 rounded-lg border border-[#111216]/20 hover:border-[#111216] text-xs font-semibold text-[#4E5260] hover:text-[#111216] transition-colors cursor-pointer"
                           >
-                            <div className="flex items-center gap-3">
-                              {item.isPublic ? (
-                                <Eye className="w-4 h-4 text-emerald-400 shrink-0" />
-                              ) : (
-                                <Lock className="w-4 h-4 text-amber-400 shrink-0" />
-                              )}
-                              <div>
-                                <div className="text-xs font-semibold text-white">{item.label}</div>
-                                <div className="text-[10px] font-mono text-white/40">{item.desc}</div>
-                              </div>
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPrivacy((prev) => ({
-                                  ...prev,
-                                  [item.key]: !prev[item.key as keyof typeof privacy],
-                                }))
-                              }
-                              className={`px-3 py-1 rounded-lg text-[11px] font-mono font-bold transition-all border ${
-                                item.isPublic
-                                  ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-                                  : "bg-amber-500/10 border-amber-500/30 text-amber-400"
-                              }`}
-                            >
-                              {item.isPublic ? "PUBLIK" : "PRIVAT"}
-                            </button>
-                          </div>
-                        ))}
+                            Gunakan Inisial
+                          </button>
+                        )}
                       </div>
-                    </motion.div>
-                  )}
+                    </div>
+                  </div>
 
-                  {/* =================================================== */}
-                  {/* LANGKAH 6: TINJAU & TERBITKAN PROFIL                */}
-                  {/* =================================================== */}
-                  {step === 6 && (
-                    <motion.div
-                      key="step-6"
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -12 }}
-                      className="flex flex-col"
-                    >
-                      <h2 className="text-2xl font-heading font-black text-white tracking-tight mb-1">
+                  {isUnder18 && (
+                    <div className="p-4 border-l-4 border-[#8A6208] bg-[#FAF9F5] flex items-start gap-3 text-xs text-[#4E5260]">
+                      <Lock className="w-4 h-4 shrink-0 text-[#8A6208] mt-0.5" />
+                      <span>
+                        <strong className="text-[#111216]">Perlindungan Anak:</strong> Karena atlet
+                        berusia di bawah 18 tahun, foto tidak akan ditampilkan secara publik kecuali
+                        Anda mengaktifkannya pada langkah Privasi Data.
+                      </span>
+                    </div>
+                  )}
+                </motion.div>
+              )}
+
+              {/* ========================================================= */}
+              {/* STEP 5: PRIVASI DATA (UU PDP)                             */}
+              {/* ========================================================= */}
+              {step === 5 && (
+                <motion.div
+                  key="step-5"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="flex flex-col"
+                >
+                  <div className="flex flex-wrap items-end justify-between gap-4 mb-2">
+                    <div>
+                      <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#B80D3B]">
+                        Langkah 05 / Kontrol UU PDP
+                      </span>
+                      <h2 className="text-3xl font-heading font-black uppercase text-[#111216] tracking-tight mt-1">
+                        Privasi Data
+                      </h2>
+                    </div>
+
+                    {/* Architectural Underline Mode Toggle */}
+                    <div className="flex items-center gap-4 border-b border-[#111216]/16">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewMode("owner")}
+                        className={`pb-2 text-xs font-mono font-bold border-b-2 -mb-[1px] transition-colors cursor-pointer ${
+                          previewMode === "owner"
+                            ? "border-[#D91147] text-[#111216]"
+                            : "border-transparent text-[#4E5260] hover:text-[#111216]"
+                        }`}
+                      >
+                        Tampilan Anda
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPreviewMode("public")}
+                        className={`pb-2 text-xs font-mono font-bold border-b-2 -mb-[1px] transition-colors cursor-pointer ${
+                          previewMode === "public"
+                            ? "border-[#D91147] text-[#111216]"
+                            : "border-transparent text-[#4E5260] hover:text-[#111216]"
+                        }`}
+                      >
+                        Tampilan Publik
+                      </button>
+                    </div>
+                  </div>
+                  <p className="text-sm text-[#4E5260] mb-6 leading-relaxed">
+                    Kontrol data mana yang terlihat oleh pengunjung direktori publik ESPORT SUMBAR.
+                  </p>
+
+                  <div className="border-y border-[#111216]/14 divide-y divide-[#111216]/12">
+                    {[
+                      {
+                        key: "kontak",
+                        label: "Nomor Kontak & WhatsApp",
+                        desc: "Hanya terlihat oleh Admin Verifikator jika disetel privat.",
+                        isPublic: privacy.kontak,
+                      },
+                      {
+                        key: "tglLahir",
+                        label: "Tanggal Lahir & Usia Spesifik",
+                        desc: "Publik hanya melihat kategori divisi (Junior / Senior).",
+                        isPublic: privacy.tglLahir,
+                      },
+                      {
+                        key: "statistik",
+                        label: "Statistik Pertandingan & Riwayat",
+                        desc: "Menampilkan prestasi, ESBR rating, dan rekam jejak turnamen.",
+                        isPublic: privacy.statistik,
+                      },
+                      ...(isUnder18
+                        ? [
+                            {
+                              key: "fotoPublik",
+                              label: "Tampilkan Foto di Profil Publik",
+                              desc: "Memerlukan persetujuan wali untuk tampil di direktori.",
+                              isPublic: privacy.fotoPublik,
+                            },
+                          ]
+                        : []),
+                    ].map((item) => (
+                      <div
+                        key={item.key}
+                        className="py-4 flex items-center justify-between gap-4"
+                      >
+                        <div className="flex items-start gap-3">
+                          {item.isPublic ? (
+                            <Eye className="w-4 h-4 text-[#116B42] shrink-0 mt-0.5" />
+                          ) : (
+                            <Lock className="w-4 h-4 text-[#8A6208] shrink-0 mt-0.5" />
+                          )}
+                          <div>
+                            <div className="text-sm font-bold text-[#111216]">{item.label}</div>
+                            <div className="text-xs text-[#4E5260] mt-0.5">{item.desc}</div>
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPrivacy((prev) => ({
+                              ...prev,
+                              [item.key]: !prev[item.key as keyof typeof privacy],
+                            }))
+                          }
+                          className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-[11px] font-mono font-bold transition-colors border cursor-pointer shrink-0 ${
+                            item.isPublic
+                              ? "bg-[#116B42] border-[#116B42] text-white"
+                              : "bg-[#FAF9F5] border-[#8A6208]/40 text-[#8A6208]"
+                          }`}
+                        >
+                          {item.isPublic ? "PUBLIK" : "PRIVAT"}
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+
+              {/* ========================================================= */}
+              {/* STEP 6: TINJAU & TERBITKAN + POST-ISSUANCE LAUNCHPAD      */}
+              {/* ========================================================= */}
+              {step === 6 && (
+                <motion.div
+                  key="step-6"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -10 }}
+                  className="flex flex-col"
+                >
+                  {!issuedResult ? (
+                    <>
+                      <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#B80D3B]">
+                        Langkah 06 / Penerbitan Resmi
+                      </span>
+                      <h2 className="text-3xl font-heading font-black uppercase text-[#111216] tracking-tight mt-1">
                         Tinjau &amp; Terbitkan
                       </h2>
-                      <p className="text-xs text-white/50 mb-5">
-                        Pastikan seluruh identitas sudah benar. ESPORT ID akan diterbitkan seketika ke database.
+                      <p className="text-sm text-[#4E5260] mt-2 mb-6 leading-relaxed">
+                        Pastikan seluruh identitas sudah benar. Nomor seri ESPORT ID akan diterbitkan
+                        langsung ke basis data resmi Sumatera Barat.
                       </p>
 
-                      {/* Skor Kelengkapan & Rarity Tier Live */}
-                      <div className="p-4 rounded-2xl bg-gradient-to-r from-[#D4AF37]/15 via-white/[0.02] to-transparent border border-[#D4AF37]/30 mb-5 flex items-center justify-between">
+                      {/* Completeness Hairline Strip */}
+                      <div className="py-4 px-5 bg-[#0B0C10] text-[#F7F6F2] rounded-lg mb-6 flex items-center justify-between gap-4">
                         <div>
                           <div className="flex items-center gap-2">
-                            <Trophy className="w-4 h-4 text-[#D4AF37]" />
-                            <span className="text-xs font-heading font-black text-white uppercase">
-                              Tier Terbitan: {rarityTier.toUpperCase()}
+                            <Trophy className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
+                            <span className="text-xs font-heading font-black uppercase tracking-wider">
+                              Tier Awal: {rarityTier.toUpperCase()}
                             </span>
                           </div>
-                          <p className="text-[11px] text-white/60 mt-0.5">
-                            Skor kelengkapan data: {completenessScore}%
+                          <p className="text-xs text-[#A8ABB6] mt-0.5">
+                            Kelengkapan data: <strong className="text-[#F7F6F2]">{completenessScore}%</strong>
                           </p>
                         </div>
-                        <div className="w-24 h-2 bg-white/10 rounded-full overflow-hidden">
+                        <div className="w-28 h-2 bg-white/12 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-gradient-to-r from-[#AA7C11] to-[#D4AF37]"
+                            className="h-full bg-[#D8A93A]"
                             style={{ width: `${completenessScore}%` }}
                           />
                         </div>
                       </div>
 
-                      {/* Summary Data Box */}
-                      <div className="grid grid-cols-2 gap-3 text-xs mb-5">
-                        <div className="p-3 rounded-xl bg-[#161A24] border border-white/[0.06]">
-                          <span className="text-[10px] font-mono text-white/40 block">Nama Tampilan</span>
-                          <span className="font-semibold text-white truncate block">{displayName}</span>
+                      {/* Divided Hairline Ledger Summary (Zero Nested Boxes) */}
+                      <dl className="grid grid-cols-1 sm:grid-cols-2 border-y border-[#111216]/16 divide-y sm:divide-y-0">
+                        <div className="py-4 sm:pr-5 sm:border-b sm:border-r border-[#111216]/14">
+                          <dt className="text-[11px] font-mono uppercase tracking-wider text-[#4E5260]">
+                            Nama Tampilan
+                          </dt>
+                          <dd className="text-sm font-bold text-[#111216] mt-1 truncate">
+                            {displayName}
+                          </dd>
                         </div>
-                        <div className="p-3 rounded-xl bg-[#161A24] border border-white/[0.06]">
-                          <span className="text-[10px] font-mono text-white/40 block">Wilayah Domisili</span>
-                          <span className="font-semibold text-[#D4AF37] truncate block">{selectedRegion.name}</span>
+                        <div className="py-4 sm:pl-5 sm:border-b border-[#111216]/14">
+                          <dt className="text-[11px] font-mono uppercase tracking-wider text-[#4E5260]">
+                            Wilayah Domisili
+                          </dt>
+                          <dd className="text-sm font-bold text-[#8A6208] mt-1 truncate">
+                            {selectedRegion.name}
+                          </dd>
                         </div>
-                        <div className="p-3 rounded-xl bg-[#161A24] border border-white/[0.06]">
-                          <span className="text-[10px] font-mono text-white/40 block">
+                        <div className="py-4 sm:pr-5 sm:border-r border-[#111216]/14">
+                          <dt className="text-[11px] font-mono uppercase tracking-wider text-[#4E5260]">
                             {entityType === "team"
                               ? "Divisi Game Utama"
                               : entityType === "community"
@@ -1198,174 +1272,341 @@ export function DesktopCardWizard() {
                               : entityType === "coach"
                               ? "Spesialisasi Game"
                               : "Game Utama"}
-                          </span>
-                          <span className="font-semibold text-white truncate block">
-                            {entityType === "venue" ? (attributes.venue_type || "Gaming Arena").toUpperCase() : activeGame.name}
-                          </span>
+                          </dt>
+                          <dd className="text-sm font-bold text-[#111216] mt-1 truncate">
+                            {entityType === "venue"
+                              ? (attributes.venue_type || "Gaming Arena").toUpperCase()
+                              : activeGame.name}
+                          </dd>
                         </div>
-                        <div className="p-3 rounded-xl bg-[#161A24] border border-white/[0.06]">
-                          <span className="text-[10px] font-mono text-white/40 block">Status Verifikasi</span>
-                          <span className="font-semibold text-white/60 truncate block">Belum Terverifikasi (Siap Diajukan)</span>
+                        <div className="py-4 sm:pl-5">
+                          <dt className="text-[11px] font-mono uppercase tracking-wider text-[#4E5260]">
+                            Status Verifikasi
+                          </dt>
+                          <dd className="text-sm font-bold text-[#4E5260] mt-1">
+                            Belum Terverifikasi (Siap Diajukan)
+                          </dd>
+                        </div>
+                      </dl>
+                    </>
+                  ) : (
+                    /* ======================================================= */
+                    /* POST-ISSUANCE SUCCESS SCREEN + 3-STEP LAUNCHPAD         */
+                    /* ======================================================= */
+                    <div className="flex flex-col gap-7">
+                      {/* Arena Obsidian Official Issuance Banner */}
+                      <div className="bg-[#0B0C10] text-[#F7F6F2] rounded-xl overflow-hidden">
+                        <MarawaTopRule />
+                        <div className="p-6 sm:p-7 flex flex-col gap-5">
+                          <div className="flex items-start justify-between gap-4">
+                            <div>
+                              <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#D8A93A]">
+                                Terdaftar Resmi di Basis Data Sumbar
+                              </span>
+                              <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#F7F6F2] mt-1">
+                                Kartu ESPORT ID Berhasil Diterbitkan
+                              </h2>
+                            </div>
+                            <span className="w-10 h-10 rounded-lg bg-[#2BB673]/20 text-[#2BB673] flex items-center justify-center shrink-0">
+                              <Check className="w-5 h-5" />
+                            </span>
+                          </div>
+
+                          <div className="pt-4 border-t border-white/12 flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <span className="font-mono text-[10px] uppercase tracking-widest text-[#A8ABB6] block">
+                                Nomor Seri ESPORT ID Anda
+                              </span>
+                              <span className="font-mono text-lg sm:text-xl font-bold text-[#D8A93A] tracking-wider">
+                                {issuedResult.esportId}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={handleCopyEsportId}
+                                className="min-h-[40px] px-3.5 rounded-lg border border-white/20 hover:bg-white/10 text-xs font-mono font-bold text-[#F7F6F2] inline-flex items-center gap-1.5 cursor-pointer"
+                              >
+                                {copiedId ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5 text-[#2BB673]" />
+                                    <span>Tersalin</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    <span>Salin ID</span>
+                                  </>
+                                )}
+                              </button>
+                              <Link
+                                href="/me/card"
+                                className="min-h-[40px] px-4 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                              >
+                                <CreditCard className="w-3.5 h-3.5" />
+                                <span>Lihat Kartu Saya</span>
+                              </Link>
+                            </div>
+                          </div>
                         </div>
                       </div>
 
-                      {/* Hasil Sukses Terbit dengan Animasi Liquid Glass */}
-                      {issuedResult && (
-                        <div className="mb-6">
-                          <CardSuccessCelebration
-                            esportId={issuedResult.esportId}
-                            entityType={entityType}
-                            rarityTier={rarityTier}
-                          />
-                        </div>
-                      )}
-                    </motion.div>
+                      {/* 3-Step "Langkah Selanjutnya" Launchpad */}
+                      <div>
+                        <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#B80D3B]">
+                          Rencana Karier &amp; Aktivasi
+                        </span>
+                        <h3 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#111216] mt-1">
+                          Langkah Selanjutnya
+                        </h3>
+                        <p className="text-xs sm:text-sm text-[#4E5260] mt-1 mb-5">
+                          Lengkapi tiga tahapan berikut untuk membuka Segel Emas Verifikasi, roster
+                          terhubung, dan akses penuh kompetisi resmi Sumatera Barat.
+                        </p>
+
+                        <ol className="border-y border-[#111216]/16 divide-y divide-[#111216]/14">
+                          {/* Step 1: Verification */}
+                          <li className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="flex items-start gap-3.5">
+                              <span className="font-mono text-xs font-bold text-white bg-[#D91147] w-7 h-7 rounded-md inline-flex items-center justify-center shrink-0">
+                                01
+                              </span>
+                              <div>
+                                <div className="text-sm font-bold text-[#111216] flex items-center gap-2">
+                                  <ShieldCheck className="w-4 h-4 text-[#8A6208]" />
+                                  <span>Ajukan Verifikasi 1 Pintu</span>
+                                </div>
+                                <p className="text-xs text-[#4E5260] mt-0.5 leading-relaxed">
+                                  Unggah bukti in-game atau keterangan non-KTP untuk membuka Lencana
+                                  Emas dan tier kartu Elite / Legend.
+                                </p>
+                              </div>
+                            </div>
+                            <Link
+                              href="/me/verification"
+                              className="min-h-[42px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0"
+                            >
+                              <span>Ajukan Verifikasi</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                          </li>
+
+                          {/* Step 2: Ecosystem */}
+                          <li className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="flex items-start gap-3.5">
+                              <span className="font-mono text-xs font-bold text-[#FAF9F5] bg-[#111216] w-7 h-7 rounded-md inline-flex items-center justify-center shrink-0">
+                                02
+                              </span>
+                              <div>
+                                <div className="text-sm font-bold text-[#111216] flex items-center gap-2">
+                                  <Network className="w-4 h-4 text-[#B80D3B]" />
+                                  <span>Hubungkan Ekosistem 8 Entitas</span>
+                                </div>
+                                <p className="text-xs text-[#4E5260] mt-0.5 leading-relaxed">
+                                  Kirim pengajuan roster Tim, koneksi Pelatih, Komunitas, Venue,
+                                  UKM Kampus, atau Ekskul Sekolah secara dua arah.
+                                </p>
+                              </div>
+                            </div>
+                            <Link
+                              href="/me/ecosystem"
+                              className="min-h-[42px] px-4 py-2 rounded-lg border border-[#111216]/28 hover:bg-[#111216] hover:text-[#FAF9F5] text-[#111216] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                            >
+                              <span>Hubungkan Ekosistem</span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                          </li>
+
+                          {/* Step 3: Tournaments or EO Workspace */}
+                          <li className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="flex items-start gap-3.5">
+                              <span className="font-mono text-xs font-bold text-[#FAF9F5] bg-[#111216] w-7 h-7 rounded-md inline-flex items-center justify-center shrink-0">
+                                03
+                              </span>
+                              <div>
+                                <div className="text-sm font-bold text-[#111216] flex items-center gap-2">
+                                  <Trophy className="w-4 h-4 text-[#8A6208]" />
+                                  <span>
+                                    {entityType === "organizer"
+                                      ? "Buka Workspace EO & Buat Turnamen"
+                                      : "Lihat Turnamen & Naikkan Rating OVR"}
+                                  </span>
+                                </div>
+                                <p className="text-xs text-[#4E5260] mt-0.5 leading-relaxed">
+                                  {entityType === "organizer"
+                                    ? "Kelola klasifikasi turnamen, buka pendaftaran tim atau solo, dan input hasil resmi."
+                                    : "Ikuti turnamen terbuka se-Sumatera Barat untuk mengumpulkan ESBR Points dan menaikkan peringkat."}
+                                </p>
+                              </div>
+                            </div>
+                            <Link
+                              href={entityType === "organizer" ? "/me/organizer" : "/tournaments"}
+                              className="min-h-[42px] px-4 py-2 rounded-lg border border-[#111216]/28 hover:bg-[#111216] hover:text-[#FAF9F5] text-[#111216] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                            >
+                              <span>
+                                {entityType === "organizer" ? "Buka EO Workspace" : "Lihat Turnamen"}
+                              </span>
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                          </li>
+                        </ol>
+                      </div>
+                    </div>
                   )}
-                </AnimatePresence>
-              </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
 
-              {/* ACTION BUTTON BAR (SATU TOMBOL UTAMA PER LAYAR) */}
-              {!issuedResult && (
-                <div className="pt-6 mt-6 border-t border-white/[0.08] flex items-center justify-between">
-                  <div>
-                    {step > 1 && (
-                      <button
-                        type="button"
-                        onClick={handleBack}
-                        disabled={isFinishing}
-                        className="px-5 py-2.5 rounded-xl border border-white/10 hover:border-white/30 text-xs font-mono text-white/70 hover:text-white transition-colors"
-                      >
-                        Sebelumnya
-                      </button>
-                    )}
-                  </div>
-
+          {/* Action Footer Bar */}
+          {!issuedResult && (
+            <div className="pt-6 mt-8 border-t border-[#111216]/14 flex items-center justify-between gap-4">
+              <div>
+                {step > 1 && (
                   <button
                     type="button"
-                    onClick={handleNext}
+                    onClick={handleBack}
                     disabled={isFinishing}
-                    className="min-h-[44px] px-7 py-3 rounded-xl font-heading font-bold text-sm tracking-wider uppercase transition-colors flex items-center gap-2 disabled:opacity-50 bg-[#D91147] hover:bg-[#B80D3B] text-white cursor-pointer"
+                    className="min-h-[46px] px-5 py-2.5 rounded-lg border border-[#111216]/24 hover:bg-[#111216] hover:text-[#FAF9F5] text-xs font-bold text-[#111216] transition-colors cursor-pointer"
                   >
-                    {isFinishing ? (
-                      <span>Menerbitkan Kartu...</span>
-                    ) : step === 6 ? (
-                      <>
-                        <Sparkles className="w-4 h-4" />
-                        <span>Buat Profil &amp; Terbitkan Kartu</span>
-                      </>
-                    ) : (
-                      <>
-                        <span>Lanjut</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </>
-                    )}
+                    Sebelumnya
                   </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* ======================================================= */}
-          {/* KOLOM KANAN (5/12): SATU KOMPONEN ESPORTCARD LIVE 5:7   */}
-          {/* ======================================================= */}
-          <div className="hidden lg:flex lg:col-span-5 sticky top-20 flex-col items-center">
-            <div className="p-5 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col items-center">
-              <div className="w-full flex items-center justify-between gap-2 pb-3 mb-4 border-b border-[#242456] text-xs font-mono text-[#8E97B4]">
-                <span>{previewMode === "public" ? "Pratinjau Publik" : "Pratinjau Real-Time"}</span>
-                <span className="text-[#D4AF37] font-semibold">{completenessScore}%</span>
+                )}
               </div>
 
-              <EsportCard
-                type={entityType as any}
-                rarity={rarityTier}
-                verification="unverified"
-                data={{
-                  slug: issuedResult?.slug || "pratinjau",
-                  esportId: issuedResult?.esportId || `ESB-${selectedRegion.code}-${entityDef.code}-DRAFT`,
-                  displayName: displayName || entityDef.label,
-                  teamName: entityType === "team" ? displayName || "Nama Tim" : undefined,
-                  ign: attributes.ign || undefined,
-                  region: {
-                    name: selectedRegion.name,
-                    code: selectedRegion.code,
-                  },
-                  game: entityType === "venue" ? attributes.venue_type || "Arena" : activeGame.name,
-                  role: attributes.role || undefined,
-                  avatarUrl:
-                    avatarUrl && (previewMode === "owner" || !isUnder18 || privacy.fotoPublik)
-                      ? avatarUrl
-                      : undefined,
-                  venue:
-                    entityType === "venue"
-                      ? { venueType: attributes.venue_type || "Gaming Arena", capacityUnits: Number(attributes.capacity_units || 0) }
-                      : undefined,
-                  campus:
-                    entityType === "campus"
-                      ? { campusName: attributes.campus_name || displayName, clubName: attributes.ukm_name || displayName }
-                      : undefined,
-                  school:
-                    entityType === "school"
-                      ? { schoolName: attributes.school_name || displayName, educationLevel: attributes.education_level || "SMA" }
-                      : undefined,
-                }}
-                size="md"
-                interactive={true}
-              />
-
-              <span className="mt-4 text-xs font-mono text-[#8E97B4]">
-                Identitas digital {entityDef.singularLabel.toLowerCase()} ESPORT SUMBAR
-              </span>
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={isFinishing}
+                className="min-h-[46px] px-7 py-3 rounded-lg font-heading font-bold text-sm tracking-wider uppercase transition-all active:scale-[0.985] flex items-center gap-2 disabled:opacity-50 bg-[#D91147] hover:bg-[#B80D3B] text-white cursor-pointer"
+              >
+                {isFinishing ? (
+                  <span>Menerbitkan Kartu...</span>
+                ) : step === 6 ? (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>Buat Profil &amp; Terbitkan Kartu</span>
+                  </>
+                ) : (
+                  <>
+                    <span>Lanjut</span>
+                    <ChevronRight className="w-4 h-4" />
+                  </>
+                )}
+              </button>
             </div>
+          )}
+        </div>
+      </section>
+
+      {/* =================================================================== */}
+      {/* RIGHT COLUMN (5/12): STICKY ARENA OBSIDIAN LIVE CARD STAGE          */}
+      {/* =================================================================== */}
+      <aside className="hidden lg:flex lg:col-span-5 lg:sticky lg:top-0 lg:h-screen bg-[#0B0C10] text-[#F7F6F2] flex-col justify-between border-l border-white/10">
+        <MarawaTopRule />
+
+        <div className="px-8 py-4 border-b border-white/10 flex items-center justify-between text-xs font-mono">
+          <span className="text-[#A8ABB6] uppercase tracking-wider">
+            {previewMode === "public" ? "Pratinjau Publik" : "Pratinjau Real-Time"}
+          </span>
+          <span className="text-[#D8A93A] font-bold tabular-nums">
+            KELENGKAPAN {completenessScore}%
+          </span>
+        </div>
+
+        <div className="flex-1 flex flex-col items-center justify-center px-8 py-6">
+          <EsportCard
+            type={entityType as any}
+            rarity={rarityTier}
+            verification="unverified"
+            data={cardPreviewData}
+            size="md"
+            interactive={true}
+          />
+          <p className="mt-5 text-xs font-mono text-[#A8ABB6] text-center">
+            Klik atau sorot kartu untuk memeriksa sisi belakang QR &amp; afiliasi
+          </p>
+        </div>
+
+        <div className="px-8 py-4 border-t border-white/10 bg-[#13151C]/70 grid grid-cols-3 divide-x divide-white/10 text-center">
+          <div className="px-2">
+            <span className="block text-[10px] font-mono uppercase text-[#A8ABB6]">Entitas</span>
+            <span className="block text-xs font-bold text-[#F7F6F2] mt-0.5 truncate">
+              {entityDef.singularLabel}
+            </span>
+          </div>
+          <div className="px-2">
+            <span className="block text-[10px] font-mono uppercase text-[#A8ABB6]">Wilayah</span>
+            <span className="block text-xs font-bold text-[#D8A93A] mt-0.5 truncate">
+              {selectedRegion.code}
+            </span>
+          </div>
+          <div className="px-2">
+            <span className="block text-[10px] font-mono uppercase text-[#A8ABB6]">Tier</span>
+            <span className="block text-xs font-bold text-[#F7F6F2] mt-0.5 uppercase">
+              {rarityTier}
+            </span>
           </div>
         </div>
-      </main>
+      </aside>
 
       {/* MODAL KONFIRMASI PEMILIHAN BIDANG */}
       {showEntityConfirmModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05051A]/85">
-          <div className="w-full max-w-md p-6 rounded-2xl bg-[#0C0C26] border border-[#242456] shadow-2xl flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#14143A] border border-[#242456] flex items-center justify-center text-[#FF4D79]">
-                <ShieldCheck className="w-5 h-5" />
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0C10]/85 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-entity-title"
+        >
+          <div className="w-full max-w-md rounded-xl bg-[#FAF9F5] border border-[#111216]/16 text-[#111216] overflow-hidden shadow-panel">
+            <MarawaTopRule />
+            <div className="p-6 flex flex-col gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-lg bg-[#111216] flex items-center justify-center text-[#D8A93A] shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3
+                    id="confirm-entity-title"
+                    className="font-heading font-black text-lg text-[#111216] uppercase"
+                  >
+                    Konfirmasi Jenis Profil
+                  </h3>
+                  <p className="text-[11px] font-mono font-bold text-[#B80D3B]">
+                    {entityType === "player" || entityType === "coach"
+                      ? "Profil Pribadi + Hak Co-Manager Organisasi"
+                      : "Profil Organisasi (Mendukung Co-Manager)"}
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="font-heading font-bold text-base text-white uppercase">
-                  Konfirmasi Jenis Profil
-                </h3>
-                <p className="text-xs font-mono text-[#FF4D79]">
-                  {entityType === "player" || entityType === "coach"
-                    ? "Profil Pribadi + Hak Co-Manager Organisasi"
-                    : "Profil Organisasi (Mendukung Co-Manager)"}
-                </p>
+
+              <p className="text-xs text-[#4E5260] leading-relaxed">
+                Anda akan menerbitkan kartu resmi kategori{" "}
+                <strong className="text-[#111216]">{entityDef.singularLabel}</strong>.{" "}
+                {entityType === "player" || entityType === "coach"
+                  ? "Setiap akun memiliki 1 profil pribadi dan tetap dapat mendaftarkan atau mengelola organisasi (Tim, Komunitas, Venue, Kampus, Sekolah, atau EO) kapan saja."
+                  : "Setelah terbit, Anda dapat mengundang Co-Manager lain untuk membantu pengelolaan profil organisasi ini."}
+              </p>
+
+              <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#111216]/12">
+                <button
+                  type="button"
+                  onClick={() => setShowEntityConfirmModal(false)}
+                  className="min-h-[44px] px-4 py-2 rounded-lg border border-[#111216]/22 text-xs font-bold text-[#111216] hover:bg-[#F3F0E8] cursor-pointer"
+                >
+                  Ganti Pilihan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowEntityConfirmModal(false);
+                    setStep(2);
+                  }}
+                  className="min-h-[44px] px-5 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white font-bold text-xs uppercase cursor-pointer"
+                >
+                  Lanjutkan
+                </button>
               </div>
-            </div>
-
-            <p className="text-xs text-[#C8CEEA] leading-relaxed">
-              Anda akan menerbitkan kartu resmi kategori{" "}
-              <strong className="text-white">{entityDef.singularLabel}</strong>.{" "}
-              {entityType === "player" || entityType === "coach"
-                ? "Setiap akun memiliki 1 profil pribadi dan tetap dapat mendaftarkan atau mengelola organisasi (Tim, Komunitas, Venue, Kampus, Sekolah) kapan saja."
-                : "Setelah terbit, Anda dapat mengundang Co-Manager lain untuk membantu pengelolaan profil organisasi ini."}
-            </p>
-
-            <div className="flex items-center justify-end gap-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowEntityConfirmModal(false)}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#14143A] border border-[#242456] text-xs font-semibold text-[#C8CEEA] hover:text-white cursor-pointer"
-              >
-                Ganti Pilihan
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowEntityConfirmModal(false);
-                  setStep(2);
-                }}
-                className="min-h-[42px] px-5 py-2 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white font-bold text-xs uppercase cursor-pointer"
-              >
-                Lanjutkan
-              </button>
             </div>
           </div>
         </div>

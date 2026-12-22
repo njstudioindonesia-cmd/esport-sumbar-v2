@@ -11,14 +11,15 @@ import {
   AlertCircle,
   ShieldCheck,
   Loader2,
-  Users,
-  CreditCard,
   X,
+  ArrowLeft,
+  ArrowRight,
 } from "lucide-react";
 import { signInAction, signUpAction, resetPasswordAction } from "@/app/actions/auth";
 import { createClient } from "@/lib/supabase/client";
 import { EsportCard } from "@/components/card/EsportCard";
 import { BrandLogo } from "@/components/brand";
+import { MarawaTopRule } from "@/components/motion/EditorialMotion";
 
 interface UnifiedAuthViewProps {
   initialMode?: "login" | "register";
@@ -26,10 +27,33 @@ interface UnifiedAuthViewProps {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const JOURNEY_OVERVIEW = [
+  {
+    step: "01",
+    title: "Daftar & Pilih Peran",
+    detail: "1 Akun Fleksibel untuk profil pribadi Atlet/Pelatih sekaligus Co-Manager organisasi.",
+  },
+  {
+    step: "02",
+    title: "Kartu & Verifikasi",
+    detail: "Terbitkan ESPORT ID 5:7 Marawa Monolith lalu buka Segel Emas lewat Verifikasi 1 Pintu.",
+  },
+  {
+    step: "03",
+    title: "Ekosistem 8 Entitas",
+    detail: "Bangun roster Tim, koneksi Pelatih, Komunitas, Venue, Kampus, dan Sekolah secara dua arah.",
+  },
+  {
+    step: "04",
+    title: "Turnamen & Rating OVR",
+    detail: "Bertanding di turnamen Event Organizer resmi untuk menaikkan ESBR Points dan peringkat Sumbar.",
+  },
+];
+
 function getSafeRedirectPath(fallback: string): string {
   if (typeof window === "undefined") return fallback;
   const params = new URLSearchParams(window.location.search);
-  const raw = params.get("redirectTo") || params.get("redirect") || "";
+  const raw = params.get("redirectTo") || params.get("redirect") || params.get("next") || "";
   if (raw.startsWith("/") && !raw.startsWith("//")) {
     return raw;
   }
@@ -196,307 +220,398 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
   };
 
   return (
-    <div className="min-h-screen w-full bg-[#05051A] text-[#F5F7FF] flex items-center justify-center py-10 px-4 sm:px-6 lg:px-8">
-      <div className="w-full max-w-md lg:max-w-5xl mx-auto flex flex-col lg:flex-row items-stretch gap-6 lg:gap-8">
-        {/* Desktop Editorial Showcase Panel */}
-        <div className="hidden lg:flex flex-1 flex-col justify-between p-8 rounded-2xl bg-[#0C0C26] border border-[#242456]">
-          <div className="flex items-center justify-between">
-            <BrandLogo variant="lockup" size="md" withLink={true} />
-            <span className="px-2.5 py-1 rounded-lg bg-[#14143A] border border-[#242456] text-xs font-mono text-[#D4AF37]">
-              Edisi 2026
-            </span>
+    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-12 bg-[#0B0C10]">
+      {/* ================================================================= */}
+      {/* LEFT COLUMN: WARM EDITORIAL STONE FORM SURFACE (#F3F0E8)          */}
+      {/* ================================================================= */}
+      <section className="lg:col-span-6 bg-[#F3F0E8] text-[#111216] flex flex-col justify-between min-h-screen">
+        <div className="lg:hidden">
+          <MarawaTopRule />
+        </div>
+
+        {/* Top Editorial Masthead Bar */}
+        <div className="px-6 sm:px-10 lg:px-14 pt-6 pb-4 border-b border-[#111216]/14 flex items-center justify-between gap-4">
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2.5 group focus-visible:outline-none"
+          >
+            <BrandLogo variant="mark" size="sm" withLink={false} />
+            <div className="flex flex-col leading-none">
+              <span className="font-heading text-base font-black uppercase tracking-wider text-[#111216]">
+                ESPORT <span className="text-[#B80D3B]">SUMBAR</span>
+              </span>
+              <span className="font-mono text-[10px] uppercase tracking-widest text-[#4E5260]">
+                Ranah Minang Registry
+              </span>
+            </div>
+          </Link>
+
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4E5260] hover:text-[#111216] transition-colors"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Beranda</span>
+          </Link>
+        </div>
+
+        {/* Center Auth Form */}
+        <div className="flex-1 flex flex-col justify-center px-6 sm:px-10 lg:px-14 py-10 max-w-xl w-full mx-auto">
+          {/* Architectural Mode Switcher Tabs (Zero Box-in-Box) */}
+          <div
+            role="tablist"
+            aria-label="Pilih mode autentikasi"
+            className="flex items-center gap-6 border-b border-[#111216]/16 mb-8"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "login"}
+              onClick={() => {
+                setMode("login");
+                setAuthError(null);
+                setAuthSuccess(null);
+              }}
+              className={`min-h-[44px] pb-3 text-sm font-bold tracking-wide transition-colors border-b-2 -mb-[1px] cursor-pointer ${
+                mode === "login"
+                  ? "border-[#D91147] text-[#111216]"
+                  : "border-transparent text-[#4E5260] hover:text-[#111216]"
+              }`}
+            >
+              Masuk
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === "register"}
+              onClick={() => {
+                setMode("register");
+                setAuthError(null);
+                setAuthSuccess(null);
+              }}
+              className={`min-h-[44px] pb-3 text-sm font-bold tracking-wide transition-colors border-b-2 -mb-[1px] cursor-pointer ${
+                mode === "register"
+                  ? "border-[#D91147] text-[#111216]"
+                  : "border-transparent text-[#4E5260] hover:text-[#111216]"
+              }`}
+            >
+              Daftar Akun
+            </button>
           </div>
 
-          <div className="my-auto py-8 flex flex-col items-center justify-center">
-            <EsportCard
-              type={showcaseCard.type}
-              rarity={showcaseCard.rarity}
-              verification={showcaseCard.verification}
-              data={showcaseCard.data}
-              size="md"
-              interactive={true}
-            />
-            <p className="text-xs font-mono text-[#8E97B4] mt-4 uppercase tracking-wider">
-              Contoh Format Kartu Digital 5:7
+          <div className="mb-7">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#B80D3B]">
+              {mode === "login" ? "Akses Akun Terdaftar" : "Tahap 01 / Registrasi Akun"}
+            </span>
+            <h1 className="font-heading text-3xl sm:text-4xl font-black text-[#111216] uppercase tracking-tight mt-1">
+              {mode === "login" ? "Masuk ke Akun Anda" : "Daftar Akun ESPORT ID"}
+            </h1>
+            <p className="text-sm text-[#4E5260] mt-2 leading-relaxed">
+              {mode === "login"
+                ? "Kelola kartu identitas digital, verifikasi 1 pintu, dan koneksi 8 entitas Anda."
+                : "Satu akun untuk kartu pribadi (Atlet/Pelatih) sekaligus pengelolaan profil organisasi."}
             </p>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 pt-5 border-t border-[#242456]">
-            <div className="p-3 rounded-xl bg-[#14143A] border border-[#242456] text-center">
-              <CreditCard className="w-4 h-4 text-[#FF4D79] mx-auto mb-1.5" />
-              <span className="text-xs font-bold text-white block">1 Akun Fleksibel</span>
-              <span className="text-xs text-[#8E97B4] block">Pribadi + Co-Manager</span>
+          {needsEmailConfirmation && (
+            <div className="mb-5 p-4 border-l-4 border-[#8A6208] bg-[#FAF9F5] text-xs flex flex-col gap-1.5">
+              <div className="flex items-center gap-2 font-bold text-[#8A6208]">
+                <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Periksa Kotak Masuk Email Anda</span>
+              </div>
+              <p className="text-[#4E5260] leading-relaxed">
+                Tautan aktivasi telah dikirim ke <strong className="text-[#111216]">{email}</strong>.
+                Klik tautan tersebut untuk melanjutkan pembuatan profil.
+              </p>
             </div>
-            <div className="p-3 rounded-xl bg-[#14143A] border border-[#242456] text-center">
-              <ShieldCheck className="w-4 h-4 text-[#D4AF37] mx-auto mb-1.5" />
-              <span className="text-xs font-bold text-white block">Verifikasi Resmi</span>
-              <span className="text-xs text-[#8E97B4] block">1 Pintu Independen</span>
-            </div>
-            <div className="p-3 rounded-xl bg-[#14143A] border border-[#242456] text-center">
-              <Users className="w-4 h-4 text-[#2BB673] mx-auto mb-1.5" />
-              <span className="text-xs font-bold text-white block">8 Entitas</span>
-              <span className="text-xs text-[#8E97B4] block">Koneksi 2 Arah</span>
-            </div>
-          </div>
-        </div>
+          )}
 
-        {/* Auth Form Card */}
-        <div className="flex-1 w-full flex flex-col justify-center">
-          <div className="p-6 sm:p-8 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col gap-5">
-            {/* Mobile Brand Header */}
-            <div className="flex lg:hidden items-center justify-between pb-4 border-b border-[#242456]">
-              <BrandLogo variant="lockup" size="sm" withLink={true} />
-              <span className="px-2.5 py-1 rounded-lg bg-[#14143A] border border-[#242456] text-xs font-mono text-[#C8CEEA]">
-                ESPORT ID
-              </span>
+          {authError && (
+            <div
+              role="alert"
+              className="mb-5 p-3.5 border-l-4 border-[#D92D20] bg-[#FAF9F5] text-[#B42318] text-xs flex items-start gap-2.5"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span className="font-medium">{authError}</span>
             </div>
+          )}
 
-            {/* Mode Switcher */}
-            <div className="grid grid-cols-2 p-1 rounded-xl bg-[#05051A] border border-[#242456] text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("login");
-                  setAuthError(null);
-                  setAuthSuccess(null);
-                }}
-                className={`min-h-[40px] rounded-lg transition-colors cursor-pointer ${
-                  mode === "login"
-                    ? "bg-[#D91147] text-white"
-                    : "text-[#8E97B4] hover:text-white"
-                }`}
+          {authSuccess && !needsEmailConfirmation && (
+            <div
+              role="status"
+              className="mb-5 p-3.5 border-l-4 border-[#116B42] bg-[#FAF9F5] text-[#116B42] text-xs flex items-start gap-2.5"
+            >
+              <Check className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span className="font-medium">{authSuccess}</span>
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+            <div>
+              <label
+                htmlFor="auth-email"
+                className="text-xs font-bold uppercase tracking-wider text-[#111216] block mb-2"
               >
-                Masuk
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setMode("register");
-                  setAuthError(null);
-                  setAuthSuccess(null);
-                }}
-                className={`min-h-[40px] rounded-lg transition-colors cursor-pointer ${
-                  mode === "register"
-                    ? "bg-[#D91147] text-white"
-                    : "text-[#8E97B4] hover:text-white"
-                }`}
-              >
-                Daftar Akun
-              </button>
+                Alamat Email
+              </label>
+              <div className="relative">
+                <Mail
+                  className="w-4 h-4 text-[#4E5260] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="auth-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="nama@email.com"
+                  required
+                  className={`w-full min-h-[46px] pl-10 pr-4 rounded-lg bg-[#FAF9F5] border text-sm text-[#111216] placeholder:text-[#666A78] focus:outline-none transition-colors ${
+                    isEmailTouched && !isEmailValid
+                      ? "border-[#D92D20]"
+                      : "border-[#111216]/20 focus:border-[#D91147]"
+                  }`}
+                />
+              </div>
             </div>
 
             <div>
-              <h1 className="font-heading text-2xl sm:text-3xl font-bold text-white uppercase tracking-tight">
-                {mode === "login" ? "Masuk ke Akun Anda" : "Daftar Akun ESPORT ID"}
-              </h1>
-              <p className="text-xs text-[#8E97B4] mt-1 leading-relaxed">
-                {mode === "login"
-                  ? "Kelola kartu identitas digital, verifikasi, dan koneksi 8 entitas Anda."
-                  : "Satu akun untuk kartu pribadi (Atlet/Pelatih) sekaligus pengelolaan profil organisasi."}
-              </p>
-            </div>
-
-            {needsEmailConfirmation && (
-              <div className="p-4 rounded-xl bg-[#1D1A12] border border-[#D4AF37]/40 text-xs flex flex-col gap-1.5">
-                <div className="flex items-center gap-2 font-bold text-[#D4AF37]">
-                  <Mail className="w-4 h-4 shrink-0" />
-                  <span>Periksa Kotak Masuk Email Anda</span>
-                </div>
-                <p className="text-[#C8CEEA] leading-relaxed">
-                  Tautan aktivasi telah dikirim ke <strong className="text-white">{email}</strong>.
-                  Klik tautan tersebut untuk melanjutkan pembuatan profil.
-                </p>
-              </div>
-            )}
-
-            {authError && (
-              <div className="p-3.5 rounded-xl bg-[#F04438]/10 border border-[#F04438]/40 text-[#F87171] text-xs flex items-start gap-2.5">
-                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{authError}</span>
-              </div>
-            )}
-
-            {authSuccess && !needsEmailConfirmation && (
-              <div className="p-3.5 rounded-xl bg-[#2BB673]/10 border border-[#2BB673]/40 text-[#2BB673] text-xs flex items-start gap-2.5">
-                <Check className="w-4 h-4 shrink-0 mt-0.5" />
-                <span>{authSuccess}</span>
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-              <div>
-                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
-                  Alamat Email
+              <div className="flex items-center justify-between mb-2">
+                <label
+                  htmlFor="auth-password"
+                  className="text-xs font-bold uppercase tracking-wider text-[#111216]"
+                >
+                  Kata Sandi
                 </label>
-                <div className="relative">
-                  <Mail className="w-4 h-4 text-[#8E97B4] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="nama@email.com"
-                    required
-                    className={`w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-[#14143A] border text-sm text-white placeholder:text-[#8E97B4] focus:outline-none ${
-                      isEmailTouched && !isEmailValid
-                        ? "border-[#F04438]"
-                        : "border-[#242456] focus:border-[#D91147]"
-                    }`}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-[#C8CEEA]">Kata Sandi</label>
-                  {mode === "login" && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsResetPasswordOpen(true);
-                        setResetSuccessMessage(null);
-                        setAuthError(null);
-                      }}
-                      className="text-xs font-semibold text-[#FF4D79] hover:text-white cursor-pointer"
-                    >
-                      Lupa Sandi?
-                    </button>
-                  )}
-                </div>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-[#8E97B4] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type={showPassword ? "text" : "password"}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimal 8 karakter"
-                    required
-                    className={`w-full min-h-[44px] pl-10 pr-11 rounded-xl bg-[#14143A] border text-sm text-white placeholder:text-[#8E97B4] focus:outline-none ${
-                      isPasswordTouched && !isPasswordValid && mode === "register"
-                        ? "border-[#F04438]"
-                        : "border-[#242456] focus:border-[#D91147]"
-                    }`}
-                  />
+                {mode === "login" && (
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? "Sembunyikan sandi" : "Tampilkan sandi"}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#8E97B4] hover:text-white cursor-pointer"
+                    onClick={() => {
+                      setIsResetPasswordOpen(true);
+                      setResetSuccessMessage(null);
+                      setAuthError(null);
+                    }}
+                    className="text-xs font-bold text-[#B80D3B] hover:text-[#111216] transition-colors cursor-pointer"
                   >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    Lupa Sandi?
                   </button>
-                </div>
-                {mode === "register" && (
-                  <div className="flex flex-wrap gap-3 pt-2 text-xs text-[#8E97B4]">
-                    <span className={hasMinLength ? "text-[#2BB673]" : ""}>• Min. 8 karakter</span>
-                    <span className={hasUpperCase ? "text-[#2BB673]" : ""}>• Huruf kapital</span>
-                    <span className={hasNumber ? "text-[#2BB673]" : ""}>• Angka</span>
-                  </div>
                 )}
               </div>
-
+              <div className="relative">
+                <Lock
+                  className="w-4 h-4 text-[#4E5260] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  id="auth-password"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimal 8 karakter"
+                  required
+                  className={`w-full min-h-[46px] pl-10 pr-12 rounded-lg bg-[#FAF9F5] border text-sm text-[#111216] placeholder:text-[#666A78] focus:outline-none transition-colors ${
+                    isPasswordTouched && !isPasswordValid && mode === "register"
+                      ? "border-[#D92D20]"
+                      : "border-[#111216]/20 focus:border-[#D91147]"
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(!showPassword)}
+                  aria-label={showPassword ? "Sembunyikan sandi" : "Tampilkan sandi"}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 flex items-center justify-center text-[#4E5260] hover:text-[#111216] cursor-pointer"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
               {mode === "register" && (
-                <label className="flex items-start gap-2.5 pt-1 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={agreeTerms}
-                    onChange={(e) => setAgreeTerms(e.target.checked)}
-                    className="mt-1 w-4 h-4 rounded accent-[#D91147] cursor-pointer"
-                  />
-                  <span className="text-xs text-[#C8CEEA] leading-relaxed">
-                    Saya menyetujui{" "}
-                    <Link href="/terms" className="text-[#FF4D79] underline" target="_blank">
-                      Syarat &amp; Ketentuan
-                    </Link>{" "}
-                    serta{" "}
-                    <Link href="/privacy" className="text-[#FF4D79] underline" target="_blank">
-                      Kebijakan Privasi (UU PDP No. 27/2022)
-                    </Link>{" "}
-                    ESPORT SUMBAR.
+                <div className="flex flex-wrap gap-4 pt-2.5 text-xs font-mono text-[#4E5260]">
+                  <span className={hasMinLength ? "text-[#116B42] font-bold" : ""}>
+                    {hasMinLength ? "[OK]" : "[ ]"} Min. 8 karakter
                   </span>
-                </label>
-              )}
-
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full min-h-[46px] mt-1 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] disabled:opacity-50 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-              >
-                {isLoading ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span>Memproses...</span>
-                  </>
-                ) : mode === "login" ? (
-                  "Masuk"
-                ) : (
-                  "Daftar Akun Sekarang"
-                )}
-              </button>
-            </form>
-
-            <div className="pt-3 text-center text-xs text-[#8E97B4] border-t border-[#242456]">
-              {mode === "login" ? (
-                <span>
-                  Belum punya akun?{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode("register");
-                      setAuthError(null);
-                    }}
-                    className="text-[#FF4D79] font-bold hover:underline cursor-pointer"
-                  >
-                    Daftar Sekarang
-                  </button>
-                </span>
-              ) : (
-                <span>
-                  Sudah punya akun?{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode("login");
-                      setAuthError(null);
-                    }}
-                    className="text-[#FF4D79] font-bold hover:underline cursor-pointer"
-                  >
-                    Masuk ke Akun
-                  </button>
-                </span>
+                  <span className={hasUpperCase ? "text-[#116B42] font-bold" : ""}>
+                    {hasUpperCase ? "[OK]" : "[ ]"} Huruf kapital
+                  </span>
+                  <span className={hasNumber ? "text-[#116B42] font-bold" : ""}>
+                    {hasNumber ? "[OK]" : "[ ]"} Angka
+                  </span>
+                </div>
               )}
             </div>
+
+            {mode === "register" && (
+              <label className="flex items-start gap-3 pt-1 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={agreeTerms}
+                  onChange={(e) => setAgreeTerms(e.target.checked)}
+                  className="mt-1 w-4 h-4 rounded accent-[#D91147] cursor-pointer shrink-0"
+                />
+                <span className="text-xs text-[#4E5260] leading-relaxed">
+                  Saya menyetujui{" "}
+                  <Link href="/terms" className="text-[#B80D3B] font-semibold underline" target="_blank">
+                    Syarat &amp; Ketentuan
+                  </Link>{" "}
+                  serta{" "}
+                  <Link href="/privacy" className="text-[#B80D3B] font-semibold underline" target="_blank">
+                    Kebijakan Privasi (UU PDP No. 27/2022)
+                  </Link>{" "}
+                  ESPORT SUMBAR.
+                </span>
+              </label>
+            )}
+
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="w-full min-h-[46px] mt-1 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] active:scale-[0.985] disabled:opacity-50 text-white text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer"
+            >
+              {isLoading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                  <span>Memproses...</span>
+                </>
+              ) : (
+                <>
+                  <span>{mode === "login" ? "Masuk" : "Daftar Akun Sekarang"}</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </>
+              )}
+            </button>
+          </form>
+
+          <div className="mt-7 pt-5 border-t border-[#111216]/14 text-xs text-[#4E5260] flex items-center justify-between gap-2">
+            {mode === "login" ? (
+              <>
+                <span>Belum punya akun ESPORT SUMBAR?</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("register");
+                    setAuthError(null);
+                  }}
+                  className="text-[#B80D3B] font-bold hover:underline cursor-pointer"
+                >
+                  Daftar Sekarang
+                </button>
+              </>
+            ) : (
+              <>
+                <span>Sudah memiliki akun terdaftar?</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMode("login");
+                    setAuthError(null);
+                  }}
+                  className="text-[#B80D3B] font-bold hover:underline cursor-pointer"
+                >
+                  Masuk ke Akun
+                </button>
+              </>
+            )}
           </div>
         </div>
-      </div>
+
+        {/* Footer Legal Strip on Stone */}
+        <div className="px-6 sm:px-10 lg:px-14 py-4 border-t border-[#111216]/14 flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#4E5260]">
+          <span>Perlindungan Data UU PDP No. 27/2022</span>
+          <span>Tanpa KTP / NIK di Publik</span>
+        </div>
+      </section>
+
+      {/* ================================================================= */}
+      {/* RIGHT COLUMN (DESKTOP): ARENA OBSIDIAN SHOWCASE (#0B0C10)         */}
+      {/* ================================================================= */}
+      <aside className="hidden lg:flex lg:col-span-6 bg-[#0B0C10] text-[#F7F6F2] flex-col justify-between min-h-screen border-l border-white/10">
+        <MarawaTopRule />
+
+        <div className="px-10 xl:px-14 pt-6 pb-4 border-b border-white/10 flex items-center justify-between">
+          <BrandLogo variant="lockup" size="md" withLink={true} />
+          <div className="flex items-center gap-2 text-xs font-mono text-[#D8A93A]">
+            <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+            <span>EDISI RESMI 2026</span>
+          </div>
+        </div>
+
+        {/* Center Live Collector Card Stage */}
+        <div className="px-10 xl:px-14 py-8 flex flex-col items-center justify-center">
+          <EsportCard
+            type={showcaseCard.type}
+            rarity={showcaseCard.rarity}
+            verification={showcaseCard.verification}
+            data={showcaseCard.data}
+            size="md"
+            interactive={true}
+          />
+          <p className="text-[11px] font-mono text-[#A8ABB6] mt-4 uppercase tracking-widest">
+            Format Resmi Kartu Kolektor 5:7 Marawa Monolith
+          </p>
+        </div>
+
+        {/* 4-Stage Structured Journey Rail (Hairline Rules, Zero Boxes) */}
+        <div className="px-10 xl:px-14 pb-8 pt-6 border-t border-white/12 bg-[#13151C]/60">
+          <div className="flex items-center justify-between mb-4">
+            <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#D8A93A]">
+              Alur 4 Tahap Ekosistem
+            </span>
+            <span className="font-mono text-[11px] text-[#A8ABB6]">
+              01 Daftar -&gt; 04 Turnamen &amp; OVR
+            </span>
+          </div>
+
+          <ol className="divide-y divide-white/10 border-t border-white/10">
+            {JOURNEY_OVERVIEW.map((item) => (
+              <li key={item.step} className="py-3 flex items-start gap-3.5">
+                <span className="font-mono text-xs font-bold text-[#D91147] pt-0.5 shrink-0">
+                  {item.step}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[#F7F6F2] uppercase tracking-wide">
+                    {item.title}
+                  </div>
+                  <p className="text-xs text-[#A8ABB6] mt-0.5 leading-relaxed">
+                    {item.detail}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </aside>
 
       {/* Reset Password Modal */}
       {isResetPasswordOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05051A]/85"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0C10]/85 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="reset-password-title"
         >
-          <div className="w-full max-w-md rounded-2xl bg-[#0C0C26] border border-[#242456] p-6 flex flex-col gap-4 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <h3 className="font-heading text-lg font-bold uppercase text-white">
+          <div className="w-full max-w-md rounded-xl bg-[#FAF9F5] border border-[#111216]/16 text-[#111216] p-6 sm:p-7 flex flex-col gap-4 shadow-panel">
+            <div className="flex items-center justify-between pb-3 border-b border-[#111216]/12">
+              <h3
+                id="reset-password-title"
+                className="font-heading text-xl font-black uppercase text-[#111216]"
+              >
                 Pemulihan Kata Sandi
               </h3>
               <button
                 type="button"
                 onClick={() => setIsResetPasswordOpen(false)}
                 aria-label="Tutup dialog"
-                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#8E97B4] hover:text-white hover:bg-[#14143A] cursor-pointer"
+                className="w-9 h-9 rounded-lg flex items-center justify-center text-[#4E5260] hover:text-[#111216] hover:bg-[#F3F0E8] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <p className="text-xs text-[#8E97B4] leading-relaxed">
+            <p className="text-xs text-[#4E5260] leading-relaxed">
               Masukkan email terdaftar Anda untuk menerima tautan pemulihan kata sandi.
             </p>
 
             {resetSuccessMessage ? (
-              <div className="p-4 rounded-xl bg-[#2BB673]/10 border border-[#2BB673]/30 text-[#2BB673] text-xs">
+              <div className="p-4 border-l-4 border-[#116B42] bg-[#F3F0E8] text-[#116B42] text-xs font-medium">
                 {resetSuccessMessage}
               </div>
             ) : (
@@ -507,20 +622,20 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
                   onChange={(e) => setResetEmail(e.target.value)}
                   placeholder="nama@email.com"
                   required
-                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#14143A] border border-[#242456] text-sm text-white placeholder:text-[#8E97B4] focus:outline-none focus:border-[#D91147]"
+                  className="w-full min-h-[46px] px-3.5 rounded-lg bg-white border border-[#111216]/20 text-sm text-[#111216] placeholder:text-[#666A78] focus:outline-none focus:border-[#D91147]"
                 />
                 <div className="flex justify-end gap-2.5">
                   <button
                     type="button"
                     onClick={() => setIsResetPasswordOpen(false)}
-                    className="min-h-[42px] px-4 rounded-xl bg-[#14143A] border border-[#242456] text-xs font-semibold text-[#C8CEEA] cursor-pointer"
+                    className="min-h-[44px] px-4 rounded-lg border border-[#111216]/20 text-xs font-bold text-[#111216] hover:bg-[#F3F0E8] cursor-pointer"
                   >
                     Batal
                   </button>
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="min-h-[42px] px-5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] disabled:opacity-50 text-xs font-bold text-white cursor-pointer"
+                    className="min-h-[44px] px-5 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] disabled:opacity-50 text-xs font-bold text-white cursor-pointer"
                   >
                     {isLoading ? "Mengirim..." : "Kirim Tautan"}
                   </button>

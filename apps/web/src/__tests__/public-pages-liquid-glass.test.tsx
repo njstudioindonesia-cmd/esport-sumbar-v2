@@ -97,7 +97,7 @@ const mockProfiles: UnifiedProfileDetail[] = [
 
 describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
   describe("7.1 Beranda (HomePageClient)", () => {
-    it("harus merender panggung Dynamic Esports Arena, headline brand, dan ekosistem 8 pilar", () => {
+    it("harus merender panggung Marawa Editorial V5, alur 4 tahap, dan ekosistem 8 pilar", () => {
       const html = renderToString(
         <HomePageClient
           stats={mockStats}
@@ -106,12 +106,14 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
         />
       );
 
-      // Headline V4
-      expect(html).toContain("EKOSISTEM &amp; RATING");
+      // Headline & Alur 4 Tahap V5
+      expect(html).toContain("IDENTITAS &amp; RATING RESMI");
       expect(html).toContain("ESPORT SUMBAR");
+      expect(html).toContain("ALUR RESMI");
 
       // Tombol Aksi Hero
-      expect(html).toContain("Buat Kartu");
+      expect(html).toContain("Buat ESPORT ID Gratis");
+      expect(html).toContain("Lihat Alur 4 Tahap");
       expect(html).toContain("Lihat Turnamen Live");
 
       // Ekosistem 8 Pilar termasuk Event Organizer

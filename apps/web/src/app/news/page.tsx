@@ -1,23 +1,23 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import Link from "next/link";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   Newspaper,
   Calendar,
-  Clock,
   ArrowRight,
   Search,
   MapPin,
   ChevronRight,
-  Sparkles,
   Inbox,
   RotateCcw,
   Loader2,
+  Clock,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
-import { FLAGS } from "@/lib/config/flags";
+import { RevealBlock } from "@/components/motion/EditorialMotion";
 import { createClient } from "@/lib/supabase/client";
 
 export interface NewsCardItem {
@@ -51,14 +51,32 @@ function sanitizeNewsCoverUrl(url?: string | null): string | undefined {
   return undefined;
 }
 
+const CATEGORIES = [
+  { id: "all", label: "Semua Kategori" },
+  { id: "Agenda Platform", label: "Agenda Platform" },
+  { id: "Turnamen Daerah", label: "Turnamen Daerah" },
+  { id: "Prestasi & Atlet", label: "Prestasi & Atlet" },
+  { id: "Komunitas & Klub", label: "Komunitas & Klub" },
+  { id: "Ekosistem & Verifikasi", label: "Ekosistem & Verifikasi" },
+];
+
+const REGIONS = [
+  { id: "all", label: "Semua Wilayah" },
+  { id: "Sumatera Barat", label: "Sumbar" },
+  { id: "Kota Padang", label: "Padang" },
+  { id: "Kota Bukittinggi", label: "Bukittinggi" },
+  { id: "Kota Payakumbuh", label: "Payakumbuh" },
+];
+
 export default function NewsIndexPage() {
+  const prefersReduced = useReducedMotion();
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [selectedRegion, setSelectedRegion] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [articles, setArticles] = useState<NewsCardItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const loadNews = React.useCallback(async () => {
+  const loadNews = useCallback(async () => {
     try {
       const res = await fetch("/api/news?limit=30");
       if (res.ok) {
@@ -69,11 +87,11 @@ export default function NewsIndexPage() {
               id: a.id,
               title: a.title,
               slug: a.slug,
-              excerpt: a.summary || (a.content ? a.content.slice(0, 150) + "..." : ""),
+              excerpt: a.summary || (a.content ? a.content.slice(0, 160) + "..." : ""),
               content: a.content ? [a.content] : [],
               category: a.category,
               region: a.regionName || "Sumatera Barat",
-              author: a.authorName || "Humas ESPORT SUMBAR",
+              author: a.authorName || "Redaksi ESPORT SUMBAR",
               date: new Date(a.publishedAt).toLocaleDateString("id-ID", {
                 day: "numeric",
                 month: "short",
@@ -99,10 +117,9 @@ export default function NewsIndexPage() {
     }
   }, []);
 
-  React.useEffect(() => {
+  useEffect(() => {
     loadNews();
 
-    // Supabase Realtime Listener: dengarkan perubahan tabel articles secara live
     const supabase = createClient();
     const channel = supabase
       .channel("public-articles-realtime")
@@ -119,23 +136,6 @@ export default function NewsIndexPage() {
       supabase.removeChannel(channel);
     };
   }, [loadNews]);
-
-  const categories = [
-    { id: "all", label: "Semua Kategori" },
-    { id: "Agenda Platform", label: "Agenda Platform" },
-    { id: "Turnamen Daerah", label: "Turnamen Daerah" },
-    { id: "Prestasi & Atlet", label: "Prestasi & Atlet" },
-    { id: "Komunitas & Klub", label: "Komunitas & Klub" },
-    { id: "Ekosistem & Verifikasi", label: "Ekosistem & Verifikasi" },
-  ];
-
-  const regions = [
-    { id: "all", label: "Semua Wilayah" },
-    { id: "Sumatera Barat", label: "Sumbar" },
-    { id: "Kota Padang", label: "Padang" },
-    { id: "Kota Bukittinggi", label: "Bukittinggi" },
-    { id: "Kota Payakumbuh", label: "Payakumbuh" },
-  ];
 
   const filteredNews = useMemo(() => {
     return articles.filter((item) => {
@@ -155,255 +155,377 @@ export default function NewsIndexPage() {
   const listItems = headline ? filteredNews.filter((n) => n.id !== headline.id) : [];
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex flex-col">
+    <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 pb-24 lg:pb-14">
-        {/* Header bar */}
-        <div className="flex flex-col gap-1.5 mb-8">
-          <div className="flex items-center gap-2 text-xs font-mono tracking-widest text-brand-pink uppercase">
-            <span className="w-1.5 h-1.5 rounded-full bg-brand-pink" />
-            <span>Kabar &amp; Warta Esport Sumatera Barat</span>
-          </div>
-          <h1 className="text-3xl lg:text-5xl font-heading font-black text-white tracking-tight uppercase">
-            Berita &amp; Agenda
-          </h1>
-        </div>
-
-        {/* Filter Chips Bar (Kategori & Wilayah Berupa Chip) */}
-        <div className="p-4 rounded-2xl bg-[#0F1118]/80 border border-white/[0.08] mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Category Chips */}
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                type="button"
-                onClick={() => setSelectedCategory(cat.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-heading font-bold transition-all ${
-                  selectedCategory === cat.id
-                    ? "bg-[#D4AF37] text-[#07080C] shadow-sm"
-                    : "bg-[#161A24] text-white/60 hover:text-white"
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
-
-            <div className="h-4 w-px bg-white/10 hidden sm:block mx-1" />
-
-            {/* Region Chips */}
-            {regions.map((reg) => (
-              <button
-                key={reg.id}
-                type="button"
-                onClick={() => setSelectedRegion(reg.id)}
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-mono transition-all ${
-                  selectedRegion === reg.id
-                    ? "bg-[#4C7DFF] text-white font-bold"
-                    : "bg-[#161A24] text-white/50 hover:text-white"
-                }`}
-              >
-                {reg.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Search Box */}
-          <div className="relative w-full md:w-56">
-            <Search className="w-3.5 h-3.5 text-white/40 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Cari berita..."
-              className="w-full h-9 bg-[#161A24] border border-white/[0.08] rounded-xl pl-8 pr-3 text-xs text-white placeholder-white/30 outline-none focus:border-[#D4AF37]"
-            />
-          </div>
-        </div>
-
-        {/* ========================================================= */}
-        {/* KONDISI 1: SEDANG MEMUAT (LOADING SKELETON)               */}
-        {/* ========================================================= */}
-        {isLoading && (
-          <div className="py-20 flex flex-col items-center justify-center text-center">
-            <Loader2 className="w-8 h-8 text-[#D4AF37] animate-spin mb-3" />
-            <p className="text-xs font-mono text-white/40 tracking-wider uppercase">
-              Memuat Warta ESPORT SUMBAR...
-            </p>
-          </div>
-        )}
-
-        {/* ========================================================= */}
-        {/* KONDISI 2: DATA KOSONG (DATABASE CLEAN)                  */}
-        {/* ========================================================= */}
-        {!isLoading && articles.length === 0 && (
-          <div className="py-20 flex flex-col items-center justify-center text-center px-4 rounded-3xl bg-[#0F1118]/60 border border-white/[0.08] my-4">
-            <div className="w-16 h-16 rounded-2xl bg-[#D4AF37]/10 border border-[#D4AF37]/20 flex items-center justify-center text-[#D4AF37] mb-4 shadow-lg shadow-[#D4AF37]/5">
-              <Newspaper className="w-8 h-8" />
-            </div>
-            <span className="text-[11px] font-mono uppercase tracking-widest text-[#D4AF37] font-semibold mb-2">
-              Portal Publikasi Warta ESPORT SUMBAR
-            </span>
-            <h2 className="text-2xl lg:text-3xl font-heading font-black text-white uppercase tracking-tight mb-3">
-              Belum Ada Warta Diterbitkan
-            </h2>
-            <p className="text-sm text-white/50 max-w-lg mb-8 leading-relaxed font-sans">
-              Seluruh siaran pers, artikel editorial, dan agenda kejuaraan ESPORT SUMBAR sedang dipersiapkan dan dikurasi oleh tim redaksi.
-            </p>
-            <div className="flex flex-wrap items-center justify-center gap-3">
-              <Link
-                href="/"
-                className="px-6 py-2.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.12] border border-white/10 text-white text-xs font-heading font-bold uppercase tracking-wider transition-all"
-              >
-                Kembali ke Beranda
-              </Link>
-              <Link
-                href="/explore"
-                className="px-6 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#E5C358] text-black text-xs font-heading font-extrabold uppercase tracking-wider transition-all shadow-lg shadow-[#D4AF37]/20"
-              >
-                Jelajahi Ekosistem
-              </Link>
-            </div>
-          </div>
-        )}
-
-        {/* ========================================================= */}
-        {/* KONDISI 3: FILTER TIDAK MENEMUKAN HASIL                   */}
-        {/* ========================================================= */}
-        {!isLoading && articles.length > 0 && filteredNews.length === 0 && (
-          <div className="py-16 flex flex-col items-center justify-center text-center px-4 rounded-3xl bg-[#0F1118]/60 border border-white/[0.08] my-4">
-            <Inbox className="w-12 h-12 text-white/20 mb-3" />
-            <h3 className="text-lg font-heading font-bold text-white uppercase mb-1">
-              Tidak Ada Berita yang Cocok
-            </h3>
-            <p className="text-xs text-white/40 max-w-sm mb-5">
-              Tidak ditemukan warta yang sesuai dengan kategori atau kata kunci pencarian yang dipilih.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCategory("all");
-                setSelectedRegion("all");
-                setSearchQuery("");
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs text-white font-mono transition-colors"
+      <main className="flex-1 pb-16 lg:pb-0">
+        {/* Band 1: Full-Bleed Arena Obsidian Masthead */}
+        <section className="bg-[#0B0C10] border-b border-white/12 py-12 sm:py-16">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <nav
+              aria-label="Navigasi halaman"
+              className="flex items-center gap-2 text-xs font-mono text-[#8B8F9C] mb-6"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset Filter</span>
-            </button>
-          </div>
-        )}
+              <Link href="/" className="hover:text-[#F7F6F2] transition-colors">
+                Beranda
+              </Link>
+              <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="text-[#D8A93A] font-bold">Berita &amp; Agenda</span>
+            </nav>
 
-        {/* ========================================================= */}
-        {/* KONDISI 4: KONTEN ARTIKEL ADA                             */}
-        {/* ========================================================= */}
-        {!isLoading && headline && (
-          <>
-            {/* 1. ARTIKEL UTAMA SINEMATIK LEBAR PENUH */}
-            <Link
-              href={`/news/${headline.slug}`}
-              className="group relative block w-full h-[360px] sm:h-[460px] rounded-3xl overflow-hidden border border-white/[0.08] hover:border-[#D4AF37]/50 shadow-2xl mb-12 transition-all"
-            >
-              {headline.imageUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={headline.imageUrl}
-                  alt={headline.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
-                />
-              ) : (
-                <div
-                  className="w-full h-full bg-gradient-to-br from-[#1C1638] via-[#0E1328] to-[#070916]"
-                  style={{
-                    backgroundImage:
-                      "radial-gradient(circle at 80% 22%, rgba(212,175,55,0.34), transparent 55%), radial-gradient(circle at 18% 78%, rgba(217,17,71,0.28), transparent 55%)",
-                  }}
-                />
-              )}
-              {/* Cinematic Gradient Overlays */}
-              <div className="absolute inset-0 bg-gradient-to-t from-[#07080C] via-[#07080C]/60 to-transparent" />
-              <div className="absolute inset-0 bg-gradient-to-r from-[#07080C]/80 via-transparent to-transparent" />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+              <div className="lg:col-span-8">
+                <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
+                  <Newspaper className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Kabar &amp; Warta Esport Sumatera Barat</span>
+                </span>
+                <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95]">
+                  Berita &amp; Agenda
+                </h1>
+                <p className="text-sm sm:text-base text-[#A8ABB6] max-w-2xl mt-4 leading-relaxed">
+                  Laporan turnamen daerah, pengumuman regulasi rating ESBR, profil prestasi atlet,
+                  dan pembaruan ekosistem dari 19 kota dan kabupaten di Ranah Minang.
+                </p>
+              </div>
 
-              {/* Content Over Overlay */}
-              <div className="absolute bottom-0 left-0 right-0 p-8 sm:p-12 flex flex-col justify-end max-w-4xl">
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="px-3 py-1 rounded-full bg-[#D4AF37] text-[#07080C] text-[10px] font-heading font-black uppercase tracking-wider">
-                    UTAMA
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-black/60 border border-white/10 text-[10px] font-mono text-[#D4AF37] backdrop-blur-md">
-                    {headline.category}
-                  </span>
-                  <span className="px-2.5 py-1 rounded-full bg-black/60 border border-white/10 text-[10px] font-mono text-white/60 backdrop-blur-md">
-                    {headline.region}
-                  </span>
-                </div>
-
-                <h2 className="text-2xl sm:text-4xl font-heading font-black text-white group-hover:text-[#D4AF37] transition-colors leading-tight line-clamp-2">
-                  {headline.title}
-                </h2>
-
-                <div className="mt-4 flex items-center gap-4 text-xs font-mono text-white/50">
-                  <span className="flex items-center gap-1.5">
-                    <Calendar className="w-3.5 h-3.5 text-[#D4AF37]" />
-                    {headline.date}
-                  </span>
-                  <span>•</span>
-                  <span>{headline.readTime}</span>
+              <div className="lg:col-span-4 flex lg:justify-end">
+                <div className="grid grid-cols-2 divide-x divide-white/12 border-t lg:border-t-0 border-white/12 pt-4 lg:pt-0 w-full lg:w-auto">
+                  <div className="pr-6">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#8B8F9C] block">
+                      Total Publikasi
+                    </span>
+                    <span className="font-heading text-3xl font-black text-[#F7F6F2] tabular-nums">
+                      {articles.length}
+                    </span>
+                  </div>
+                  <div className="pl-6">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#8B8F9C] block">
+                      Pembaruan
+                    </span>
+                    <span className="font-heading text-3xl font-black text-[#D8A93A] uppercase">
+                      Live
+                    </span>
+                  </div>
                 </div>
               </div>
-            </Link>
+            </div>
+          </div>
+        </section>
 
-            {/* 2. GRID 3 KOLOM KARTU BERITA */}
-            {listItems.length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {listItems.map((news) => (
-                  <Link
-                    key={news.id}
-                    href={`/news/${news.slug}`}
-                    className="group p-5 rounded-3xl bg-[#0F1118]/80 hover:bg-[#161A24] border border-white/[0.08] hover:border-[#D4AF37]/50 flex flex-col justify-between transition-all shadow-xl"
-                  >
-                    <div>
-                      {/* Gambar */}
-                      <div className="relative w-full h-48 rounded-2xl overflow-hidden border border-white/[0.06] mb-4 bg-[#161A24]">
-                        {news.imageUrl ? (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img
-                            src={news.imageUrl}
-                            alt={news.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                          />
+        {/* Band 2: Warm Editorial Stone Magazine & Hairline Filter Bar */}
+        <section className="bg-[#F3F0E8] text-[#111216] py-10 sm:py-14 min-h-[60vh]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            {/* Sliding-Underline Category Tabs + Region & Hairline Search */}
+            <div className="border-b border-[#111216]/14 pb-4 mb-10 flex flex-col gap-5">
+              <div
+                role="tablist"
+                aria-label="Filter kategori berita"
+                className="flex items-center gap-6 overflow-x-auto scrollbar-none border-b border-[#111216]/12"
+              >
+                {CATEGORIES.map((cat) => {
+                  const active = selectedCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setSelectedCategory(cat.id)}
+                      className={`relative pb-3.5 text-sm font-heading font-bold uppercase tracking-wider whitespace-nowrap transition-colors min-h-[44px] flex items-center cursor-pointer ${
+                        active
+                          ? "text-[#111216]"
+                          : "text-[#4E5260] hover:text-[#111216]"
+                      }`}
+                    >
+                      <span>{cat.label}</span>
+                      {active &&
+                        (prefersReduced ? (
+                          <span className="absolute left-0 right-0 bottom-0 h-[2.5px] bg-[#B80D3B]" />
                         ) : (
-                          <div
-                            className="w-full h-full bg-gradient-to-br from-[#1C1638] via-[#0E1328] to-[#070916]"
-                            style={{
-                              backgroundImage:
-                                "radial-gradient(circle at 80% 22%, rgba(212,175,55,0.28), transparent 55%), radial-gradient(circle at 18% 78%, rgba(217,17,71,0.22), transparent 55%)",
-                            }}
+                          <motion.span
+                            layoutId="news-category-underline"
+                            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                            className="absolute left-0 right-0 bottom-0 h-[2.5px] bg-[#B80D3B]"
                           />
-                        )}
-                        {/* Chip Kategori */}
-                        <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-[#07080C]/80 border border-white/10 text-[9px] font-mono text-[#D4AF37] font-bold backdrop-blur-md">
-                          {news.category}
+                        ))}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                {/* Inline Region Filter Strip */}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#4E5260]">
+                    Wilayah:
+                  </span>
+                  {REGIONS.map((reg) => {
+                    const active = selectedRegion === reg.id;
+                    return (
+                      <button
+                        key={reg.id}
+                        type="button"
+                        onClick={() => setSelectedRegion(reg.id)}
+                        className={`text-xs font-mono uppercase tracking-wide py-1.5 border-b-2 transition-colors cursor-pointer ${
+                          active
+                            ? "border-[#8A6208] text-[#111216] font-bold"
+                            : "border-transparent text-[#4E5260] hover:text-[#111216]"
+                        }`}
+                      >
+                        {reg.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Hairline Search Input */}
+                <div className="relative w-full md:w-72">
+                  <Search
+                    className="w-4 h-4 text-[#4E5260] absolute left-0 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Cari judul atau topik warta..."
+                    aria-label="Cari berita"
+                    className="w-full min-h-[42px] bg-transparent border-b border-[#111216]/25 focus:border-[#B80D3B] pl-7 pr-2 text-sm text-[#111216] placeholder:text-[#4E5260]/70 outline-none transition-colors"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* State 1: Loading */}
+            {isLoading && (
+              <div className="py-24 flex flex-col items-center justify-center text-center">
+                <Loader2 className="w-7 h-7 text-[#B80D3B] animate-spin mb-3" />
+                <p className="text-xs font-mono text-[#4E5260] tracking-widest uppercase">
+                  Memuat Warta ESPORT SUMBAR...
+                </p>
+              </div>
+            )}
+
+            {/* State 2: Clean Empty Database */}
+            {!isLoading && articles.length === 0 && (
+              <RevealBlock>
+                <div className="py-16 border-y border-[#111216]/14 flex flex-col md:flex-row md:items-center justify-between gap-8">
+                  <div className="max-w-xl">
+                    <span className="font-mono text-xs uppercase tracking-widest text-[#8A6208] font-bold block mb-2">
+                      Portal Publikasi Warta ESPORT SUMBAR
+                    </span>
+                    <h2 className="font-heading text-3xl sm:text-4xl font-black uppercase text-[#111216] tracking-tight">
+                      Belum Ada Warta Diterbitkan
+                    </h2>
+                    <p className="text-sm sm:text-base text-[#4E5260] mt-3 leading-relaxed">
+                      Seluruh siaran pers, laporan turnamen daerah, dan agenda ekosistem sedang
+                      dipersiapkan dan dikurasi oleh tim redaksi ESPORT SUMBAR.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    <Link href="/explore" className="btn-v5-primary text-xs uppercase tracking-wider">
+                      <span>Jelajahi Ekosistem</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                    <Link href="/" className="btn-v5-outline-light text-xs uppercase tracking-wider">
+                      Kembali ke Beranda
+                    </Link>
+                  </div>
+                </div>
+              </RevealBlock>
+            )}
+
+            {/* State 3: No Filter Results */}
+            {!isLoading && articles.length > 0 && filteredNews.length === 0 && (
+              <div className="py-16 border-y border-[#111216]/14 flex flex-col items-start sm:flex-row sm:items-center justify-between gap-6">
+                <div className="flex items-start gap-4">
+                  <Inbox className="w-7 h-7 text-[#4E5260] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <h2 className="font-heading text-2xl font-black uppercase text-[#111216]">
+                      Tidak Ada Berita yang Cocok
+                    </h2>
+                    <p className="text-sm text-[#4E5260] mt-1">
+                      Tidak ditemukan warta yang sesuai dengan kategori, wilayah, atau kata kunci
+                      yang Anda pilih.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory("all");
+                    setSelectedRegion("all");
+                    setSearchQuery("");
+                  }}
+                  className="btn-v5-outline-light text-xs uppercase tracking-wider shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset Filter</span>
+                </button>
+              </div>
+            )}
+
+            {/* State 4: Editorial Magazine Layout (1 Prominent Lead Feature + Hairline Index) */}
+            {!isLoading && headline && (
+              <div className="flex flex-col gap-12">
+                {/* Lead Feature Story */}
+                <RevealBlock>
+                  <article className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 pb-12 border-b border-[#111216]/14 items-center">
+                    <Link
+                      href={`/news/${headline.slug}`}
+                      className="lg:col-span-7 group block overflow-hidden rounded-lg bg-[#0B0C10] aspect-[16/10] relative"
+                    >
+                      {headline.imageUrl ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={headline.imageUrl}
+                          alt={headline.title}
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-[#13151C] flex flex-col justify-between p-8">
+                          <div className="w-full h-[3px] marawa-top-stripe" />
+                          <div>
+                            <span className="font-mono text-xs uppercase tracking-widest text-[#D8A93A]">
+                              Laporan Utama Redaksi
+                            </span>
+                            <p className="font-heading text-3xl sm:text-4xl font-black uppercase text-[#F7F6F2] mt-2 leading-tight line-clamp-3">
+                              {headline.title}
+                            </p>
+                          </div>
+                          <span className="font-mono text-xs text-[#A8ABB6] uppercase">
+                            ESPORT SUMBAR / {headline.region}
+                          </span>
+                        </div>
+                      )}
+                    </Link>
+
+                    <div className="lg:col-span-5 flex flex-col gap-4">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono uppercase tracking-wider">
+                        <span className="font-bold text-[#B80D3B]">Laporan Utama</span>
+                        <span className="text-[#4E5260]">/</span>
+                        <span className="font-bold text-[#8A6208]">{headline.category}</span>
+                      </div>
+
+                      <Link href={`/news/${headline.slug}`} className="group">
+                        <h2 className="font-heading text-3xl sm:text-5xl font-black uppercase text-[#111216] group-hover:text-[#B80D3B] transition-colors leading-[0.98] tracking-tight">
+                          {headline.title}
+                        </h2>
+                      </Link>
+
+                      {headline.excerpt && (
+                        <p className="text-sm sm:text-base text-[#4E5260] leading-relaxed line-clamp-3">
+                          {headline.excerpt}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-mono text-[#4E5260] pt-2 border-t border-[#111216]/12">
+                        <span className="inline-flex items-center gap-1.5 text-[#111216] font-semibold">
+                          <MapPin className="w-3.5 h-3.5 text-[#B80D3B]" aria-hidden="true" />
+                          {headline.region}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5 text-[#8A6208]" aria-hidden="true" />
+                          {headline.date}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Clock className="w-3.5 h-3.5" aria-hidden="true" />
+                          {headline.readTime}
                         </span>
                       </div>
 
-                      {/* Judul 2 Baris */}
-                      <h3 className="text-base font-heading font-bold text-white group-hover:text-[#D4AF37] transition-colors line-clamp-2 leading-snug">
-                        {news.title}
-                      </h3>
+                      <div className="pt-2">
+                        <Link
+                          href={`/news/${headline.slug}`}
+                          className="link-editorial text-xs uppercase tracking-wider text-[#111216] hover:text-[#B80D3B]"
+                        >
+                          <span>Baca Laporan Lengkap</span>
+                          <ArrowRight className="w-4 h-4" />
+                        </Link>
+                      </div>
                     </div>
+                  </article>
+                </RevealBlock>
 
-                    {/* Tanggal & Wilayah */}
-                    <div className="mt-4 pt-3 border-t border-white/[0.06] flex items-center justify-between text-[10px] font-mono text-white/40">
-                      <span>{news.date}</span>
-                      <span className="text-white/60">{news.region}</span>
+                {/* Crisp Borderless Hairline Headline Index for Remaining Stories */}
+                {listItems.length > 0 && (
+                  <RevealBlock delay={0.08}>
+                    <div>
+                      <div className="flex items-baseline justify-between mb-6">
+                        <h3 className="font-heading text-2xl sm:text-3xl font-black uppercase tracking-tight text-[#111216]">
+                          Indeks Warta Terbaru
+                        </h3>
+                        <span className="font-mono text-xs text-[#4E5260] tabular-nums">
+                          {listItems.length} artikel lainnya
+                        </span>
+                      </div>
+
+                      <div className="divide-y divide-[#111216]/14 border-y border-[#111216]/14">
+                        {listItems.map((news, idx) => (
+                          <Link
+                            key={news.id}
+                            href={`/news/${news.slug}`}
+                            className="group py-6 grid grid-cols-1 md:grid-cols-12 gap-5 items-center hover:bg-[#111216]/[0.025] transition-colors px-2 -mx-2"
+                          >
+                            <div className="md:col-span-1 hidden md:block">
+                              <span className="font-heading text-2xl font-black text-[#4E5260]/60 group-hover:text-[#B80D3B] transition-colors tabular-nums">
+                                {String(idx + 2).padStart(2, "0")}
+                              </span>
+                            </div>
+
+                            <div className="md:col-span-3">
+                              <div className="aspect-[16/10] w-full overflow-hidden rounded-md bg-[#13151C]">
+                                {news.imageUrl ? (
+                                  /* eslint-disable-next-line @next/next/no-img-element */
+                                  <img
+                                    src={news.imageUrl}
+                                    alt={news.title}
+                                    className="w-full h-full object-cover group-hover:scale-[1.04] transition-transform duration-500"
+                                  />
+                                ) : (
+                                  <div className="w-full h-full bg-[#13151C] p-4 flex flex-col justify-between">
+                                    <span className="w-8 h-[2px] bg-[#D91147]" />
+                                    <span className="font-mono text-[10px] uppercase tracking-wider text-[#D8A93A]">
+                                      {news.category}
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="md:col-span-6 flex flex-col gap-1.5">
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono uppercase tracking-wider">
+                                <span className="font-bold text-[#B80D3B]">{news.category}</span>
+                                <span className="text-[#4E5260]">/</span>
+                                <span className="text-[#4E5260]">{news.region}</span>
+                              </div>
+                              <h4 className="font-heading text-2xl font-black uppercase text-[#111216] group-hover:text-[#B80D3B] transition-colors leading-snug line-clamp-2">
+                                {news.title}
+                              </h4>
+                              {news.excerpt && (
+                                <p className="text-sm text-[#4E5260] line-clamp-2 leading-relaxed">
+                                  {news.excerpt}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="md:col-span-2 flex md:flex-col items-center md:items-end justify-between gap-2 text-xs font-mono text-[#4E5260]">
+                              <span className="tabular-nums">{news.date}</span>
+                              <span className="inline-flex items-center gap-1 text-[#111216] font-bold group-hover:text-[#B80D3B] transition-colors">
+                                <span>Baca</span>
+                                <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                              </span>
+                            </div>
+                          </Link>
+                        ))}
+                      </div>
                     </div>
-                  </Link>
-                ))}
+                  </RevealBlock>
+                )}
               </div>
             )}
-          </>
-        )}
+          </div>
+        </section>
       </main>
 
       <Footer />

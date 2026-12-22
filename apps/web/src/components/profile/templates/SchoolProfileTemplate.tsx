@@ -3,18 +3,16 @@
 import React from "react";
 import { Lock } from "lucide-react";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
-import { SharedProfileActions, VerificationStatusBadge } from "./SharedProfileHeader";
-import { ProfileEcosystemSection } from "@/components/profile/ProfileEcosystemSection";
-import { ConnectEntityButton } from "@/components/ecosystem/ConnectEntityButton";
-import { EsportCard } from "@/components/card/EsportCard";
-import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
+import {
+  ProfileViewLayout,
+  EditorialEcosystemSection,
+} from "@/components/profile/ProfileViewLayout";
 
 export function SchoolProfileTemplate({ profile }: { profile: UnifiedProfileDetail }) {
   const { attributes, achievements = [] } = profile;
   const schoolName = attributes.school_name || profile.displayName;
   const eduLevel = attributes.education_level || "SMA";
   const extraName = attributes.extracurricular_name || profile.displayName;
-  const card = mapProfileToCardVariantItem(profile);
   const allRelations = Object.values(profile.groupedRelations || {}).flat();
 
   const registeredStudents = allRelations.filter((r) => r.otherProfile.entityType === "player");
@@ -25,95 +23,62 @@ export function SchoolProfileTemplate({ profile }: { profile: UnifiedProfileDeta
   const advisor = attributes.advisor_name || "Guru Pembina Ekskul";
 
   return (
-    <div className="w-full flex flex-col gap-8">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-4 flex flex-col items-center">
-          <div className="p-4 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col items-center">
-            <EsportCard
-              type={card.type}
-              rarity={card.rarity}
-              verification={card.verification}
-              data={card.data}
-              size="md"
-              interactive={true}
-            />
+    <ProfileViewLayout
+      profile={profile}
+      entityBadge={`Ekskul ${eduLevel}`}
+      title={extraName}
+      subtitle={
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="text-[#F7F6F2] font-semibold">{schoolName}</span>
+          <span className="text-white/25">/</span>
+          <span className="font-mono text-xs text-[#D8A93A]">
+            Pembinaan Pelajar ({profile.regionName})
+          </span>
+        </div>
+      }
+      heroMetrics={[
+        { label: "Siswa Terdata", value: studentCount },
+        { label: "Jenjang", value: eduLevel },
+        { label: "Prestasi", value: achievements.length, accent: "gold" },
+      ]}
+    >
+      <div className="flex flex-col gap-10">
+        {/* Mandatory Student Privacy Notice (UU PDP No. 27/2022) */}
+        <div className="border-l-[3px] border-[#8A6208] pl-5 py-1 flex items-start gap-3.5">
+          <Lock className="w-5 h-5 text-[#8A6208] shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            <h2 className="font-heading text-xl font-black uppercase text-[#111216]">
+              Perlindungan Data Pelajar (UU PDP No. 27/2022)
+            </h2>
+            <p className="text-sm text-[#4E5260] mt-1 leading-relaxed max-w-3xl">
+              ESPORT SUMBAR tidak mempublikasikan identitas pribadi maupun kontak siswa di bawah 18
+              tahun tanpa persetujuan tertulis wali murid. Halaman publik hanya menampilkan data
+              agregat (<strong className="text-[#111216]">{studentCount} Siswa Terdata</strong>).
+            </p>
           </div>
         </div>
 
-        <div className="lg:col-span-8 flex flex-col gap-6">
-          <div className="p-6 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col gap-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-1 rounded-lg bg-[#14143A] border border-[#242456] text-xs font-mono font-bold text-[#FF4D79] uppercase">
-                Ekskul {eduLevel}
-              </span>
-              <span className="text-xs font-mono text-[#8E97B4]">{profile.esportId}</span>
-              <VerificationStatusBadge
-                status={profile.verificationStatus}
-                badgeNo={profile.verifiedBadgeNo}
-              />
-            </div>
-
-            <div>
-              <h1 className="font-heading text-3xl sm:text-4xl font-bold uppercase text-white tracking-tight">
-                {extraName}
-              </h1>
-              <p className="text-sm font-semibold text-[#C8CEEA] mt-0.5">{schoolName}</p>
-              <p className="text-xs font-mono text-[#8E97B4] mt-1">
-                Pembinaan Pelajar • {profile.regionName}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#242456]">
-              <ConnectEntityButton targetProfile={profile} isOwner={profile.isOwner} />
-              <SharedProfileActions profile={profile} isOwner={profile.isOwner} />
-            </div>
+        {/* Advisor & Program Description */}
+        <div className="py-6 border-y border-[#111216]/14 grid grid-cols-1 md:grid-cols-12 gap-6">
+          <div className="md:col-span-4">
+            <span className="font-mono text-xs uppercase tracking-wider text-[#4E5260] block">
+              Guru Pembina Ekskul
+            </span>
+            <span className="font-heading text-2xl font-black uppercase text-[#111216] mt-1 block">
+              {advisor}
+            </span>
           </div>
-
-          <div className="p-4 rounded-xl bg-[#14143A] border border-[#D4AF37]/30 flex items-start gap-3">
-            <Lock className="w-5 h-5 text-[#D4AF37] shrink-0 mt-0.5" />
-            <div className="text-xs text-[#C8CEEA] leading-relaxed">
-              <strong className="text-white block mb-0.5">
-                Perlindungan Data Pelajar (UU PDP No. 27/2022)
-              </strong>
-              ESPORT SUMBAR tidak mempublikasikan identitas pribadi maupun kontak siswa di bawah 18
-              tahun tanpa persetujuan tertulis wali murid.
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-center">
-              <div className="font-heading text-3xl font-bold text-white">{studentCount}</div>
-              <div className="text-xs font-mono text-[#8E97B4] mt-1">Siswa Terdata</div>
-            </div>
-            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-center">
-              <div className="font-heading text-3xl font-bold text-white">{eduLevel}</div>
-              <div className="text-xs font-mono text-[#8E97B4] mt-1">Jenjang</div>
-            </div>
-            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-center">
-              <div className="font-heading text-3xl font-bold text-[#D4AF37]">
-                {achievements.length}
-              </div>
-              <div className="text-xs font-mono text-[#8E97B4] mt-1">Prestasi</div>
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-[#0C0C26] border border-[#242456] text-xs text-[#C8CEEA]">
-            <span className="font-mono text-[#8E97B4] block">Guru Pembina Ekskul</span>
-            <span className="text-sm font-bold text-white block mt-0.5 mb-3">{advisor}</span>
-            <p className="leading-relaxed">
+          <div className="md:col-span-8">
+            <p className="text-sm sm:text-base text-[#4E5260] leading-relaxed">
               {profile.bio ||
                 `Pembinaan ekstrakurikuler esport ${schoolName} yang berorientasi pada sportivitas, prestasi, dan keseimbangan akademik.`}
             </p>
           </div>
-
-          <div>
-            <h2 className="font-heading text-lg font-bold uppercase text-white mb-4">
-              Ekosistem Ekskul Pelajar ({allRelations.length})
-            </h2>
-            <ProfileEcosystemSection profile={profile} isOwner={profile.isOwner} />
-          </div>
         </div>
+
+        {/* Connected School Ecosystem */}
+        <EditorialEcosystemSection profile={profile} isOwner={profile.isOwner} />
       </div>
-    </div>
+    </ProfileViewLayout>
   );
 }

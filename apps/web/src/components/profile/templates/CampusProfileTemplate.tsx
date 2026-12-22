@@ -3,17 +3,15 @@
 import React from "react";
 import { Lock } from "lucide-react";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
-import { SharedProfileActions, VerificationStatusBadge } from "./SharedProfileHeader";
-import { ProfileEcosystemSection } from "@/components/profile/ProfileEcosystemSection";
-import { ConnectEntityButton } from "@/components/ecosystem/ConnectEntityButton";
-import { EsportCard } from "@/components/card/EsportCard";
-import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
+import {
+  ProfileViewLayout,
+  EditorialEcosystemSection,
+} from "@/components/profile/ProfileViewLayout";
 
 export function CampusProfileTemplate({ profile }: { profile: UnifiedProfileDetail }) {
   const { attributes, achievements = [] } = profile;
   const campusName = attributes.campus_name || profile.displayName;
   const ukmName = attributes.ukm_name || attributes.esport_club_name || profile.displayName;
-  const card = mapProfileToCardVariantItem(profile);
   const allRelations = Object.values(profile.groupedRelations || {}).flat();
 
   const registeredStudents = allRelations.filter((r) => r.otherProfile.entityType === "player");
@@ -34,88 +32,61 @@ export function CampusProfileTemplate({ profile }: { profile: UnifiedProfileDeta
   const advisor = attributes.advisor_name || "Dosen Pembina UKM";
 
   return (
-    <div className="w-full flex flex-col gap-8">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-4 flex flex-col items-center">
-          <div className="p-4 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col items-center">
-            <EsportCard
-              type={card.type}
-              rarity={card.rarity}
-              verification={card.verification}
-              data={card.data}
-              size="md"
-              interactive={true}
-            />
-          </div>
+    <ProfileViewLayout
+      profile={profile}
+      entityBadge="UKM Kampus"
+      title={ukmName}
+      subtitle={
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="text-[#F7F6F2] font-semibold">{campusName}</span>
+          <span className="text-white/25">/</span>
+          <span className="font-mono text-xs text-[#D8A93A]">
+            Wilayah {profile.regionName} ({profile.mainGameName || "Multi-Game"})
+          </span>
         </div>
-
-        <div className="lg:col-span-8 flex flex-col gap-6">
-          <div className="p-6 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col gap-5">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2.5 py-1 rounded-lg bg-[#14143A] border border-[#242456] text-xs font-mono font-bold text-[#FF4D79] uppercase">
-                UKM Kampus
-              </span>
-              <span className="text-xs font-mono text-[#8E97B4]">{profile.esportId}</span>
-              <VerificationStatusBadge
-                status={profile.verificationStatus}
-                badgeNo={profile.verifiedBadgeNo}
-              />
-            </div>
-
+      }
+      heroBio={profile.bio || undefined}
+      heroMetrics={[
+        { label: "Mahasiswa", value: memberCount },
+        { label: "Divisi Game", value: divisionCount },
+        { label: "Prestasi", value: achievements.length, accent: "gold" },
+      ]}
+    >
+      <div className="flex flex-col gap-10">
+        {/* Advisor & UU PDP Metadata Split */}
+        <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[#111216]/14 border-y border-[#111216]/14 py-6">
+          <div className="pb-5 md:pb-0 md:pr-8">
+            <span className="font-mono text-xs uppercase tracking-wider text-[#4E5260] block">
+              Pembina UKM
+            </span>
+            <span className="font-heading text-2xl font-black uppercase text-[#111216] mt-1 block">
+              {advisor}
+            </span>
+            <p className="text-sm text-[#4E5260] mt-2 leading-relaxed">
+              {profile.bio ||
+                `Unit Kegiatan Mahasiswa esport ${campusName} untuk pembinaan prestasi mahasiswa Sumatera Barat.`}
+            </p>
+          </div>
+          <div className="pt-5 md:pt-0 md:pl-8 flex items-start gap-3">
+            <Lock className="w-5 h-5 text-[#157A4B] shrink-0 mt-1" aria-hidden="true" />
             <div>
-              <h1 className="font-heading text-3xl sm:text-4xl font-bold uppercase text-white tracking-tight">
-                {ukmName}
-              </h1>
-              <p className="text-sm font-semibold text-[#C8CEEA] mt-0.5">{campusName}</p>
-              <p className="text-xs font-mono text-[#8E97B4] mt-1">
-                Wilayah {profile.regionName} • {profile.mainGameName || "Multi-Game"}
+              <span className="font-mono text-xs uppercase tracking-wider text-[#4E5260] block">
+                Perlindungan Data
+              </span>
+              <span className="font-heading text-xl font-black uppercase text-[#157A4B] mt-1 block">
+                Perlindungan Data UU PDP Aktif
+              </span>
+              <p className="text-sm text-[#4E5260] mt-1.5 leading-relaxed">
+                Data kontak pribadi mahasiswa dan pengurus tersimpan privat sesuai prinsip
+                minimisasi data UU No. 27/2022.
               </p>
             </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#242456]">
-              <ConnectEntityButton targetProfile={profile} isOwner={profile.isOwner} />
-              <SharedProfileActions profile={profile} isOwner={profile.isOwner} />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-3 gap-3">
-            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-center">
-              <div className="font-heading text-3xl font-bold text-white">{memberCount}</div>
-              <div className="text-xs font-mono text-[#8E97B4] mt-1">Mahasiswa</div>
-            </div>
-            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-center">
-              <div className="font-heading text-3xl font-bold text-white">{divisionCount}</div>
-              <div className="text-xs font-mono text-[#8E97B4] mt-1">Divisi Game</div>
-            </div>
-            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-center">
-              <div className="font-heading text-3xl font-bold text-[#D4AF37]">
-                {achievements.length}
-              </div>
-              <div className="text-xs font-mono text-[#8E97B4] mt-1">Prestasi</div>
-            </div>
-          </div>
-
-          <div className="p-5 rounded-2xl bg-[#0C0C26] border border-[#242456] grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div className="p-3.5 rounded-xl bg-[#14143A] border border-[#242456]">
-              <span className="font-mono text-[#8E97B4] block">Pembina UKM</span>
-              <span className="font-bold text-white text-sm mt-0.5 block">{advisor}</span>
-            </div>
-            <div className="p-3.5 rounded-xl bg-[#14143A] border border-[#242456]">
-              <span className="font-mono text-[#8E97B4] block">Perlindungan Data</span>
-              <span className="font-bold text-[#2BB673] text-sm mt-0.5 flex items-center gap-1.5">
-                <Lock className="w-3.5 h-3.5" /> Kepatuhan UU PDP Aktif
-              </span>
-            </div>
-          </div>
-
-          <div>
-            <h2 className="font-heading text-lg font-bold uppercase text-white mb-4">
-              Ekosistem UKM Mahasiswa ({allRelations.length})
-            </h2>
-            <ProfileEcosystemSection profile={profile} isOwner={profile.isOwner} />
           </div>
         </div>
+
+        {/* Connected UKM Ecosystem */}
+        <EditorialEcosystemSection profile={profile} isOwner={profile.isOwner} />
       </div>
-    </div>
+    </ProfileViewLayout>
   );
 }
