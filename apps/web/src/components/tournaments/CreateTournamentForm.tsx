@@ -149,11 +149,10 @@ export function CreateTournamentForm({
   const [maxOvr, setMaxOvr] = useState("");
   const [ageCategory, setAgeCategory] = useState("open");
 
-  // 4. Jadwal, Biaya & Hadiah
-  const defaultStart = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 16);
-  const [startAt, setStartAt] = useState(defaultStart);
+  // 4. Jadwal, Biaya & Hadiah (lazy initializer agar render tetap pure untuk react-hooks/purity)
+  const [startAt, setStartAt] = useState(() =>
+    new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 16)
+  );
   const [registrationCloseAt, setRegistrationCloseAt] = useState("");
   const [entryFeeIdr, setEntryFeeIdr] = useState(0);
   const [prizePoolIdr, setPrizePoolIdr] = useState(0);
