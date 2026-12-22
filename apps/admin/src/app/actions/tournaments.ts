@@ -98,6 +98,13 @@ export async function decideTournamentRatingApprovalAction(
   try {
     const admin = createAdminClient() as any;
     const nowIso = new Date().toISOString();
+
+    const { data: tournMeta } = await admin
+      .from("tournaments")
+      .select("id, title, slug, tier, organizer_profile_id, created_by_account_id")
+      .eq("id", tournamentId)
+      .maybeSingle();
+
     const { error } = await admin
       .from("tournaments")
       .update({
@@ -110,6 +117,55 @@ export async function decideTournamentRatingApprovalAction(
       .eq("id", tournamentId);
 
     if (error) return { success: false, error: error.message };
+
+    // Kirim notifikasi langsung ke akun penyelenggara EO agar menerima umpan balik seketika
+    let targetAccountId: string | null = tournMeta?.created_by_account_id || null;
+    if (!targetAccountId && tournMeta?.organizer_profile_id) {
+      const { data: orgRow } = await admin
+        .from("profiles")
+        .select("account_id")
+        .eq("id", tournMeta.organizer_profile_id)
+        .maybeSingle();
+      targetAccountId = orgRow?.account_id || null;
+    }
+
+    if (targetAccountId && tournMeta) {
+      try {
+        const notifTitle =
+          decision === "approved"
+            ? `Pengesahan Rating ESBR Disetujui: ${tournMeta.title}`
+            : `Pengajuan Rating ESBR Ditolak: ${tournMeta.title}`;
+        const notifBody =
+          decision === "approved"
+            ? `Admin ESPORT SUMBAR telah mengesahkan turnamen "${tournMeta.title}" sebagai turnamen Rated resmi. Input skor pertandingan dan podium sekarang otomatis memperbarui OVR pemain, tim, dan pelatih.`
+            : `Pengajuan bobot Rating ESBR untuk "${tournMeta.title}" belum dapat disetujui Admin. Turnamen tetap aktif berjalan dalam mode Open / Non-Rated.`;
+
+        await admin.from("notifications_queue").insert({
+          id: crypto.randomUUID(),
+          account_id: targetAccountId,
+          type: decision === "approved" ? "tournament_approved" : "tournament_rejected",
+          payload_jsonb: {
+            channel: "in_app",
+            title: notifTitle,
+            body: notifBody,
+            actionUrl: `/me/organizer/tournaments/${tournamentId}`,
+            is_read: false,
+            metadata: {
+              tournamentId,
+              tournamentSlug: tournMeta.slug,
+              organizerProfileId: tournMeta.organizer_profile_id,
+              tier: tournMeta.tier,
+              decision,
+            },
+          },
+          status: "sent",
+          sent_at: nowIso,
+          created_at: nowIso,
+        });
+      } catch (notifErr) {
+        console.warn("Tournament rating notification notice:", notifErr);
+      }
+    }
 
     await admin.from("audit_logs").insert({
       actor_account_id: guard.adminId,

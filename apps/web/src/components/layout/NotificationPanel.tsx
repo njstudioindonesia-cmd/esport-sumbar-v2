@@ -1,25 +1,61 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Bell,
   CheckCircle2,
+  CheckCheck,
   Clock,
   AlertTriangle,
   ShieldCheck,
   Network,
+  Trophy,
   X,
+  MailOpen,
+  Mail,
+  ArrowUpRight,
+  Loader2,
 } from "lucide-react";
 
 export interface NotificationItem {
   id: string;
   title: string;
   message: string;
-  type: "verification" | "relation" | "system" | "security";
+  type: string;
   isRead: boolean;
+  readAt?: string | null;
   createdAt: string;
   actionUrl?: string;
+}
+
+function formatNotifTimestamp(iso: string): string {
+  if (!iso) return "";
+  try {
+    const dt = new Date(iso);
+    if (Number.isNaN(dt.getTime())) return "";
+    return dt.toLocaleString("id-ID", {
+      day: "numeric",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Jakarta",
+    });
+  } catch {
+    return "";
+  }
+}
+
+function getNotifActionLabel(type: string, actionUrl?: string): string {
+  if (!actionUrl) return "";
+  if (actionUrl.startsWith("/me/organizer/tournaments/")) return "Kelola Turnamen";
+  if (actionUrl.startsWith("/me/organizer")) return "Buka Workspace EO";
+  if (actionUrl.startsWith("/me/venue")) return "Buka Workspace Venue";
+  if (actionUrl.startsWith("/me/verification")) return "Lihat Verifikasi";
+  if (actionUrl.startsWith("/me/ecosystem")) return "Buka Ekosistem";
+  if (type === "organization_rejected") return "Perbaiki Profil";
+  return "Buka Tautan";
 }
 
 export function NotificationPanel() {
@@ -27,40 +63,57 @@ export function NotificationPanel() {
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [filter, setFilter] = useState<"all" | "unread" | "read">("all");
+  const [busyBulk, setBusyBulk] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     try {
-      const res = await fetch("/api/me/notifications?limit=20");
-      if (res.ok) {
-        const data = await res.json();
-        if (data.notifications && Array.isArray(data.notifications)) {
-          const items: NotificationItem[] = data.notifications.map((n: any) => ({
-            id: n.id,
-            title: n.title || "Pemberitahuan",
-            message: n.body || n.content || n.message || "",
-            type: n.type || "system",
-            isRead: n.is_read ?? n.isRead ?? false,
-            createdAt: n.created_at || n.createdAt || "",
-            actionUrl: n.action_url || n.actionUrl || undefined,
-          }));
-          setNotifications(items);
-          setUnreadCount(items.filter((i) => !i.isRead).length);
-        }
+      const res = await fetch("/api/me/notifications?limit=30", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.notifications && Array.isArray(data.notifications)) {
+        const items: NotificationItem[] = data.notifications.map((n: any) => ({
+          id: n.id,
+          title: n.title || "Pemberitahuan",
+          message: n.body || n.content || n.message || "",
+          type: String(n.type || "system"),
+          isRead: Boolean(n.is_read ?? n.isRead ?? false),
+          readAt: n.read_at || n.readAt || null,
+          createdAt: n.created_at || n.createdAt || "",
+          actionUrl: n.action_url || n.actionUrl || undefined,
+        }));
+        setNotifications(items);
+        setUnreadCount(items.filter((i) => !i.isRead).length);
       }
     } catch {
       // Quiet fallback when offline
     }
-  };
+  }, []);
 
   useEffect(() => {
     fetchNotifications();
     const interval = setInterval(fetchNotifications, 60000);
-    return () => clearInterval(interval);
-  }, []);
+    const onFocus = () => {
+      if (document.visibilityState !== "hidden") {
+        fetchNotifications();
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [fetchNotifications]);
 
   useEffect(() => {
+    if (!isOpen) return;
+    fetchNotifications();
+
     function handleClickOutside(event: MouseEvent) {
       if (panelRef.current && !panelRef.current.contains(event.target as Node)) {
         setIsOpen(false);
@@ -69,63 +122,118 @@ export function NotificationPanel() {
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") setIsOpen(false);
     }
-    if (isOpen) {
-      document.addEventListener("mousedown", handleClickOutside);
-      document.addEventListener("keydown", handleKeyDown);
-    }
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [isOpen]);
+  }, [isOpen, fetchNotifications]);
 
-  const markAsRead = async (id: string) => {
+  const setReadState = async (id: string, nextIsRead: boolean): Promise<boolean> => {
+    setBusyId(id);
+    setErrorNotice(null);
+    const prevList = notifications;
+    const optimistic = notifications.map((n) =>
+      n.id === id ? { ...n, isRead: nextIsRead } : n
+    );
+    setNotifications(optimistic);
+    setUnreadCount(optimistic.filter((i) => !i.isRead).length);
+
     try {
-      await fetch("/api/me/notifications", {
+      const res = await fetch("/api/me/notifications", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ id, isRead: nextIsRead }),
       });
+      if (!res.ok) {
+        setNotifications(prevList);
+        setUnreadCount(prevList.filter((i) => !i.isRead).length);
+        setErrorNotice("Gagal menyimpan status baca notifikasi.");
+        return false;
+      }
+      return true;
     } catch {
-      // Optimistic state update below
+      setNotifications(prevList);
+      setUnreadCount(prevList.filter((i) => !i.isRead).length);
+      setErrorNotice("Gangguan jaringan saat memperbarui notifikasi.");
+      return false;
     } finally {
-      setNotifications((prev) =>
-        prev.map((n) => (n.id === id ? { ...n, isRead: true } : n))
-      );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
+      setBusyId(null);
     }
   };
 
   const handleNotificationClick = async (item: NotificationItem) => {
     if (!item.isRead) {
-      await markAsRead(item.id);
+      await setReadState(item.id, true);
     }
     setIsOpen(false);
     if (item.actionUrl && item.actionUrl.startsWith("/")) {
       router.push(item.actionUrl);
+      router.refresh();
     }
   };
 
   const markAllAsRead = async () => {
-    const unread = notifications.filter((n) => !n.isRead);
-    for (const item of unread) {
-      await markAsRead(item.id);
+    if (unreadCount === 0 || busyBulk) return;
+    setBusyBulk(true);
+    setErrorNotice(null);
+    const prevList = notifications;
+    const nextList = notifications.map((n) => ({ ...n, isRead: true }));
+    setNotifications(nextList);
+    setUnreadCount(0);
+
+    try {
+      const res = await fetch("/api/me/notifications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ markAll: true }),
+      });
+      if (!res.ok) {
+        setNotifications(prevList);
+        setUnreadCount(prevList.filter((i) => !i.isRead).length);
+        setErrorNotice("Gagal menandai seluruh notifikasi sebagai dibaca.");
+      }
+    } catch {
+      setNotifications(prevList);
+      setUnreadCount(prevList.filter((i) => !i.isRead).length);
+      setErrorNotice("Gangguan jaringan saat memperbarui notifikasi.");
+    } finally {
+      setBusyBulk(false);
     }
   };
 
+  const readCount = notifications.length - unreadCount;
   const displayedNotifications =
-    filter === "unread" ? notifications.filter((n) => !n.isRead) : notifications;
+    filter === "unread"
+      ? notifications.filter((n) => !n.isRead)
+      : filter === "read"
+      ? notifications.filter((n) => n.isRead)
+      : notifications;
 
-  const getTypeIcon = (type: string) => {
+  const getTypeIcon = (type: string, isRead: boolean) => {
+    const dim = isRead ? "opacity-65" : "";
     switch (type) {
+      case "organization_approved":
+        return <CheckCircle2 className={`w-4 h-4 text-[#34D399] ${dim}`} aria-hidden="true" />;
+      case "organization_rejected":
+      case "tournament_rejected":
+        return <AlertTriangle className={`w-4 h-4 text-[#FF6B63] ${dim}`} aria-hidden="true" />;
+      case "tournament_approved":
+        return <Trophy className={`w-4 h-4 text-[#D8A93A] ${dim}`} aria-hidden="true" />;
       case "verification":
-        return <ShieldCheck className="w-4 h-4 text-[#D4AF37]" aria-hidden="true" />;
+      case "verification_approved":
+      case "verification_revision":
+        return <ShieldCheck className={`w-4 h-4 text-[#D8A93A] ${dim}`} aria-hidden="true" />;
       case "relation":
-        return <Network className="w-4 h-4 text-[#2BB673]" aria-hidden="true" />;
+      case "relation_requested":
+      case "relation_approved":
+        return <Network className={`w-4 h-4 text-[#2BB673] ${dim}`} aria-hidden="true" />;
       case "security":
-        return <AlertTriangle className="w-4 h-4 text-[#FF6B63]" aria-hidden="true" />;
+      case "security_alert":
+        return <AlertTriangle className={`w-4 h-4 text-[#FF6B63] ${dim}`} aria-hidden="true" />;
       default:
-        return <Clock className="w-4 h-4 text-[#8E97B4]" aria-hidden="true" />;
+        return <Clock className={`w-4 h-4 text-[#A8ABB6] ${dim}`} aria-hidden="true" />;
     }
   };
 
@@ -136,11 +244,15 @@ export function NotificationPanel() {
         onClick={() => setIsOpen(!isOpen)}
         aria-label="Pemberitahuan Akun"
         aria-expanded={isOpen}
-        className="relative w-11 h-11 rounded-lg bg-[#0C0C26] hover:bg-[#14143A] border border-white/[0.12] hover:border-[#6A7396] text-[#B8C0D8] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+        className={`relative w-10 h-10 sm:w-11 sm:h-11 rounded-lg border flex items-center justify-center transition-colors cursor-pointer ${
+          unreadCount > 0
+            ? "bg-[#181B24] border-[#D91147]/55 text-[#F7F6F2] hover:border-[#D91147]"
+            : "bg-[#14161D] hover:bg-[#1C1F29] border-white/14 text-[#A8ABB6] hover:text-white"
+        }`}
       >
         <Bell className="w-4 h-4" aria-hidden="true" />
         {unreadCount > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D91147] text-white text-xs font-bold flex items-center justify-center border-2 border-[#05051A] tabular-nums">
+          <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#D91147] text-white text-[11px] font-bold flex items-center justify-center border-2 border-[#0B0C10] tabular-nums">
             {unreadCount > 9 ? "9+" : unreadCount}
           </span>
         )}
@@ -150,105 +262,222 @@ export function NotificationPanel() {
         <div
           role="dialog"
           aria-label="Daftar Notifikasi"
-          className="fixed sm:absolute right-3 sm:right-0 left-3 sm:left-auto top-[64px] sm:top-auto sm:mt-2 w-auto sm:w-96 rounded-2xl bg-[#0C0C26] border border-white/[0.12] shadow-panel z-50 overflow-hidden flex flex-col max-h-[75vh] sm:max-h-[480px]"
+          className="fixed sm:absolute right-3 sm:right-0 left-3 sm:left-auto top-[64px] sm:top-auto sm:mt-2 w-auto sm:w-[420px] rounded-xl bg-[#0B0C10] border border-white/14 shadow-2xl z-50 overflow-hidden flex flex-col max-h-[80vh] sm:max-h-[540px]"
         >
-          <div className="p-4 border-b border-white/[0.08] flex items-center justify-between">
+          {/* Header */}
+          <div className="px-4 py-3.5 border-b border-white/12 bg-[#14161D] flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-bold text-white">Notifikasi</span>
-              {unreadCount > 0 && (
-                <span className="px-2 py-0.5 rounded-lg bg-[#D91147]/20 text-[#FF4D79] text-xs font-bold tabular-nums">
-                  {unreadCount} baru
+              <span className="font-heading text-base font-black uppercase tracking-wide text-[#F7F6F2]">
+                Notifikasi
+              </span>
+              {unreadCount > 0 ? (
+                <span className="px-2 py-0.5 rounded bg-[#D91147] text-white text-[10px] font-mono font-bold uppercase tabular-nums">
+                  {unreadCount} Belum Dibaca
+                </span>
+              ) : (
+                <span className="px-2 py-0.5 rounded bg-[#2BB673]/15 text-[#34D399] text-[10px] font-mono font-bold uppercase">
+                  Semua Terbaca
                 </span>
               )}
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               {unreadCount > 0 && (
                 <button
                   type="button"
+                  disabled={busyBulk}
                   onClick={markAllAsRead}
-                  className="text-xs text-[#B8C0D8] hover:text-white transition-colors cursor-pointer"
+                  className="px-2.5 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.14] text-[11px] font-bold text-[#F7F6F2] inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-60"
                 >
-                  Tandai dibaca
+                  {busyBulk ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <CheckCheck className="w-3.5 h-3.5 text-[#34D399]" aria-hidden="true" />
+                  )}
+                  <span>Tandai semua</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={() => setIsOpen(false)}
                 aria-label="Tutup panel notifikasi"
-                className="w-9 h-9 rounded-lg hover:bg-white/10 text-[#8E97B4] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                className="w-8 h-8 rounded-lg hover:bg-white/10 text-[#A8ABB6] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           </div>
 
-          <div className="px-4 py-2 border-b border-white/[0.08] flex items-center gap-2 bg-[#14143A]/40">
-            <button
-              type="button"
-              onClick={() => setFilter("all")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                filter === "all"
-                  ? "bg-[#1D1D4A] text-white"
-                  : "text-[#8E97B4] hover:text-white"
-              }`}
-            >
-              Semua ({notifications.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilter("unread")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                filter === "unread"
-                  ? "bg-[#1D1D4A] text-white"
-                  : "text-[#8E97B4] hover:text-white"
-              }`}
-            >
-              Belum Dibaca ({unreadCount})
-            </button>
-          </div>
-
-          <div className="overflow-y-auto divide-y divide-white/[0.08]">
-            {displayedNotifications.length === 0 ? (
-              <div className="p-8 text-center text-xs text-[#8E97B4] flex flex-col items-center gap-2">
-                <CheckCircle2 className="w-6 h-6 text-[#6A7396]" aria-hidden="true" />
-                <span>Tidak ada pemberitahuan {filter === "unread" ? "yang belum dibaca" : "saat ini"}.</span>
-              </div>
-            ) : (
-              displayedNotifications.map((n) => (
+          {/* 3-Tab Filter: Semua / Belum Dibaca / Sudah Dibaca */}
+          <div className="px-3 py-2 border-b border-white/10 flex items-center gap-1.5 bg-[#0E1016]">
+            {(
+              [
+                { id: "all", label: `Semua (${notifications.length})` },
+                { id: "unread", label: `Belum Dibaca (${unreadCount})` },
+                { id: "read", label: `Sudah Dibaca (${readCount})` },
+              ] as const
+            ).map((tab) => {
+              const active = filter === tab.id;
+              return (
                 <button
-                  key={n.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => handleNotificationClick(n)}
-                  className={`w-full text-left p-4 flex items-start gap-3 transition-colors cursor-pointer ${
-                    n.isRead
-                      ? "hover:bg-white/[0.03]"
-                      : "bg-[#D91147]/[0.06] hover:bg-[#D91147]/[0.10]"
+                  onClick={() => setFilter(tab.id)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                    active
+                      ? "bg-[#D91147] text-white"
+                      : "text-[#A8ABB6] hover:text-white hover:bg-white/[0.05]"
                   }`}
                 >
-                  <div className="mt-0.5 shrink-0 p-2 rounded-lg bg-[#14143A] border border-white/[0.08]">
-                    {getTypeIcon(n.type)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2 mb-0.5">
-                      <span className="text-xs font-bold text-white truncate">
-                        {n.title}
-                      </span>
-                      {!n.isRead && (
-                        <span className="w-2 h-2 rounded-full bg-[#D91147] shrink-0" />
-                      )}
-                    </div>
-                    {n.message && (
-                      <p className="text-xs text-[#B8C0D8] leading-relaxed line-clamp-2">
-                        {n.message}
-                      </p>
-                    )}
-                    <span className="text-xs text-[#8E97B4] tabular-nums mt-1 block">
-                      {n.createdAt ? new Date(n.createdAt).toLocaleDateString("id-ID") : ""}
-                    </span>
-                  </div>
+                  {tab.label}
                 </button>
-              ))
+              );
+            })}
+          </div>
+
+          {errorNotice && (
+            <div className="px-4 py-2 bg-rose-500/15 border-b border-rose-500/30 text-[11px] text-rose-200">
+              {errorNotice}
+            </div>
+          )}
+
+          {/* Notification Items List */}
+          <div className="overflow-y-auto divide-y divide-white/[0.08] flex-1">
+            {displayedNotifications.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[#A8ABB6] flex flex-col items-center gap-2">
+                <CheckCircle2 className="w-6 h-6 text-[#34D399]/70" aria-hidden="true" />
+                <span>
+                  {filter === "unread"
+                    ? "Semua notifikasi sudah dibaca."
+                    : filter === "read"
+                    ? "Belum ada notifikasi yang ditandai terbaca."
+                    : "Belum ada pemberitahuan untuk akun Anda."}
+                </span>
+              </div>
+            ) : (
+              displayedNotifications.map((n) => {
+                const actionLabel = getNotifActionLabel(n.type, n.actionUrl);
+                const isUnread = !n.isRead;
+                return (
+                  <div
+                    key={n.id}
+                    className={`relative p-4 flex items-start gap-3 transition-colors border-l-[3px] ${
+                      isUnread
+                        ? "border-l-[#D91147] bg-[#171A24] hover:bg-[#1E2230]"
+                        : "border-l-transparent bg-[#0B0C10] hover:bg-[#12141C]"
+                    }`}
+                  >
+                    <div
+                      className={`mt-0.5 shrink-0 p-2 rounded-lg border ${
+                        isUnread
+                          ? "bg-[#0B0C10] border-white/15"
+                          : "bg-[#14161D]/60 border-white/[0.06]"
+                      }`}
+                    >
+                      {getTypeIcon(n.type, n.isRead)}
+                    </div>
+
+                    <div className="flex-1 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => handleNotificationClick(n)}
+                        className="w-full text-left cursor-pointer group"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <span
+                            className={`text-xs leading-snug line-clamp-1 ${
+                              isUnread
+                                ? "font-extrabold text-[#F7F6F2] group-hover:text-white"
+                                : "font-medium text-[#8B8F9C] group-hover:text-[#CBD5E1]"
+                            }`}
+                          >
+                            {n.title}
+                          </span>
+                          {isUnread ? (
+                            <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#D91147]/20 border border-[#D91147]/45 text-[#FF6B8A] font-mono text-[9px] font-bold uppercase">
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#D91147]" />
+                              BARU
+                            </span>
+                          ) : (
+                            <span className="shrink-0 inline-flex items-center gap-1 text-[#34D399]/75 font-mono text-[9px] font-semibold uppercase">
+                              <CheckCheck className="w-3 h-3" aria-hidden="true" />
+                              Dibaca
+                            </span>
+                          )}
+                        </div>
+
+                        {n.message && (
+                          <p
+                            className={`text-xs leading-relaxed line-clamp-2 ${
+                              isUnread ? "text-[#D1D5DB]" : "text-[#6D7280]"
+                            }`}
+                          >
+                            {n.message}
+                          </p>
+                        )}
+                      </button>
+
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[11px] font-mono text-[#6D7280] tabular-nums">
+                          {formatNotifTimestamp(n.createdAt)}
+                        </span>
+
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={busyId === n.id}
+                            onClick={() => setReadState(n.id, !n.isRead)}
+                            className="text-[11px] font-semibold text-[#A8ABB6] hover:text-white inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            title={n.isRead ? "Tandai belum dibaca" : "Tandai sudah dibaca"}
+                          >
+                            {n.isRead ? (
+                              <>
+                                <Mail className="w-3 h-3" aria-hidden="true" />
+                                <span>Belum dibaca</span>
+                              </>
+                            ) : (
+                              <>
+                                <MailOpen className="w-3 h-3 text-[#34D399]" aria-hidden="true" />
+                                <span>Tandai dibaca</span>
+                              </>
+                            )}
+                          </button>
+
+                          {actionLabel && n.actionUrl && (
+                            <button
+                              type="button"
+                              onClick={() => handleNotificationClick(n)}
+                              className={`text-[11px] font-bold inline-flex items-center gap-0.5 cursor-pointer ${
+                                isUnread
+                                  ? "text-[#D8A93A] hover:text-white"
+                                  : "text-[#8B8F9C] hover:text-white"
+                              }`}
+                            >
+                              <span>{actionLabel}</span>
+                              <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })
             )}
+          </div>
+
+          {/* Footer Link to Full Notification Center */}
+          <div className="px-4 py-2.5 border-t border-white/10 bg-[#14161D] flex items-center justify-between">
+            <span className="text-[11px] font-mono text-[#8B8F9C]">
+              {unreadCount} belum dibaca &bull; {readCount} terbaca
+            </span>
+            <Link
+              href="/me/notifications"
+              onClick={() => setIsOpen(false)}
+              className="text-xs font-bold text-[#D8A93A] hover:text-white inline-flex items-center gap-1 transition-colors"
+            >
+              <span>Pusat Notifikasi</span>
+              <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
           </div>
         </div>
       )}

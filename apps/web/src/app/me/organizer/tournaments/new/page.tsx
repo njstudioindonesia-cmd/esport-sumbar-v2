@@ -1,11 +1,12 @@
 import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { ArrowLeft } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { LifecycleProgressStrip } from "@/components/journey/LifecycleProgressStrip";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { CreateTournamentForm } from "@/components/tournaments/CreateTournamentForm";
 
@@ -14,6 +15,7 @@ export default async function NewTournamentPage({
 }: {
   searchParams: Promise<{ org?: string }>;
 }) {
+  await connection();
   const sp = await searchParams;
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
@@ -23,35 +25,11 @@ export default async function NewTournamentPage({
   }
 
   const managed = await getManagedProfilesForAccount(auth.user.id);
-  const rawOrganizerProfiles = managed.filter((p) => p.entityType === "organizer");
+  const organizerProfiles = managed.filter((p) => p.entityType === "organizer");
 
-  if (rawOrganizerProfiles.length === 0) {
+  if (organizerProfiles.length === 0) {
     redirect("/onboarding?mode=org&type=organizer");
   }
-
-  const approvalMap = new Map<string, string>();
-  try {
-    const admin = createAdminClient() as any;
-    const { data, error } = await admin
-      .from("profiles")
-      .select("id, approval_status")
-      .in(
-        "id",
-        rawOrganizerProfiles.map((o) => o.id)
-      );
-    if (!error && Array.isArray(data)) {
-      for (const row of data) {
-        approvalMap.set(row.id, row.approval_status || "approved");
-      }
-    }
-  } catch {
-    // Graceful fallback before V6 migration runs
-  }
-
-  const organizerProfiles = rawOrganizerProfiles.map((org) => ({
-    ...org,
-    approvalStatus: approvalMap.get(org.id) || "approved",
-  }));
 
   const isVerified = managed.some((p) => p.verificationStatus === "verified");
 

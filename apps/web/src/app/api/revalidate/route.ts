@@ -56,14 +56,28 @@ export async function POST(request: NextRequest) {
           revalidatePath("/leaderboard");
           revalidatePath("/explore");
           revalidatePath("/news");
-        } else if (cleanTag === "profiles" || cleanTag === "verification") {
+        } else if (cleanTag === "profiles" || cleanTag === "directory" || cleanTag === "verification") {
           revalidatePath("/");
           revalidatePath("/explore");
           revalidatePath("/leaderboard");
+          revalidatePath("/players");
+          revalidatePath("/teams");
+          revalidatePath("/coaches");
+          revalidatePath("/communities");
+          revalidatePath("/venues");
+          revalidatePath("/campuses");
+          revalidatePath("/schools");
+          revalidatePath("/me/card");
+          revalidatePath("/me/edit");
+          revalidatePath("/me/organizer");
+          revalidatePath("/me/organizer/tournaments/new");
+          revalidatePath("/me/venue");
         } else if (cleanTag === "tournaments") {
           revalidatePath("/");
           revalidatePath("/tournaments");
           revalidatePath("/leaderboard");
+          revalidatePath("/me/organizer");
+          revalidatePath("/me/organizer/tournaments/new");
         }
       }
     }

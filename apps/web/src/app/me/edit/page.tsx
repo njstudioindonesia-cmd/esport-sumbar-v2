@@ -1,5 +1,6 @@
 import React from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { Navbar } from "@/components/layout/Navbar";
@@ -25,6 +26,7 @@ export default async function EditMyProfilePage({
 }: {
   searchParams: Promise<{ profile?: string }>;
 }) {
+  await connection();
   const sp = await searchParams;
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();

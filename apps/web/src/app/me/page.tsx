@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { getProfileByAccountId } from "@/lib/services/core/profile";
@@ -9,6 +10,7 @@ import { getProfileByAccountId } from "@/lib/services/core/profile";
  * dan profil organisasi yang masih menunggu persetujuan admin.
  */
 export default async function MyOverviewPage() {
+  await connection();
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();
 

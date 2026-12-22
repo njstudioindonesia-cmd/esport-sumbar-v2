@@ -40,12 +40,53 @@ export const notificationResiliencePolicy = createResiliencePolicy({
 export interface InAppNotificationRecord {
   id: string;
   accountId: string;
-  type: NotificationType;
+  type: NotificationType | string;
   title: string;
   body: string;
   actionUrl?: string;
   isRead: boolean;
+  readAt?: string | null;
+  metadata?: Record<string, any>;
   createdAt: string;
+}
+
+/**
+ * Menyelaraskan actionUrl notifikasi agar selalu mengarah ke workspace yang tepat
+ * (termasuk notifikasi persetujuan EO/Venue lama yang masih mencatat "/dashboard").
+ */
+export function resolveNotificationActionUrl(
+  type: string,
+  payload: Record<string, any> | null | undefined
+): string | undefined {
+  const rawUrl = typeof payload?.actionUrl === "string" ? payload.actionUrl.trim() : "";
+  const meta = (payload?.metadata && typeof payload.metadata === "object"
+    ? payload.metadata
+    : {}) as Record<string, any>;
+
+  const profileId = typeof meta.profileId === "string" ? meta.profileId : "";
+  const entityType = typeof meta.entityType === "string" ? meta.entityType : "";
+  const tournamentId = typeof meta.tournamentId === "string" ? meta.tournamentId : "";
+
+  if (type === "tournament_approved" || type === "tournament_rejected") {
+    if (tournamentId) return `/me/organizer/tournaments/${tournamentId}`;
+    return rawUrl || "/me/organizer";
+  }
+
+  if (type === "organization_approved") {
+    if (!rawUrl || rawUrl === "/dashboard") {
+      if (entityType === "organizer") return "/me/organizer";
+      if (entityType === "venue") return profileId ? `/me/venue?venue=${profileId}` : "/me/venue";
+      return profileId ? `/me/card?profile=${profileId}` : "/me/card";
+    }
+  }
+
+  if (type === "organization_rejected") {
+    if (!rawUrl || rawUrl === "/dashboard") {
+      return profileId ? `/me/edit?profile=${profileId}` : "/me/edit";
+    }
+  }
+
+  return rawUrl || undefined;
 }
 
 export interface DeadLetterNotificationRecord {
@@ -588,44 +629,42 @@ export async function getUserNotifications(
   limit = 20,
   client?: any
 ): Promise<InAppNotificationRecord[]> {
+  const mapRecord = (item: any): InAppNotificationRecord => {
+    const payload = item?.payload_jsonb || {};
+    return {
+      id: item.id,
+      accountId: item.account_id,
+      type: item.type as NotificationType,
+      title: payload.title || "Pemberitahuan",
+      body: payload.body || "",
+      actionUrl: resolveNotificationActionUrl(String(item.type || ""), payload),
+      isRead: Boolean(payload.is_read),
+      readAt: typeof payload.read_at === "string" ? payload.read_at : null,
+      metadata: payload.metadata && typeof payload.metadata === "object" ? payload.metadata : undefined,
+      createdAt: item.created_at,
+    };
+  };
+
   if (shouldUseInMemoryOnly(client)) {
     return inMemoryQueue
       .filter((item) => item.account_id === accountId && item.payload_jsonb?.channel === "in_app")
-      .map((item) => ({
-        id: item.id,
-        accountId: item.account_id,
-        type: item.type as NotificationType,
-        title: item.payload_jsonb?.title || "Pemberitahuan",
-        body: item.payload_jsonb?.body || "",
-        actionUrl: item.payload_jsonb?.actionUrl,
-        isRead: !!item.payload_jsonb?.is_read,
-        createdAt: item.created_at,
-      }))
+      .map(mapRecord)
       .slice(0, limit);
   }
 
   try {
     const supabase = client || (await createClient());
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from("notifications_queue")
-      .select("*")
+      .select("id, account_id, type, payload_jsonb, created_at")
       .eq("account_id", accountId)
       .order("created_at", { ascending: false })
-      .limit(limit);
+      .limit(Math.max(1, Math.min(100, limit)));
 
-    if (data && data.length > 0) {
+    if (!error && Array.isArray(data)) {
       return data
         .filter((item: any) => item.payload_jsonb?.channel === "in_app")
-        .map((item: any) => ({
-          id: item.id,
-          accountId: item.account_id,
-          type: item.type as NotificationType,
-          title: item.payload_jsonb?.title || "Pemberitahuan",
-          body: item.payload_jsonb?.body || "",
-          actionUrl: item.payload_jsonb?.actionUrl,
-          isRead: !!item.payload_jsonb?.is_read,
-          createdAt: item.created_at,
-        }));
+        .map(mapRecord);
     }
   } catch {
     // Fallback in-memory
@@ -633,17 +672,81 @@ export async function getUserNotifications(
 
   return inMemoryQueue
     .filter((item) => item.account_id === accountId && item.payload_jsonb?.channel === "in_app")
-    .map((item) => ({
-      id: item.id,
-      accountId: item.account_id,
-      type: item.type as NotificationType,
-      title: item.payload_jsonb?.title || "Pemberitahuan",
-      body: item.payload_jsonb?.body || "",
-      actionUrl: item.payload_jsonb?.actionUrl,
-      isRead: !!item.payload_jsonb?.is_read,
-      createdAt: item.created_at,
-    }))
+    .map(mapRecord)
     .slice(0, limit);
+}
+
+/**
+ * Mengubah status terbaca / belum terbaca satu notifikasi dengan pemeriksaan error ketat.
+ */
+export async function setNotificationReadStatus(
+  notificationId: string,
+  accountId: string,
+  isRead: boolean,
+  client?: any
+): Promise<boolean> {
+  const nowIso = new Date().toISOString();
+
+  if (shouldUseInMemoryOnly(client)) {
+    const memItem = inMemoryQueue.find((i) => i.id === notificationId && i.account_id === accountId);
+    if (memItem) {
+      memItem.payload_jsonb = {
+        ...memItem.payload_jsonb,
+        is_read: isRead,
+        read_at: isRead ? nowIso : null,
+      };
+      return true;
+    }
+    return false;
+  }
+
+  try {
+    const supabase = client || createAdminClient();
+    const { data: item, error: fetchErr } = await supabase
+      .from("notifications_queue")
+      .select("id, payload_jsonb")
+      .eq("id", notificationId)
+      .eq("account_id", accountId)
+      .maybeSingle();
+
+    if (fetchErr || !item) {
+      return false;
+    }
+
+    const payload = {
+      ...(item.payload_jsonb || {}),
+      is_read: isRead,
+      read_at: isRead ? nowIso : null,
+    };
+
+    const { data: updated, error: updateErr } = await supabase
+      .from("notifications_queue")
+      .update({ payload_jsonb: payload })
+      .eq("id", notificationId)
+      .eq("account_id", accountId)
+      .select("id")
+      .maybeSingle();
+
+    if (updateErr || !updated) {
+      return false;
+    }
+
+    return true;
+  } catch {
+    // Fallback in-memory untuk lingkungan tanpa Supabase
+  }
+
+  const memItem = inMemoryQueue.find((i) => i.id === notificationId && i.account_id === accountId);
+  if (memItem) {
+    memItem.payload_jsonb = {
+      ...memItem.payload_jsonb,
+      is_read: isRead,
+      read_at: isRead ? nowIso : null,
+    };
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -654,43 +757,81 @@ export async function markNotificationAsRead(
   accountId: string,
   client?: any
 ): Promise<boolean> {
+  return setNotificationReadStatus(notificationId, accountId, true, client);
+}
+
+/**
+ * Menandai seluruh notifikasi in-app yang belum dibaca milik akun sebagai sudah dibaca.
+ */
+export async function markAllNotificationsAsRead(
+  accountId: string,
+  client?: any
+): Promise<{ success: boolean; updatedCount: number }> {
+  const nowIso = new Date().toISOString();
+
   if (shouldUseInMemoryOnly(client)) {
-    const memItem = inMemoryQueue.find((i) => i.id === notificationId && i.account_id === accountId);
-    if (memItem) {
-      memItem.payload_jsonb.is_read = true;
-      return true;
+    let count = 0;
+    for (const item of inMemoryQueue) {
+      if (
+        item.account_id === accountId &&
+        item.payload_jsonb?.channel === "in_app" &&
+        !item.payload_jsonb?.is_read
+      ) {
+        item.payload_jsonb = {
+          ...item.payload_jsonb,
+          is_read: true,
+          read_at: nowIso,
+        };
+        count += 1;
+      }
     }
-    return false;
+    return { success: true, updatedCount: count };
   }
 
   try {
-    const supabase = client || (await createClient());
-    const { data: item } = await supabase
+    const supabase = client || createAdminClient();
+    const { data: rows, error: fetchErr } = await supabase
       .from("notifications_queue")
-      .select("payload_jsonb")
-      .eq("id", notificationId)
+      .select("id, payload_jsonb")
       .eq("account_id", accountId)
-      .single();
+      .order("created_at", { ascending: false })
+      .limit(100);
 
-    if (item) {
-      const payload = { ...item.payload_jsonb, is_read: true };
-      await supabase
-        .from("notifications_queue")
-        .update({ payload_jsonb: payload })
-        .eq("id", notificationId);
-      return true;
+    if (fetchErr || !Array.isArray(rows)) {
+      return { success: false, updatedCount: 0 };
     }
+
+    const unreadRows = rows.filter(
+      (r: any) => r.payload_jsonb?.channel === "in_app" && !r.payload_jsonb?.is_read
+    );
+
+    if (unreadRows.length === 0) {
+      return { success: true, updatedCount: 0 };
+    }
+
+    const results = await Promise.all(
+      unreadRows.map((row: any) =>
+        supabase
+          .from("notifications_queue")
+          .update({
+            payload_jsonb: {
+              ...(row.payload_jsonb || {}),
+              is_read: true,
+              read_at: nowIso,
+            },
+          })
+          .eq("id", row.id)
+          .eq("account_id", accountId)
+          .select("id")
+          .maybeSingle()
+      )
+    );
+
+    const updatedCount = results.filter((r: any) => !r.error && r.data).length;
+    return { success: updatedCount === unreadRows.length, updatedCount };
   } catch {
-    // Fallback in-memory
+    return { success: false, updatedCount: 0 };
   }
-
-  const memItem = inMemoryQueue.find((i) => i.id === notificationId && i.account_id === accountId);
-  if (memItem) {
-    memItem.payload_jsonb.is_read = true;
-    return true;
-  }
-
-  return false;
 }
 
 /**

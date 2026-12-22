@@ -1,10 +1,12 @@
 import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { connection } from "next/server";
 import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { LifecycleProgressStrip } from "@/components/journey/LifecycleProgressStrip";
+import { WorkspaceFreshSync } from "@/components/journey/WorkspaceFreshSync";
 import { createClient } from "@/lib/supabase/server";
 import { getTournamentDetail } from "@/lib/services/tournaments";
 import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
@@ -17,6 +19,7 @@ export default async function ManageOrganizerTournamentPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await connection();
   const { id } = await params;
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
@@ -68,6 +71,9 @@ export default async function ManageOrganizerTournamentPage({
         </div>
 
         <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8">
+          <WorkspaceFreshSync
+            refreshOnFocus={tournament.ratingApprovalStatus === "pending_admin"}
+          />
           <OrganizerTournamentManager tournament={tournament} />
         </div>
       </main>

@@ -62,8 +62,8 @@ export function OrganizerProfileTemplate({
             <span>EO Terverifikasi Resmi (Berhak Turnamen Rated)</span>
           </span>
         ) : (
-          <span className="px-2.5 py-0.5 rounded-md bg-[#1C1F29] border border-white/14 text-[#A8ABB6] text-xs font-medium">
-            EO Terdaftar (Mode Komunitas / Non-Rated)
+          <span className="px-2.5 py-0.5 rounded-md bg-[#0F241B] border border-[#2BB673]/40 text-[#6EE7B7] text-xs font-semibold">
+            EO Disetujui Admin (Open &amp; Ajukan Rated)
           </span>
         )
       }
@@ -209,8 +209,8 @@ export function OrganizerProfileTemplate({
             </span>
             <p className="text-sm font-semibold text-[#111216] mt-1 leading-relaxed">
               {isVerified
-                ? "Terverifikasi: Otomatis Ber-Rating (Tier 3 hingga Tier 4) dan dapat mengajukan Tier 1 atau Tier 2."
-                : "Terdaftar: Dapat menyelenggarakan Turnamen Open / Non-Rated."}
+                ? "Terverifikasi Emas: Otomatis Ber-Rating (Tier 3 hingga Tier 4) dan dapat mengajukan Tier 1 atau Tier 2 ke Admin."
+                : "Disetujui Admin: Dapat langsung membuat Turnamen Open dan mengajukan Turnamen Tier 1 sampai Tier 4 Ber-Rating ke Admin ESPORT SUMBAR."}
             </p>
           </div>
         </section>

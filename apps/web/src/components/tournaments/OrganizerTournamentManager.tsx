@@ -19,6 +19,8 @@ import {
   Activity,
   Users,
   Crosshair,
+  Clock,
+  RefreshCw,
 } from "lucide-react";
 import type { TournamentDetail } from "@/lib/services/tournaments";
 import {
@@ -403,6 +405,64 @@ export function OrganizerTournamentManager({ tournament }: OrganizerTournamentMa
           ))}
         </div>
       </section>
+
+      {/* STATUS PENGESAHAN RATING ADMIN ESPORT SUMBAR */}
+      {isOfficiallyRated && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#0F241B] border border-[#2BB673]/40 text-xs text-[#E6F7EF] flex items-start gap-3">
+          <CheckCircle2 className="w-5 h-5 text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            <strong className="text-[#34D399] block text-sm">
+              Disetujui Admin: Turnamen Resmi Ber-Rating ESBR Aktif
+            </strong>
+            <p className="text-[#D1FAE5] mt-0.5 leading-relaxed">
+              Setiap hasil pertandingan dan finalisasi podium yang Anda input di bawah ini akan
+              otomatis memproses perhitungan Rating OVR Pemain, Tim, dan Pelatih secara transparan.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {!isOfficiallyRated && tournament.ratingApprovalStatus === "pending_admin" && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#1D1910] border border-[#D8A93A]/45 text-xs text-[#F7F6F2] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <Clock className="w-5 h-5 text-[#D8A93A] shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <strong className="text-[#D8A93A] block text-sm">
+                Pengajuan Rating ESBR Sedang Ditinjau Admin ESPORT SUMBAR
+              </strong>
+              <p className="text-[#E5E7EB] mt-0.5 leading-relaxed">
+                Pendaftaran peserta sudah terbuka dan dapat langsung Anda terima. Begitu Admin
+                mengesahkan rating turnamen ini, lencana berubah hijau dan input skor otomatis
+                menghitung OVR resmi.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => router.refresh()}
+            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/18 border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>Periksa Status Admin</span>
+          </button>
+        </div>
+      )}
+
+      {!isOfficiallyRated && tournament.ratingApprovalStatus === "rejected" && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-[#241215] border border-[#D92D20]/40 text-xs text-[#FECACA] flex items-start gap-3">
+          <AlertCircle className="w-5 h-5 text-[#FF6B63] shrink-0 mt-0.5" aria-hidden="true" />
+          <div>
+            <strong className="text-white block text-sm">
+              Pengajuan Bobot Rating Ditolak Admin (Berjalan Mode Open / Non-Rated)
+            </strong>
+            <p className="text-[#FECACA]/90 mt-0.5 leading-relaxed">
+              Turnamen Anda tetap aktif dan terbuka untuk peserta, pencatatan bagan, serta arsip
+              skor tanpa mengubah poin OVR resmi pemain.
+            </p>
+          </div>
+        </div>
+      )}
 
       {banner && (
         <div

@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { MapPin, Trophy, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
+import { MapPin, Trophy, CheckCircle2, Monitor } from "lucide-react";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import {
   ProfileViewLayout,
@@ -48,6 +49,17 @@ export function VenueProfileTemplate({ profile }: { profile: UnifiedProfileDetai
         { label: "Jam Operasional", value: operatingHours },
         { label: "Wilayah", value: profile.regionName || "Sumbar" },
       ]}
+      extraActions={
+        profile.isOwner ? (
+          <Link
+            href={`/me/venue?venue=${profile.id}`}
+            className="btn-v5-primary min-h-[42px] px-4 py-2 text-xs"
+          >
+            <Monitor className="w-4 h-4" aria-hidden="true" />
+            <span>Kelola Zona PC &amp; Booking</span>
+          </Link>
+        ) : undefined
+      }
     >
       <div className="flex flex-col gap-12">
         {/* Address & Map Strip */}

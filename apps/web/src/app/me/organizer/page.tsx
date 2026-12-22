@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import {
   PlusCircle,
   Trophy,
@@ -17,18 +18,14 @@ import {
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { LifecycleProgressStrip } from "@/components/journey/LifecycleProgressStrip";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { WorkspaceFreshSync } from "@/components/journey/WorkspaceFreshSync";
+import { createClient } from "@/lib/supabase/server";
 import {
   getManagedProfilesForAccount,
   type ManagedProfileSummary,
 } from "@/lib/services/managed-profiles";
 import { listPublicTournaments, type TournamentSummary } from "@/lib/services/tournaments";
 import { getUserEcosystem } from "@/lib/services/relations";
-
-interface EnrichedOrganizerProfile extends ManagedProfileSummary {
-  approvalStatus: "approved" | "pending_approval" | "rejected";
-  approvalNotes: string | null;
-}
 
 const EO_QUICK_GUIDE_STEPS = [
   {
@@ -51,51 +48,8 @@ const EO_QUICK_GUIDE_STEPS = [
   },
 ];
 
-async function enrichOrganizerApprovalStatuses(
-  orgs: ManagedProfileSummary[]
-): Promise<EnrichedOrganizerProfile[]> {
-  if (orgs.length === 0) return [];
-  const statusMap = new Map<
-    string,
-    { approvalStatus: "approved" | "pending_approval" | "rejected"; approvalNotes: string | null }
-  >();
-
-  try {
-    const admin = createAdminClient() as any;
-    const { data, error } = await admin
-      .from("profiles")
-      .select("id, approval_status, approval_notes")
-      .in(
-        "id",
-        orgs.map((o) => o.id)
-      );
-
-    if (!error && Array.isArray(data)) {
-      for (const row of data) {
-        const raw = row.approval_status;
-        const normalized: "approved" | "pending_approval" | "rejected" =
-          raw === "pending_approval" || raw === "rejected" ? raw : "approved";
-        statusMap.set(row.id, {
-          approvalStatus: normalized,
-          approvalNotes: row.approval_notes ? String(row.approval_notes) : null,
-        });
-      }
-    }
-  } catch {
-    // Graceful fallback before V6 migration runs
-  }
-
-  return orgs.map((org) => {
-    const info = statusMap.get(org.id);
-    return {
-      ...org,
-      approvalStatus: info?.approvalStatus ?? "approved",
-      approvalNotes: info?.approvalNotes ?? null,
-    };
-  });
-}
-
 export default async function OrganizerHubPage() {
+  await connection();
   const supabase = await createClient();
   const { data: auth } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
 
@@ -104,9 +58,12 @@ export default async function OrganizerHubPage() {
   }
 
   const managed = await getManagedProfilesForAccount(auth.user.id);
-  const rawOrganizerProfiles = managed.filter((p) => p.entityType === "organizer");
-  const organizerProfiles = await enrichOrganizerApprovalStatuses(rawOrganizerProfiles);
-  const hasApprovedEo = organizerProfiles.some((o) => o.approvalStatus === "approved");
+  const organizerProfiles: ManagedProfileSummary[] = managed.filter(
+    (p) => p.entityType === "organizer"
+  );
+  const approvedOrgs = organizerProfiles.filter((o) => o.approvalStatus === "approved");
+  const pendingOrgs = organizerProfiles.filter((o) => o.approvalStatus === "pending_approval");
+  const hasApprovedEo = approvedOrgs.length > 0;
   const isVerified = managed.some((p) => p.verificationStatus === "verified");
 
   let hasRelations = false;
@@ -182,6 +139,64 @@ export default async function OrganizerHubPage() {
                   ))}
               </div>
             </div>
+
+            {/* FEEDBACK STATUS PERSETUJUAN ADMIN EO (LIVE) */}
+            {organizerProfiles.length > 0 && hasApprovedEo && (
+              <div className="p-4 sm:p-5 rounded-xl border border-[#2BB673]/40 bg-[#0F241B] text-[#E6F7EF] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#34D399] block">
+                      Profil EO Disetujui Admin &bull; Siap Membuat Event
+                    </span>
+                    <p className="text-xs sm:text-sm text-[#E6F7EF] mt-0.5 leading-relaxed">
+                      Profil Event Organizer{" "}
+                      <strong className="text-white">
+                        {approvedOrgs.map((o) => o.displayName).join(", ")}
+                      </strong>{" "}
+                      sudah disetujui Admin ESPORT SUMBAR. Anda sekarang dapat langsung membuat
+                      Turnamen Open maupun mengajukan Turnamen Ber-Rating ESBR (Tier 1 sampai Tier 4).
+                    </p>
+                    {approvedOrgs[0]?.approvalNotes && (
+                      <p className="text-[11px] text-[#9EE5C5] mt-1 font-mono">
+                        Catatan Admin: {approvedOrgs[0].approvalNotes}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <Link
+                  href={`/me/organizer/tournaments/new?org=${approvedOrgs[0].id}`}
+                  className="min-h-[44px] px-5 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shrink-0"
+                >
+                  <Trophy className="w-4 h-4" aria-hidden="true" />
+                  <span>Buat Turnamen Sekarang</span>
+                </Link>
+              </div>
+            )}
+
+            {organizerProfiles.length > 0 && !hasApprovedEo && pendingOrgs.length > 0 && (
+              <div className="p-4 sm:p-5 rounded-xl border border-[#D8A93A]/45 bg-[#1D1910] text-[#F7F6F2] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <Clock className="w-5 h-5 text-[#D8A93A] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D8A93A] block">
+                      Menunggu Persetujuan Admin ESPORT SUMBAR
+                    </span>
+                    <p className="text-xs text-[#E5E7EB] mt-0.5 leading-relaxed">
+                      Profil EO Anda sedang dalam antrean tinjauan Admin. Jika Admin baru saja
+                      menyetujui pengajuan Anda, klik tombol di sebelah kanan untuk membuka tombol
+                      Buat Turnamen secara instan.
+                    </p>
+                  </div>
+                </div>
+                <WorkspaceFreshSync
+                  profileId={pendingOrgs[0].id}
+                  expectedApprovalStatus={pendingOrgs[0].approvalStatus}
+                  showManualButton={true}
+                  buttonLabel="Periksa Status Persetujuan"
+                />
+              </div>
+            )}
 
             {/* PANDUAN CEPAT 3 LANGKAH EO (Open Hairline Strip) */}
             <div className="border-t border-white/12 pt-6">
@@ -299,14 +314,15 @@ export default async function OrganizerHubPage() {
 
                           {isApproved && !isGoldVerified && (
                             <p className="text-[11px] text-[#A8ABB6] leading-relaxed">
-                              Sudah bisa menerbitkan Open Event.{" "}
+                              Sudah disetujui Admin! Dapat langsung membuat Turnamen Open dan
+                              mengajukan Turnamen Ber-Rating (Tier 1 sampai 4) untuk pengesahan Admin.{" "}
                               <Link
                                 href={`/me/verification?profile=${org.id}`}
                                 className="text-[#D8A93A] font-bold hover:underline"
                               >
                                 Ajukan Verifikasi Emas EO
                               </Link>{" "}
-                              untuk membuka turnamen ber-rating ESBR.
+                              untuk aktivasi rating otomatis Tier 3 dan 4.
                             </p>
                           )}
                         </div>

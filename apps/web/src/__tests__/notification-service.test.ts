@@ -19,6 +19,9 @@ import {
   consumeRelationRequestedEvent,
   getUserNotifications,
   markNotificationAsRead,
+  setNotificationReadStatus,
+  markAllNotificationsAsRead,
+  resolveNotificationActionUrl,
   clearInMemoryNotificationQueue,
   MAX_RETRY_COUNT,
 } from "@/lib/services/notifications";
@@ -324,6 +327,48 @@ describe("Sub-langkah 7.2: Ekstraksi Layanan Notifikasi (Notification Service)",
       const updatedNotifs = await getUserNotifications(sampleAccountId);
       const updatedTarget = updatedNotifs.find((n) => n.id === created.id);
       expect(updatedTarget?.isRead).toBe(true);
+
+      // Kembalikan ke belum dibaca lalu tandai semua dibaca
+      const unreadAgain = await setNotificationReadStatus(created.id, sampleAccountId, false);
+      expect(unreadAgain).toBe(true);
+
+      const second = await createInAppNotification({
+        accountId: sampleAccountId,
+        type: "verification_approved",
+        title: "Persetujuan EO",
+        body: "Profil EO Anda telah disetujui Admin.",
+      });
+      expect(second.success).toBe(true);
+
+      const bulk = await markAllNotificationsAsRead(sampleAccountId);
+      expect(bulk.success).toBe(true);
+      expect(bulk.updatedCount).toBe(2);
+
+      const afterBulk = await getUserNotifications(sampleAccountId);
+      expect(afterBulk.every((n) => n.isRead)).toBe(true);
+    });
+
+    it("harus menyelaraskan actionUrl notifikasi persetujuan EO, Venue, dan Turnamen ke workspace tepat", () => {
+      expect(
+        resolveNotificationActionUrl("organization_approved", {
+          actionUrl: "/dashboard",
+          metadata: { entityType: "organizer", profileId: "org-1" },
+        })
+      ).toBe("/me/organizer");
+
+      expect(
+        resolveNotificationActionUrl("organization_approved", {
+          actionUrl: "/dashboard",
+          metadata: { entityType: "venue", profileId: "ven-1" },
+        })
+      ).toBe("/me/venue?venue=ven-1");
+
+      expect(
+        resolveNotificationActionUrl("tournament_approved", {
+          actionUrl: "/me/organizer",
+          metadata: { tournamentId: "trn-99" },
+        })
+      ).toBe("/me/organizer/tournaments/trn-99");
     });
   });
 

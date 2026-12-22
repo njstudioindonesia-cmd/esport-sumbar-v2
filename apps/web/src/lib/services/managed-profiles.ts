@@ -11,6 +11,8 @@ export const ORGANIZATION_ENTITY_TYPES: readonly EntityType[] = [
   "organizer",
 ];
 
+export type ProfileApprovalStatus = "approved" | "pending_approval" | "rejected";
+
 export interface ManagedProfileSummary {
   id: string;
   accountId: string;
@@ -25,8 +27,16 @@ export interface ManagedProfileSummary {
   rarityTier: string;
   completenessScore: number;
   verificationStatus: string;
+  approvalStatus: ProfileApprovalStatus;
+  approvedAt: string | null;
+  approvalNotes: string | null;
   managerRole: "owner" | "manager";
   isPersonal: boolean;
+}
+
+function normalizeApprovalStatus(raw: unknown): ProfileApprovalStatus {
+  if (raw === "pending_approval" || raw === "rejected") return raw;
+  return "approved";
 }
 
 function mapProfileRow(row: any, managerRole: "owner" | "manager"): ManagedProfileSummary {
@@ -45,6 +55,9 @@ function mapProfileRow(row: any, managerRole: "owner" | "manager"): ManagedProfi
     rarityTier: row.rarity_tier || "rookie",
     completenessScore: row.completeness_score || 50,
     verificationStatus: row.verification_status || "unverified",
+    approvalStatus: normalizeApprovalStatus(row.approval_status),
+    approvedAt: row.approved_at ? String(row.approved_at) : null,
+    approvalNotes: row.approval_notes ? String(row.approval_notes) : null,
     managerRole,
     isPersonal: PERSONAL_ENTITY_TYPES.includes(entityType),
   };
@@ -62,35 +75,69 @@ export async function getManagedProfilesForAccount(
   const admin = createAdminClient();
   const byId = new Map<string, ManagedProfileSummary>();
 
-  // 1. Profil yang dimiliki langsung oleh account_id
-  const { data: ownedRows } = await admin
+  // 1. Profil yang dimiliki langsung oleh account_id (termasuk approval_status terbaru)
+  const ownedPrimary = await (admin as any)
     .from("profiles")
     .select(
-      "id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status, created_at"
+      "id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status, approval_status, approved_at, approval_notes, created_at"
     )
     .eq("account_id", accountId)
     .order("created_at", { ascending: true });
 
-  (ownedRows || []).forEach((row: any) => {
+  let ownedRows: any[] = ownedPrimary.data || [];
+  if (
+    ownedPrimary.error &&
+    (ownedPrimary.error.code === "42703" ||
+      String(ownedPrimary.error.message || "").toLowerCase().includes("approval_status"))
+  ) {
+    const ownedFallback = await admin
+      .from("profiles")
+      .select(
+        "id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status, created_at"
+      )
+      .eq("account_id", accountId)
+      .order("created_at", { ascending: true });
+    ownedRows = ownedFallback.data || [];
+  }
+
+  ownedRows.forEach((row: any) => {
     byId.set(row.id, mapProfileRow(row, "owner"));
   });
 
   // 2. Profil organisasi yang dikelola melalui tabel profile_managers (graceful fallback bila belum dimigrasi)
   try {
-    const { data: managerRows, error: mgrErr } = await (admin as any)
+    let mgrRes = await (admin as any)
       .from("profile_managers")
       .select(
         `
         role,
         profile:profiles!profile_managers_profile_id_fkey(
-          id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status
+          id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status, approval_status, approved_at, approval_notes
         )
       `
       )
       .eq("account_id", accountId);
 
-    if (!mgrErr && Array.isArray(managerRows)) {
-      managerRows.forEach((m: any) => {
+    if (
+      mgrRes.error &&
+      (mgrRes.error.code === "42703" ||
+        String(mgrRes.error.message || "").toLowerCase().includes("approval_status"))
+    ) {
+      mgrRes = await (admin as any)
+        .from("profile_managers")
+        .select(
+          `
+          role,
+          profile:profiles!profile_managers_profile_id_fkey(
+            id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status
+          )
+        `
+        )
+        .eq("account_id", accountId);
+    }
+
+    if (!mgrRes.error && Array.isArray(mgrRes.data)) {
+      mgrRes.data.forEach((m: any) => {
         if (!m.profile || byId.has(m.profile.id)) return;
         const role = m.role === "owner" ? "owner" : "manager";
         byId.set(m.profile.id, mapProfileRow(m.profile, role));

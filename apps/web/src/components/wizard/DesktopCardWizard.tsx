@@ -29,6 +29,7 @@ import {
   Edit3,
   Monitor,
   FileCheck2,
+  RefreshCw,
 } from "lucide-react";
 import { requiresAdminApproval } from "@/lib/security/hardening";
 import { OFFICIAL_GAMES } from "@/data/games";
@@ -181,6 +182,44 @@ export function DesktopCardWizard() {
       active = false;
     };
   }, [requestedType]);
+
+  const [checkingApproval, setCheckingApproval] = useState<boolean>(false);
+
+  const checkLiveIssuedApproval = async () => {
+    if (!issuedResult?.profileId) return;
+    setCheckingApproval(true);
+    try {
+      const res = await fetch("/api/me/profiles", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      const matched = Array.isArray(json?.profiles)
+        ? json.profiles.find((p: any) => p.id === issuedResult.profileId)
+        : null;
+      if (matched?.approvalStatus === "approved") {
+        setIssuedResult((prev) => (prev ? { ...prev, approvalStatus: "approved" } : prev));
+      }
+    } catch {
+      // Non-blocking
+    } finally {
+      setCheckingApproval(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!issuedResult || issuedResult.approvalStatus !== "pending_approval") return;
+    const onFocus = () => {
+      if (document.visibilityState !== "hidden") {
+        checkLiveIssuedApproval();
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [issuedResult?.profileId, issuedResult?.approvalStatus]);
 
   // Reset persetujuan S&K organisasi setiap ganti entitas
   useEffect(() => {
@@ -1555,16 +1594,56 @@ export function DesktopCardWizard() {
                             </span>
                           </div>
 
-                          {issuedResult.approvalStatus === "pending_approval" && (
-                            <div className="p-3.5 border-l-4 border-[#D8A93A] bg-[#14161D] text-xs text-[#E5E7EB] leading-relaxed">
-                              <strong className="text-[#D8A93A] block mb-0.5">
-                                Status: Menunggu Persetujuan Admin ESPORT SUMBAR
-                              </strong>
-                              Tim Admin akan meninjau pendaftaran Anda sebelum profil tampil di
-                              direktori publik, dapat membuat turnamen EO, atau menerima booking PC
-                              venue. Sementara itu, Anda sudah dapat melengkapi foto sampul, media
-                              sosial, dan zona fasilitas dari akun Anda.
+                          {issuedResult.approvalStatus === "pending_approval" ? (
+                            <div className="p-3.5 border-l-4 border-[#D8A93A] bg-[#14161D] text-xs text-[#E5E7EB] leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div>
+                                <strong className="text-[#D8A93A] block mb-0.5">
+                                  Status: Menunggu Persetujuan Admin ESPORT SUMBAR
+                                </strong>
+                                Tim Admin akan meninjau pendaftaran Anda sebelum profil tampil di
+                                direktori publik, dapat membuat turnamen EO, atau menerima booking PC
+                                venue. Jika Admin baru saja menyetujui, klik tombol di samping untuk
+                                menyegarkan status.
+                              </div>
+                              <button
+                                type="button"
+                                disabled={checkingApproval}
+                                onClick={checkLiveIssuedApproval}
+                                className="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-white/20 bg-white/10 hover:bg-white/18 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                              >
+                                <RefreshCw className={`w-3.5 h-3.5 ${checkingApproval ? "animate-spin" : ""}`} />
+                                <span>{checkingApproval ? "Memeriksa..." : "Cek Status ACC"}</span>
+                              </button>
                             </div>
+                          ) : (
+                            needsAdminApproval && (
+                              <div className="p-3.5 border-l-4 border-[#2BB673] bg-[#0F241B] text-xs text-[#E6F7EF] leading-relaxed flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                <div>
+                                  <strong className="text-[#34D399] block mb-0.5">
+                                    Disetujui Admin ESPORT SUMBAR!
+                                  </strong>
+                                  Profil Anda sudah aktif di publik dan siap digunakan sekarang.
+                                </div>
+                                {entityType === "organizer" && (
+                                  <Link
+                                    href={`/me/organizer/tournaments/new?org=${issuedResult.profileId}`}
+                                    className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+                                  >
+                                    <Trophy className="w-3.5 h-3.5" />
+                                    <span>Buat Turnamen Sekarang</span>
+                                  </Link>
+                                )}
+                                {entityType === "venue" && (
+                                  <Link
+                                    href={`/me/venue?venue=${issuedResult.profileId}`}
+                                    className="min-h-[38px] px-4 py-1.5 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+                                  >
+                                    <Monitor className="w-3.5 h-3.5" />
+                                    <span>Atur Zona PC &amp; Booking</span>
+                                  </Link>
+                                )}
+                              </div>
+                            )
                           )}
 
                           <div className="pt-4 border-t border-white/12 flex flex-wrap items-center justify-between gap-3">

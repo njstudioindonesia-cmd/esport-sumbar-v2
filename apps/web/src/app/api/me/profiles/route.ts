@@ -8,7 +8,10 @@ export async function GET() {
     const { data: authData, error: authError } = await supabase.auth.getUser();
 
     if (authError || !authData.user) {
-      return NextResponse.json({ profiles: [], managedProfiles: [], user: null }, { status: 200 });
+      return NextResponse.json(
+        { profiles: [], managedProfiles: [], user: null },
+        { status: 200, headers: { "Cache-Control": "no-store, max-age=0" } }
+      );
     }
 
     const managed = await getManagedProfilesForAccount(authData.user.id);
@@ -55,6 +58,9 @@ export async function GET() {
         roleName: extra?.role_name || null,
         avatarUrl: m.avatarUrl,
         verificationStatus: m.verificationStatus,
+        approvalStatus: m.approvalStatus,
+        approvedAt: m.approvedAt,
+        approvalNotes: m.approvalNotes,
         rarityTier: m.rarityTier,
         completenessScore: m.completenessScore,
         attributes: extra?.attributes || {},
@@ -71,19 +77,25 @@ export async function GET() {
       .eq("id", authData.user.id)
       .maybeSingle();
 
-    return NextResponse.json({
-      profiles: mappedProfiles,
-      managedProfiles: managed,
-      user: {
-        id: authData.user.id,
-        email: authData.user.email,
-        fullName: authData.user.user_metadata?.full_name || authData.user.email?.split("@")[0],
-        role: account?.role || "user",
-        assignedRegionId: account?.assigned_region_id || null,
+    return NextResponse.json(
+      {
+        profiles: mappedProfiles,
+        managedProfiles: managed,
+        user: {
+          id: authData.user.id,
+          email: authData.user.email,
+          fullName: authData.user.user_metadata?.full_name || authData.user.email?.split("@")[0],
+          role: account?.role || "user",
+          assignedRegionId: account?.assigned_region_id || null,
+        },
       },
-    });
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch (error: any) {
     console.error("API /api/me/profiles error:", error);
-    return NextResponse.json({ profiles: [], managedProfiles: [], user: null });
+    return NextResponse.json(
+      { profiles: [], managedProfiles: [], user: null },
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   }
 }

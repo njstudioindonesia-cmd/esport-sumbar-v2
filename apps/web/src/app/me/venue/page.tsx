@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import {
   Monitor,
@@ -24,6 +25,7 @@ import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { LifecycleProgressStrip } from "@/components/journey/LifecycleProgressStrip";
+import { WorkspaceFreshSync } from "@/components/journey/WorkspaceFreshSync";
 import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import {
   getVenueOwnerDashboardData,
@@ -188,6 +190,7 @@ export default async function VenueOwnerCommandCenterPage({
     msg?: string;
   }>;
 }) {
+  await connection();
   const sp = await searchParams;
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();
@@ -370,16 +373,54 @@ export default async function VenueOwnerCommandCenterPage({
               </div>
             </div>
 
+            {approvalStatus === "approved" && (
+              <div className="p-4 sm:p-5 rounded-xl border border-[#2BB673]/40 bg-[#0F241B] text-[#E6F7EF] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#34D399] block">
+                      Venue Disetujui Admin ESPORT SUMBAR &bull; Siap Menerima Booking
+                    </span>
+                    <p className="text-xs sm:text-sm text-[#E6F7EF] mt-0.5 leading-relaxed">
+                      {dashboard.zones.length === 0
+                        ? `Profil venue ${activeVenue.displayName} sudah aktif di direktori publik. Tambahkan minimal 1 Zona PC & Tarif pada formulir di bawah agar tombol reservasi gamer langsung tampil aktif.`
+                        : `Profil venue aktif dengan ${dashboard.zones.filter((z) => z.isActive).length} zona PC tersedia. Gamer dapat langsung memilih jam bermain dan memesan kursi secara daring.`}
+                    </p>
+                    {approvalNotes && (
+                      <p className="text-[11px] text-[#9EE5C5] mt-1 font-mono">
+                        Catatan Admin: {approvalNotes}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <Link
+                  href={`/venue/${activeVenue.slug}`}
+                  className="min-h-[42px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors"
+                >
+                  <span>Buka Halaman Booking Publik</span>
+                  <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+                </Link>
+              </div>
+            )}
+
             {approvalStatus === "pending_approval" && (
-              <div className="p-4 border-l-4 border-[#D8A93A] bg-[#14161D] text-xs text-[#E5E7EB] flex items-start gap-3">
-                <Clock className="w-4 h-4 text-[#D8A93A] shrink-0 mt-0.5" aria-hidden="true" />
-                <p className="leading-relaxed">
-                  <strong className="text-[#D8A93A]">
-                    Menunggu Persetujuan Admin ESPORT SUMBAR:
-                  </strong>{" "}
-                  Anda sudah dapat menambahkan zona PC dan tarif sekarang. Pemesanan publik akan
-                  aktif otomatis setelah Admin menyetujui profil venue Anda.
-                </p>
+              <div className="p-4 sm:p-5 rounded-xl border border-[#D8A93A]/45 bg-[#1D1910] text-xs text-[#E5E7EB] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <Clock className="w-5 h-5 text-[#D8A93A] shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="leading-relaxed">
+                    <strong className="text-[#D8A93A] block mb-0.5">
+                      Menunggu Persetujuan Admin ESPORT SUMBAR
+                    </strong>
+                    Anda sudah dapat menambahkan zona PC dan tarif sekarang. Pemesanan publik akan
+                    aktif otomatis setelah Admin menyetujui profil venue Anda.
+                  </p>
+                </div>
+                <WorkspaceFreshSync
+                  profileId={activeVenue.id}
+                  expectedApprovalStatus={approvalStatus}
+                  showManualButton={true}
+                  buttonLabel="Periksa Status Persetujuan"
+                />
               </div>
             )}
 

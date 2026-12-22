@@ -393,7 +393,46 @@ export function ProfileEditStudio({
             </div>
           </div>
 
-          {/* Pending Approval / Rejected Notice */}
+          {/* Approved / Pending Approval / Rejected Notice */}
+          {["organizer", "venue", "community", "school", "campus"].includes(
+            initialProfile.entityType
+          ) &&
+            initialProfile.approvalStatus === "approved" && (
+              <div className="p-4 border-l-4 border-[#2BB673] bg-[#0F241B] text-xs text-[#E6F7EF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-4 h-4 text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
+                  <p className="leading-relaxed">
+                    <strong className="text-[#34D399]">
+                      Profil Disetujui Admin ESPORT SUMBAR:
+                    </strong>{" "}
+                    {initialProfile.entityType === "organizer"
+                      ? "Profil EO Anda sudah aktif dan siap digunakan untuk membuat event & turnamen baru."
+                      : initialProfile.entityType === "venue"
+                      ? "Profil Venue Anda sudah aktif di publik. Tambahkan zona PC & tarif untuk membuka booking pelanggan."
+                      : "Profil organisasi Anda telah disetujui dan tampil aktif di direktori publik."}
+                  </p>
+                </div>
+                {initialProfile.entityType === "organizer" && (
+                  <Link
+                    href={`/me/organizer/tournaments/new?org=${initialProfile.id}`}
+                    className="shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Buat Turnamen</span>
+                  </Link>
+                )}
+                {initialProfile.entityType === "venue" && (
+                  <Link
+                    href={`/me/venue?venue=${initialProfile.id}`}
+                    className="shrink-0 min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  >
+                    <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Atur Zona PC</span>
+                  </Link>
+                )}
+              </div>
+            )}
+
           {initialProfile.approvalStatus === "pending_approval" && (
             <div className="p-4 border-l-4 border-[#D8A93A] bg-[#14161D] text-xs text-[#E5E7EB] flex items-start gap-3">
               <Clock className="w-4 h-4 text-[#D8A93A] shrink-0 mt-0.5" aria-hidden="true" />

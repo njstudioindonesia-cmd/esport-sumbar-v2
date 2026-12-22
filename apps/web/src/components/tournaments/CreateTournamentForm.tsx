@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -20,6 +20,7 @@ import {
   CheckCircle2,
   X,
   Lock,
+  RefreshCw,
 } from "lucide-react";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { REGIONS_DETAIL } from "@/data/regions";
@@ -53,12 +54,64 @@ export function CreateTournamentForm({
   const router = useRouter();
   const bannerInputRef = useRef<HTMLInputElement>(null);
 
+  const [liveProfiles, setLiveProfiles] = useState<OrganizerFormProfile[]>(organizerProfiles);
+  const [checkingApproval, setCheckingApproval] = useState(false);
+
   const defaultOrg =
-    (initialOrgId && organizerProfiles.find((o) => o.id === initialOrgId)) ||
-    organizerProfiles.find((o) => (o.approvalStatus || "approved") === "approved") ||
-    organizerProfiles[0];
+    (initialOrgId && liveProfiles.find((o) => o.id === initialOrgId)) ||
+    liveProfiles.find((o) => (o.approvalStatus || "approved") === "approved") ||
+    liveProfiles[0];
 
   const [organizerProfileId, setOrganizerProfileId] = useState(defaultOrg?.id || "");
+
+  // Live sync terhadap /api/me/profiles agar form langsung terbuka begitu Admin menyetujui EO
+  const syncLiveOrganizerApproval = async () => {
+    setCheckingApproval(true);
+    try {
+      const res = await fetch("/api/me/profiles", { cache: "no-store" });
+      if (!res.ok) return;
+      const json = await res.json();
+      const freshOrgs = Array.isArray(json?.profiles)
+        ? json.profiles.filter((p: any) => p.entityType === "organizer")
+        : [];
+      if (freshOrgs.length > 0) {
+        setLiveProfiles((prev) =>
+          prev.map((org) => {
+            const matched = freshOrgs.find((f: any) => f.id === org.id);
+            if (!matched) return org;
+            return {
+              ...org,
+              approvalStatus: matched.approvalStatus || org.approvalStatus,
+              verificationStatus: matched.verificationStatus || org.verificationStatus,
+            };
+          })
+        );
+      }
+    } catch {
+      // Non-blocking
+    } finally {
+      setCheckingApproval(false);
+    }
+  };
+
+  useEffect(() => {
+    const hasPending = liveProfiles.some((o) => (o.approvalStatus || "approved") !== "approved");
+    if (hasPending) {
+      syncLiveOrganizerApproval();
+    }
+    const onFocus = () => {
+      if (document.visibilityState !== "hidden") {
+        syncLiveOrganizerApproval();
+      }
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 1. Identitas & Media
   const [title, setTitle] = useState("");
@@ -74,7 +127,7 @@ export function CreateTournamentForm({
   const [venueName, setVenueName] = useState("");
 
   // 2. Klasifikasi Kompetisi & Rating
-  const selectedOrg = organizerProfiles.find((o) => o.id === organizerProfileId);
+  const selectedOrg = liveProfiles.find((o) => o.id === organizerProfileId);
   const isVerifiedEo = selectedOrg?.verificationStatus === "verified";
   const approvalStatus = selectedOrg?.approvalStatus || "approved";
   const isApprovedEo = approvalStatus === "approved";
@@ -274,19 +327,44 @@ export function CreateTournamentForm({
         </Link>
       </div>
 
-      {!isApprovedEo && (
-        <div className="p-4 rounded-2xl bg-amber-500/12 border border-amber-500/40 text-xs text-amber-200 flex items-start gap-3">
-          <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
-          <div className="flex flex-col gap-1">
-            <strong className="text-amber-100">
-              Profil EO Terpilih Belum Disetujui Admin ESPORT SUMBAR
+      {isApprovedEo ? (
+        <div className="p-4 rounded-2xl bg-[#0F241B] border border-[#2BB673]/40 text-xs text-[#E6F7EF] flex items-start gap-3">
+          <CheckCircle2 className="w-4 h-4 text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex flex-col gap-0.5">
+            <strong className="text-[#34D399]">
+              Profil EO &ldquo;{selectedOrg?.displayName}&rdquo; Sudah Disetujui Admin &bull; Formulir Aktif
             </strong>
             <span>
-              {approvalStatus === "pending_approval"
-                ? "Profil Event Organizer Anda sedang menunggu persetujuan Admin ESPORT SUMBAR sebelum dapat menerbitkan turnamen baru."
-                : "Profil Event Organizer ini perlu diperbaiki sesuai catatan Admin sebelum dapat menerbitkan turnamen."}
+              Lengkapi data di bawah lalu klik <strong>Terbitkan Turnamen Sekarang</strong>. Event
+              Open langsung terbuka untuk pendaftaran, dan pengajuan Tier 1 sampai 4 Ber-Rating
+              otomatis terkirim ke Admin ESPORT SUMBAR.
             </span>
           </div>
+        </div>
+      ) : (
+        <div className="p-4 rounded-2xl bg-amber-500/12 border border-amber-500/40 text-xs text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="flex flex-col gap-1">
+              <strong className="text-amber-100">
+                Profil EO Terpilih Belum Disetujui Admin ESPORT SUMBAR
+              </strong>
+              <span>
+                {approvalStatus === "pending_approval"
+                  ? "Profil Event Organizer Anda sedang menunggu persetujuan Admin ESPORT SUMBAR sebelum dapat menerbitkan turnamen baru."
+                  : "Profil Event Organizer ini perlu diperbaiki sesuai catatan Admin sebelum dapat menerbitkan turnamen."}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            disabled={checkingApproval}
+            onClick={syncLiveOrganizerApproval}
+            className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/18 border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${checkingApproval ? "animate-spin" : ""}`} aria-hidden="true" />
+            <span>{checkingApproval ? "Memeriksa..." : "Cek Status ACC"}</span>
+          </button>
         </div>
       )}
 
@@ -314,7 +392,7 @@ export function CreateTournamentForm({
               required
               className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A]"
             >
-              {organizerProfiles.map((org) => {
+              {liveProfiles.map((org) => {
                 const statusTag =
                   (org.approvalStatus || "approved") !== "approved"
                     ? "Menunggu Persetujuan Admin"

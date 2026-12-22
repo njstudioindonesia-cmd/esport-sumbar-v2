@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import type { Metadata } from "next";
 import {
   ShieldCheck,
@@ -13,16 +14,19 @@ import {
   CheckCircle2,
   Clock,
   AlertTriangle,
+  Monitor,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { LifecycleProgressStrip } from "@/components/journey/LifecycleProgressStrip";
+import { WorkspaceFreshSync } from "@/components/journey/WorkspaceFreshSync";
 import { EsportCard } from "@/components/card/EsportCard";
 import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { getPublicProfileBySlug } from "@/lib/services/public-profiles";
 import { getUserEcosystem } from "@/lib/services/relations";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
+import { requiresAdminApproval } from "@/lib/security/hardening";
 
 export const metadata: Metadata = {
   title: "Kartu ESPORT ID Saya | ESPORT SUMBAR",
@@ -56,6 +60,7 @@ export default async function MyCardPage({
 }: {
   searchParams: Promise<{ profile?: string }>;
 }) {
+  await connection();
   const sp = await searchParams;
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();
@@ -118,6 +123,10 @@ export default async function MyCardPage({
   const hasRelations = eco.active.length > 0;
   const verCopy =
     VERIFICATION_COPY[active.verificationStatus] || VERIFICATION_COPY.unverified;
+  const isApprovalTrackedOrg = requiresAdminApproval(active.entityType);
+  const isApprovedOrg = active.approvalStatus === "approved";
+  const isPendingOrg = active.approvalStatus === "pending_approval";
+  const isRejectedOrg = active.approvalStatus === "rejected";
 
   return (
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col">
@@ -166,6 +175,113 @@ export default async function MyCardPage({
                   <Plus className="w-3.5 h-3.5" />
                   <span>Tambah Profil Organisasi</span>
                 </Link>
+              </div>
+            )}
+
+            {/* Status Persetujuan Admin Organisasi / EO / Venue (Live DB Sync) */}
+            {isApprovalTrackedOrg && (
+              <div className="mb-8">
+                {isApprovedOrg && (
+                  <div className="p-4 sm:p-5 rounded-xl border border-[#2BB673]/40 bg-[#0F241B] text-[#E6F7EF] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <CheckCircle2 className="w-5 h-5 text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
+                      <div>
+                        <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#34D399] block">
+                          Disetujui Admin ESPORT SUMBAR
+                        </span>
+                        <p className="text-xs sm:text-sm text-[#E6F7EF] mt-0.5 leading-relaxed">
+                          {active.entityType === "organizer"
+                            ? `Profil Event Organizer ${active.displayName} sudah aktif. Anda sekarang dapat langsung membuat turnamen baru dan mengelola peserta.`
+                            : active.entityType === "venue"
+                            ? `Profil Venue ${active.displayName} sudah aktif di direktori publik. Tambahkan zona PC & tarif untuk mulai menerima booking pelanggan.`
+                            : `Profil ${ENTITY_LABELS[active.entityType] || "Organisasi"} ${active.displayName} telah disetujui dan tampil aktif di direktori publik.`}
+                        </p>
+                        {active.approvalNotes && (
+                          <p className="text-[11px] text-[#9EE5C5] mt-1 font-mono">
+                            Catatan Admin: {active.approvalNotes}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {active.entityType === "organizer" && (
+                        <>
+                          <Link
+                            href={`/me/organizer/tournaments/new?org=${active.id}`}
+                            className="min-h-[42px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <Trophy className="w-4 h-4" aria-hidden="true" />
+                            <span>Buat Turnamen Baru</span>
+                          </Link>
+                          <Link
+                            href="/me/organizer"
+                            className="min-h-[42px] px-4 py-2 rounded-lg bg-white/10 hover:bg-white/16 border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                          >
+                            <span>Buka Workspace EO</span>
+                          </Link>
+                        </>
+                      )}
+                      {active.entityType === "venue" && (
+                        <Link
+                          href={`/me/venue?venue=${active.id}`}
+                          className="min-h-[42px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <Monitor className="w-4 h-4" aria-hidden="true" />
+                          <span>Atur Zona PC &amp; Booking Venue</span>
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                {isPendingOrg && (
+                  <div className="p-4 sm:p-5 rounded-xl border border-[#D8A93A]/45 bg-[#1D1910] text-[#F7F6F2] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <Clock className="w-5 h-5 text-[#D8A93A] shrink-0 mt-0.5" aria-hidden="true" />
+                      <div>
+                        <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#D8A93A] block">
+                          Menunggu Persetujuan Admin ESPORT SUMBAR
+                        </span>
+                        <p className="text-xs text-[#E5E7EB] mt-0.5 leading-relaxed">
+                          Pengajuan {ENTITY_LABELS[active.entityType] || "organisasi"} sedang ditinjau
+                          oleh administrator. Jika Admin baru saja menyetujui, klik tombol di kanan untuk
+                          menyegarkan status langsung.
+                        </p>
+                      </div>
+                    </div>
+                    <WorkspaceFreshSync
+                      profileId={active.id}
+                      expectedApprovalStatus={active.approvalStatus}
+                      showManualButton={true}
+                      buttonLabel="Periksa Status Persetujuan"
+                    />
+                  </div>
+                )}
+
+                {isRejectedOrg && (
+                  <div className="p-4 sm:p-5 rounded-xl border border-[#D92D20]/45 bg-[#241215] text-[#FCA5A5] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3">
+                      <AlertTriangle className="w-5 h-5 text-[#FF6B63] shrink-0 mt-0.5" aria-hidden="true" />
+                      <div>
+                        <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#FF6B63] block">
+                          Pengajuan Organisasi Memerlukan Perbaikan
+                        </span>
+                        <p className="text-xs text-[#FECACA] mt-0.5 leading-relaxed">
+                          {active.approvalNotes ||
+                            "Silakan perbarui kelengkapan data di Studio Profil agar Admin dapat meninjau kembali."}
+                        </p>
+                      </div>
+                    </div>
+                    <Link
+                      href={`/me/edit?profile=${active.id}`}
+                      className="min-h-[40px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Perbaiki Profil</span>
+                    </Link>
+                  </div>
+                )}
               </div>
             )}
 
@@ -222,10 +338,18 @@ export default async function MyCardPage({
                   </div>
                   <div className="py-2 sm:py-0 sm:px-4">
                     <dt className="text-[10px] font-mono uppercase tracking-wider text-[#A8ABB6]">
-                      Verifikasi
+                      {isApprovalTrackedOrg ? "Status Admin / Lencana" : "Verifikasi"}
                     </dt>
-                    <dd className={`text-xs sm:text-sm font-bold mt-1 ${verCopy.tone}`}>
-                      {verCopy.label}
+                    <dd className={`text-xs sm:text-sm font-bold mt-1 ${isApprovalTrackedOrg && isApprovedOrg && !isVerified ? "text-[#34D399]" : verCopy.tone}`}>
+                      {isApprovalTrackedOrg
+                        ? isPendingOrg
+                          ? "Menunggu ACC Admin"
+                          : isRejectedOrg
+                          ? "Perlu Perbaikan"
+                          : isVerified
+                          ? "Disetujui & Emas"
+                          : "Disetujui Admin"
+                        : verCopy.label}
                     </dd>
                   </div>
                   <div className="py-2 sm:py-0 sm:pl-4">
@@ -240,9 +364,32 @@ export default async function MyCardPage({
 
                 {/* Primary & Editorial Quick Actions */}
                 <div className="flex flex-wrap items-center gap-3">
+                  {active.entityType === "organizer" && isApprovedOrg && (
+                    <Link
+                      href={`/me/organizer/tournaments/new?org=${active.id}`}
+                      className="min-h-[46px] px-5 py-2.5 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors"
+                    >
+                      <Trophy className="w-4 h-4" />
+                      <span>Buat Turnamen Baru</span>
+                    </Link>
+                  )}
+                  {active.entityType === "venue" && (
+                    <Link
+                      href={`/me/venue?venue=${active.id}`}
+                      className="min-h-[46px] px-5 py-2.5 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors"
+                    >
+                      <Monitor className="w-4 h-4" />
+                      <span>Kelola Zona PC &amp; Booking</span>
+                    </Link>
+                  )}
                   <Link
                     href={`/${active.entityType}/${active.slug}`}
-                    className="min-h-[46px] px-5 py-2.5 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors"
+                    className={`min-h-[46px] px-5 py-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-2 transition-colors ${
+                      (active.entityType === "organizer" && isApprovedOrg) ||
+                      active.entityType === "venue"
+                        ? "border border-white/24 hover:bg-[#F7F6F2] hover:text-[#0B0C10] text-[#F7F6F2]"
+                        : "bg-[#D91147] hover:bg-[#B80D3B] text-white"
+                    }`}
                   >
                     <span>Buka Halaman Profil Publik</span>
                     <ArrowUpRight className="w-4 h-4" />
@@ -355,31 +502,53 @@ export default async function MyCardPage({
                 </Link>
               </div>
 
-              {/* Column 3: Tournaments */}
+              {/* Column 3: Tournaments / Venue Command Center */}
               <div className="py-6 md:pl-7 flex flex-col justify-between gap-4">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
-                    <span className="font-mono text-xs font-bold text-[#B80D3B]">03 / KOMPETISI</span>
-                    <Trophy className="w-4 h-4 text-[#8A6208]" />
+                    <span className="font-mono text-xs font-bold text-[#B80D3B]">
+                      {active.entityType === "venue" ? "03 / VENUE & BOOKING" : "03 / KOMPETISI"}
+                    </span>
+                    {active.entityType === "venue" ? (
+                      <Monitor className="w-4 h-4 text-[#B80D3B]" />
+                    ) : (
+                      <Trophy className="w-4 h-4 text-[#8A6208]" />
+                    )}
                   </div>
                   <h3 className="font-heading text-xl font-black uppercase text-[#111216]">
                     {active.entityType === "organizer"
                       ? "Workspace EO & Turnamen"
+                      : active.entityType === "venue"
+                      ? "Zona PC & Booking Warnet"
                       : "Turnamen & Rating ESBR"}
                   </h3>
                   <p className="text-xs text-[#4E5260] mt-1.5 leading-relaxed">
                     {active.entityType === "organizer"
-                      ? "Buat turnamen dengan klasifikasi lengkap, verifikasi peserta, dan publikasikan skor resmi."
+                      ? isApprovedOrg
+                        ? "Profil EO sudah disetujui Admin! Buat turnamen Open atau ajukan turnamen Rated ESBR sekarang."
+                        : "Setelah profil EO disetujui Admin, Anda dapat langsung menerbitkan turnamen dengan klasifikasi lengkap."
+                      : active.entityType === "venue"
+                      ? "Tambahkan zona Reguler PC, VIP Arena, atau Bootcamp Room beserta tarif per jam dan konfirmasi pesanan pelanggan."
                       : "Ikuti turnamen terdaftar di Sumatera Barat untuk mengumpulkan poin ESBR dan menaikkan OVR."}
                   </p>
                 </div>
                 <Link
-                  href={active.entityType === "organizer" ? "/me/organizer" : "/tournaments"}
+                  href={
+                    active.entityType === "organizer"
+                      ? "/me/organizer"
+                      : active.entityType === "venue"
+                      ? `/me/venue?venue=${active.id}`
+                      : "/tournaments"
+                  }
                   className="text-xs font-bold text-[#B80D3B] hover:text-[#111216] inline-flex items-center gap-1"
                 >
                   <span>
                     {active.entityType === "organizer"
-                      ? "Buka EO Workspace"
+                      ? isApprovedOrg
+                        ? "Buka Workspace EO & Buat Event"
+                        : "Buka EO Workspace"
+                      : active.entityType === "venue"
+                      ? "Buka Workspace Venue & Zona PC"
                       : "Jelajahi Turnamen Aktif"}
                   </span>
                   <ArrowUpRight className="w-3.5 h-3.5" />

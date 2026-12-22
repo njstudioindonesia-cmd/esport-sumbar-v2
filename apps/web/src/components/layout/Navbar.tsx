@@ -21,6 +21,7 @@ import {
   CalendarCheck,
   CreditCard,
   Edit3,
+  Bell,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand";
 import { CommandPalette } from "@/components/shared/CommandPalette";
@@ -253,6 +254,7 @@ export function Navbar() {
               ...(currentUser
                 ? [
                     { href: "/me/card", label: "Profil & Kartu Saya", icon: CreditCard },
+                    { href: "/me/notifications", label: "Pusat Notifikasi Akun", icon: Bell },
                     { href: "/me/edit", label: "Edit Profil & Sampul", icon: Edit3 },
                     { href: "/me/bookings", label: "Riwayat Booking Saya", icon: CalendarCheck },
                     { href: "/me/venue", label: "Kelola Booking Venue", icon: Monitor },

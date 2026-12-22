@@ -19,6 +19,7 @@ import {
   Trophy,
   Monitor,
   CalendarCheck,
+  Bell,
 } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 
@@ -33,6 +34,7 @@ export interface UserProfileItem {
   mainGameName: string;
   avatarUrl: string | null;
   verificationStatus: string;
+  approvalStatus?: "approved" | "pending_approval" | "rejected";
   rarityTier?: string;
   managerRole?: "owner" | "manager";
   isPersonal?: boolean;
@@ -73,33 +75,29 @@ export function UserProfileDropdown({
   const [profiles, setProfiles] = useState<UserProfileItem[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    let isMounted = true;
-    async function loadData() {
-      try {
-        const res = await fetch("/api/me/profiles", { cache: "no-store" });
-        if (res.ok) {
-          const json = await res.json();
-          if (isMounted) {
-            setUser(json.user || null);
-            setProfiles(Array.isArray(json.profiles) ? json.profiles : []);
-          }
-        }
-      } catch (err) {
-        console.warn("Gagal memuat profil pengguna:", err);
-      } finally {
-        if (isMounted) setIsLoading(false);
+  const loadProfiles = async () => {
+    try {
+      const res = await fetch("/api/me/profiles", { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        setUser(json.user || null);
+        setProfiles(Array.isArray(json.profiles) ? json.profiles : []);
       }
+    } catch (err) {
+      console.warn("Gagal memuat profil pengguna:", err);
+    } finally {
+      setIsLoading(false);
     }
+  };
 
-    loadData();
-    return () => {
-      isMounted = false;
-    };
+  useEffect(() => {
+    loadProfiles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (!isOpen) return;
+    loadProfiles();
 
     function handleClickOutside(event: MouseEvent) {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -138,6 +136,12 @@ export function UserProfileDropdown({
 
   const primaryProfile = profiles[0] || null;
   const orgProfiles = profiles.slice(1);
+  const eoProfiles = profiles.filter((p) => p.entityType === "organizer");
+  const venueProfiles = profiles.filter((p) => p.entityType === "venue");
+  const hasApprovedEo = eoProfiles.some((p) => (p.approvalStatus || "approved") === "approved");
+  const hasPendingEo = eoProfiles.some((p) => p.approvalStatus === "pending_approval");
+  const hasApprovedVenue = venueProfiles.some((p) => (p.approvalStatus || "approved") === "approved");
+  const hasPendingVenue = venueProfiles.some((p) => p.approvalStatus === "pending_approval");
   const avatarSrc = primaryProfile?.avatarUrl;
   const initialLetter = (primaryProfile?.displayName || user.fullName || user.email)
     .charAt(0)
@@ -229,6 +233,15 @@ export function UserProfileDropdown({
         </Link>
 
         <Link
+          href="/me/notifications"
+          onClick={closeAll}
+          className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
+        >
+          <Bell className="w-4 h-4 text-[#FF4D79]" aria-hidden="true" />
+          <span>Pusat Notifikasi</span>
+        </Link>
+
+        <Link
           href="/me/bookings"
           onClick={closeAll}
           className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
@@ -257,19 +270,41 @@ export function UserProfileDropdown({
           <Link
             href="/me/organizer"
             onClick={closeAll}
-            className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#D8A93A] hover:bg-white/[0.06] transition-colors"
+            className="min-h-[40px] flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-[#D8A93A] hover:bg-white/[0.06] transition-colors"
           >
-            <Trophy className="w-4 h-4" aria-hidden="true" />
-            <span>Workspace EO</span>
+            <span className="flex items-center gap-2.5">
+              <Trophy className="w-4 h-4" aria-hidden="true" />
+              <span>Workspace EO</span>
+            </span>
+            {hasApprovedEo ? (
+              <span className="px-1.5 py-0.5 rounded bg-[#2BB673]/20 text-[#34D399] font-mono text-[10px] font-bold">
+                AKTIF
+              </span>
+            ) : hasPendingEo ? (
+              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono text-[10px] font-bold">
+                ACC
+              </span>
+            ) : null}
           </Link>
 
           <Link
-            href="/me/venue"
+            href={venueProfiles[0] ? `/me/venue?venue=${venueProfiles[0].id}` : "/me/venue"}
             onClick={closeAll}
-            className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#F7F6F2] hover:bg-white/[0.06] transition-colors"
+            className="min-h-[40px] flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-[#F7F6F2] hover:bg-white/[0.06] transition-colors"
           >
-            <Monitor className="w-4 h-4 text-[#FF4D79]" aria-hidden="true" />
-            <span>Kelola Booking Venue</span>
+            <span className="flex items-center gap-2.5">
+              <Monitor className="w-4 h-4 text-[#FF4D79]" aria-hidden="true" />
+              <span>Kelola Booking Venue</span>
+            </span>
+            {hasApprovedVenue ? (
+              <span className="px-1.5 py-0.5 rounded bg-[#2BB673]/20 text-[#34D399] font-mono text-[10px] font-bold">
+                AKTIF
+              </span>
+            ) : hasPendingVenue ? (
+              <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono text-[10px] font-bold">
+                ACC
+              </span>
+            ) : null}
           </Link>
 
           {orgProfiles.map((org) => (
@@ -283,8 +318,13 @@ export function UserProfileDropdown({
                 <Building2 className="w-3.5 h-3.5 text-[#D8A93A] shrink-0" aria-hidden="true" />
                 <span className="truncate font-semibold">{org.displayName}</span>
               </span>
-              <span className="text-[10px] font-mono text-[#A8ABB6] shrink-0">
-                {ENTITY_LABEL[org.entityType] || org.entityType}
+              <span className="flex items-center gap-1.5 shrink-0">
+                {org.approvalStatus === "pending_approval" && (
+                  <span className="w-2 h-2 rounded-full bg-[#D8A93A]" title="Menunggu ACC Admin" />
+                )}
+                <span className="text-[10px] font-mono text-[#A8ABB6]">
+                  {ENTITY_LABEL[org.entityType] || org.entityType}
+                </span>
               </span>
             </Link>
           ))}

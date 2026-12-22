@@ -562,13 +562,29 @@ export async function decideOrganizationApprovalAction(
         venue: "Venue / Warnet",
       };
       const entityLabel = entityLabelMap[prof.entity_type] || prof.entity_type;
+      const actionUrl =
+        decision === "approved"
+          ? prof.entity_type === "organizer"
+            ? "/me/organizer"
+            : prof.entity_type === "venue"
+            ? `/me/venue?venue=${profileId}`
+            : `/me/card?profile=${profileId}`
+          : `/me/edit?profile=${profileId}`;
+
+      const approvedNextStep =
+        prof.entity_type === "organizer"
+          ? "Anda sekarang dapat langsung membuat turnamen baru melalui Workspace EO."
+          : prof.entity_type === "venue"
+          ? "Anda sekarang dapat menambahkan zona PC, tarif per jam, dan menerima booking pelanggan melalui Workspace Venue."
+          : "Profil Anda kini tampil aktif di direktori publik ESPORT SUMBAR.";
+
       const notifTitle =
         decision === "approved"
-          ? `Pendaftaran ${entityLabel} Disetujui`
+          ? `Pendaftaran ${entityLabel} Disetujui Admin`
           : `Pendaftaran ${entityLabel} Memerlukan Perbaikan`;
       const notifBody =
         decision === "approved"
-          ? `Profil ${prof.display_name} (${prof.esport_id}) telah disetujui administrator dan kini tampil aktif di direktori publik ESPORT SUMBAR.`
+          ? `Profil ${prof.display_name} (${prof.esport_id}) telah disetujui administrator. ${approvedNextStep}`
           : `Pengajuan organisasi ${prof.display_name} ditolak dengan catatan: ${cleanNotes}`;
 
       try {
@@ -580,7 +596,7 @@ export async function decideOrganizationApprovalAction(
             channel: "in_app",
             title: notifTitle,
             body: notifBody,
-            actionUrl: "/dashboard",
+            actionUrl,
             is_read: false,
             metadata: {
               profileId,
