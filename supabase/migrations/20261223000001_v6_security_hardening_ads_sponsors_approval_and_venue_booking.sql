@@ -1,5 +1,6 @@
 -- =============================================================================
--- ESPORT SUMBAR V6 MASTER MIGRATION (100% IDEMPOTENT & LOW-BLOAT)
+-- ESPORT SUMBAR V6 MASTER MIGRATION (100% SELF-CONTAINED, IDEMPOTENT & LOW-BLOAT)
+-- 0. Prasyarat CMS & Banners (aman bila migrasi V3 CMS belum pernah dijalankan)
 -- 1. Super Security & RLS Hardening (Fixes C-03, C-04, C-07, C-08, H-07, H-08, H-09, L-04)
 -- 2. Institutional / Organization Admin Approval Gate + Terms Acceptance
 -- 3. Rich Profile Customization (cover_url, social_links_jsonb) & Storage Bucket 4MB
@@ -7,6 +8,216 @@
 -- 5. 3-Tier Advertising Platform (Premium/Standard/Basic) + Daily Rollup Insights + Sponsor Logos
 -- 6. Indonesian Warnet / PC Rental Venue Booking Engine (Zero-Slot-Bloat Interval Architecture)
 -- =============================================================================
+
+-- =============================================================================
+-- PART 0: PRASYARAT FUNGSI ADMIN & TABEL CMS / BANNERS (IDEMPOTEN)
+-- =============================================================================
+CREATE OR REPLACE FUNCTION public.is_platform_admin()
+RETURNS BOOLEAN
+LANGUAGE sql
+SECURITY DEFINER
+STABLE
+SET search_path = public, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.accounts
+    WHERE id = auth.uid()
+      AND role = 'platform_admin'
+      AND COALESCE(is_active, TRUE) = TRUE
+  );
+$$;
+
+-- Pastikan tabel pengaturan situs & CMS dasar tersedia (aman bila sudah ada)
+CREATE TABLE IF NOT EXISTS public.site_settings (
+  id TEXT PRIMARY KEY DEFAULT 'default',
+  site_name TEXT NOT NULL DEFAULT 'ESPORT SUMBAR',
+  tagline TEXT NOT NULL DEFAULT 'Pusat Ekosistem & Identitas Digital Atlet Sumatera Barat',
+  contact_email TEXT DEFAULT 'kontak@esportsumbar.com',
+  contact_phone TEXT DEFAULT '+62 751 123456',
+  contact_address TEXT DEFAULT 'Padang, Sumatera Barat, Indonesia',
+  legal_entity_name TEXT NOT NULL DEFAULT 'Pengprov ESI Sumatera Barat',
+  copyright_year INT NOT NULL DEFAULT 2026,
+  maintenance_mode BOOLEAN NOT NULL DEFAULT FALSE,
+  registration_open BOOLEAN NOT NULL DEFAULT TRUE,
+  announcement_banner JSONB DEFAULT NULL,
+  social_links JSONB NOT NULL DEFAULT '[]'::jsonb,
+  metadata_defaults JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID REFERENCES auth.users(id)
+);
+
+INSERT INTO public.site_settings (id, site_name, tagline, legal_entity_name, copyright_year)
+VALUES ('default', 'ESPORT SUMBAR', 'Pusat Ekosistem & Identitas Digital Atlet Sumatera Barat', 'Pengprov ESI Sumatera Barat', 2026)
+ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public.content_blocks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  page TEXT NOT NULL,
+  slot TEXT NOT NULL,
+  type TEXT NOT NULL,
+  title TEXT,
+  content JSONB NOT NULL DEFAULT '{}'::jsonb,
+  order_index INT NOT NULL DEFAULT 0,
+  is_published BOOLEAN NOT NULL DEFAULT TRUE,
+  current_version INT NOT NULL DEFAULT 1,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID REFERENCES auth.users(id),
+  CONSTRAINT uq_content_block_page_slot UNIQUE (page, slot)
+);
+
+CREATE TABLE IF NOT EXISTS public.content_revisions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  content_block_id UUID NOT NULL REFERENCES public.content_blocks(id) ON DELETE CASCADE,
+  version INT NOT NULL,
+  content JSONB NOT NULL,
+  change_summary TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID REFERENCES auth.users(id),
+  CONSTRAINT uq_content_revision UNIQUE (content_block_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS public.banners (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title TEXT NOT NULL,
+  placement TEXT NOT NULL DEFAULT 'home_premium_prime',
+  desktop_image_url TEXT NOT NULL,
+  mobile_image_url TEXT NOT NULL,
+  alt_text TEXT NOT NULL,
+  target_url TEXT,
+  open_in_new_tab BOOLEAN NOT NULL DEFAULT TRUE,
+  is_ad BOOLEAN NOT NULL DEFAULT TRUE,
+  sponsor_name TEXT,
+  priority INT NOT NULL DEFAULT 0,
+  target_device TEXT NOT NULL DEFAULT 'all' CHECK (target_device IN ('all', 'desktop', 'mobile')),
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'scheduled', 'published', 'ended', 'archived')),
+  start_at TIMESTAMPTZ,
+  end_at TIMESTAMPTZ,
+  metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by UUID REFERENCES auth.users(id)
+);
+
+CREATE TABLE IF NOT EXISTS public.banner_stats_daily (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  banner_id UUID NOT NULL REFERENCES public.banners(id) ON DELETE CASCADE,
+  date DATE NOT NULL DEFAULT CURRENT_DATE,
+  impressions INT NOT NULL DEFAULT 0,
+  clicks INT NOT NULL DEFAULT 0,
+  unique_impressions INT NOT NULL DEFAULT 0,
+  CONSTRAINT uq_banner_stats_daily UNIQUE (banner_id, date)
+);
+
+CREATE TABLE IF NOT EXISTS public.nav_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  location TEXT NOT NULL CHECK (location IN ('header', 'footer_col1', 'footer_col2', 'footer_col3', 'footer_legal')),
+  label TEXT NOT NULL,
+  href TEXT NOT NULL,
+  order_index INT NOT NULL DEFAULT 0,
+  is_visible BOOLEAN NOT NULL DEFAULT TRUE,
+  is_external BOOLEAN NOT NULL DEFAULT FALSE,
+  target_role TEXT DEFAULT 'all',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.legal_pages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  slug TEXT UNIQUE NOT NULL,
+  title TEXT NOT NULL,
+  summary TEXT,
+  content_markdown TEXT NOT NULL,
+  version TEXT NOT NULL DEFAULT '1.0',
+  effective_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  is_reviewed_by_legal BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID REFERENCES auth.users(id)
+);
+
+CREATE TABLE IF NOT EXISTS public.faq_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  category TEXT NOT NULL DEFAULT 'umum',
+  question TEXT NOT NULL,
+  answer TEXT NOT NULL,
+  order_index INT NOT NULL DEFAULT 0,
+  is_published BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.feature_flags (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  description TEXT,
+  is_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  owner_only BOOLEAN NOT NULL DEFAULT FALSE,
+  percentage INT NOT NULL DEFAULT 100 CHECK (percentage >= 0 AND percentage <= 100),
+  attributes JSONB DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by UUID REFERENCES auth.users(id)
+);
+
+ALTER TABLE public.site_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.content_blocks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.content_revisions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.banners ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.banner_stats_daily ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.nav_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.legal_pages ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.faq_items ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.feature_flags ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Public read site settings" ON public.site_settings;
+CREATE POLICY "Public read site settings" ON public.site_settings FOR SELECT USING (TRUE);
+DROP POLICY IF EXISTS "Admin manage site settings" ON public.site_settings;
+CREATE POLICY "Admin manage site settings" ON public.site_settings FOR ALL TO authenticated
+  USING (public.is_platform_admin()) WITH CHECK (public.is_platform_admin());
+
+DROP POLICY IF EXISTS "Public read published content blocks" ON public.content_blocks;
+CREATE POLICY "Public read published content blocks" ON public.content_blocks FOR SELECT USING (is_published = TRUE);
+DROP POLICY IF EXISTS "Admin manage content blocks" ON public.content_blocks;
+CREATE POLICY "Admin manage content blocks" ON public.content_blocks FOR ALL TO authenticated
+  USING (public.is_platform_admin()) WITH CHECK (public.is_platform_admin());
+
+DROP POLICY IF EXISTS "Admin manage content revisions" ON public.content_revisions;
+CREATE POLICY "Admin manage content revisions" ON public.content_revisions FOR ALL TO authenticated
+  USING (public.is_platform_admin()) WITH CHECK (public.is_platform_admin());
+
+DROP POLICY IF EXISTS "Public read active banners" ON public.banners;
+CREATE POLICY "Public read active banners" ON public.banners FOR SELECT USING (
+  status = 'published'
+  AND (start_at IS NULL OR start_at <= NOW())
+  AND (end_at IS NULL OR end_at >= NOW())
+);
+DROP POLICY IF EXISTS "Admin manage banners" ON public.banners;
+CREATE POLICY "Admin manage banners" ON public.banners FOR ALL TO authenticated
+  USING (public.is_platform_admin()) WITH CHECK (public.is_platform_admin());
+
+DROP POLICY IF EXISTS "Public read visible nav items" ON public.nav_items;
+CREATE POLICY "Public read visible nav items" ON public.nav_items FOR SELECT USING (is_visible = TRUE);
+DROP POLICY IF EXISTS "Admin manage nav items" ON public.nav_items;
+CREATE POLICY "Admin manage nav items" ON public.nav_items FOR ALL TO authenticated
+  USING (public.is_platform_admin()) WITH CHECK (public.is_platform_admin());
+
+DROP POLICY IF EXISTS "Public read legal pages" ON public.legal_pages;
+CREATE POLICY "Public read legal pages" ON public.legal_pages FOR SELECT USING (TRUE);
+DROP POLICY IF EXISTS "Admin manage legal pages" ON public.legal_pages;
+CREATE POLICY "Admin manage legal pages" ON public.legal_pages FOR ALL TO authenticated
+  USING (public.is_platform_admin()) WITH CHECK (public.is_platform_admin());
+
+DROP POLICY IF EXISTS "Public read published faq" ON public.faq_items;
+CREATE POLICY "Public read published faq" ON public.faq_items FOR SELECT USING (is_published = TRUE);
+DROP POLICY IF EXISTS "Admin manage faq items" ON public.faq_items;
+CREATE POLICY "Admin manage faq items" ON public.faq_items FOR ALL TO authenticated
+  USING (public.is_platform_admin()) WITH CHECK (public.is_platform_admin());
+
+DROP POLICY IF EXISTS "Public read feature flags" ON public.feature_flags;
+CREATE POLICY "Public read feature flags" ON public.feature_flags FOR SELECT USING (TRUE);
+DROP POLICY IF EXISTS "Admin manage feature flags" ON public.feature_flags;
+CREATE POLICY "Admin manage feature flags" ON public.feature_flags FOR ALL TO authenticated
+  USING (public.is_platform_admin()) WITH CHECK (public.is_platform_admin());
 
 -- =============================================================================
 -- PART 1: STORAGE BUCKET UPGRADE (4MB, STRICT IMAGE MIMES, ZERO SVG XSS)
@@ -130,7 +341,7 @@ CREATE INDEX IF NOT EXISTS idx_profiles_pending_approval
   WHERE approval_status = 'pending_approval';
 
 -- Fix rating recursive drift: store true raw team match ESBR points separately from blended display points
-ALTER TABLE public.profile_ratings
+ALTER TABLE IF EXISTS public.profile_ratings
   ADD COLUMN IF NOT EXISTS base_team_esbr_points INT NOT NULL DEFAULT 1200;
 
 -- Fix C-04 & H-08: Harden BEFORE INSERT and BEFORE UPDATE protection on public.profiles
@@ -142,7 +353,10 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_jwt_role TEXT := COALESCE(current_setting('request.jwt.claim.role', TRUE), '');
-  v_is_privileged BOOLEAN := (v_jwt_role = 'service_role') OR public.is_platform_admin();
+  v_is_privileged BOOLEAN :=
+    (v_jwt_role = 'service_role')
+    OR (current_user IN ('postgres', 'supabase_admin'))
+    OR public.is_platform_admin();
 BEGIN
   IF TG_OP = 'INSERT' THEN
     IF NOT v_is_privileged THEN
@@ -170,7 +384,7 @@ BEGIN
   IF NOT v_is_privileged THEN
     IF NEW.verification_status IS DISTINCT FROM OLD.verification_status THEN
       IF NOT (
-        OLD.verification_status IN ('unverified', 'revision_needed', 'rejected')
+        OLD.verification_status IN ('unverified', 'revision_requested', 'revision', 'revision_needed', 'rejected')
         AND NEW.verification_status = 'submitted'
       ) THEN
         RAISE EXCEPTION 'Unauthorized modification of verification_status';
@@ -209,7 +423,10 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_jwt_role TEXT := COALESCE(current_setting('request.jwt.claim.role', TRUE), '');
-  v_is_privileged BOOLEAN := (v_jwt_role = 'service_role') OR public.is_platform_admin();
+  v_is_privileged BOOLEAN :=
+    (v_jwt_role = 'service_role')
+    OR (current_user IN ('postgres', 'supabase_admin'))
+    OR public.is_platform_admin();
 BEGIN
   IF NOT v_is_privileged THEN
     IF TG_OP = 'INSERT' THEN
@@ -241,7 +458,10 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_jwt_role TEXT := COALESCE(current_setting('request.jwt.claim.role', TRUE), '');
-  v_is_privileged BOOLEAN := (v_jwt_role = 'service_role') OR public.is_platform_admin();
+  v_is_privileged BOOLEAN :=
+    (v_jwt_role = 'service_role')
+    OR (current_user IN ('postgres', 'supabase_admin'))
+    OR public.is_platform_admin();
 BEGIN
   IF NOT v_is_privileged THEN
     IF NEW.role IS DISTINCT FROM OLD.role
@@ -259,8 +479,9 @@ CREATE TRIGGER trg_protect_account_system_columns
   FOR EACH ROW
   EXECUTE FUNCTION public.protect_account_system_columns();
 
--- Fix C-04: Tighten verification_requests INSERT policy
+-- Fix C-04: Tighten verification_requests INSERT policy (compatible with profile_managers without status column)
 DROP POLICY IF EXISTS "Users can submit verification requests" ON public.verification_requests;
+DROP POLICY IF EXISTS "Users can insert own verification request" ON public.verification_requests;
 DROP POLICY IF EXISTS "Owner can insert verification requests" ON public.verification_requests;
 CREATE POLICY "Owner can insert verification requests"
   ON public.verification_requests FOR INSERT
@@ -269,6 +490,7 @@ CREATE POLICY "Owner can insert verification requests"
     status = 'submitted'
     AND decided_at IS NULL
     AND reviewer_id IS NULL
+    AND current_reviewer_id IS NULL
     AND EXISTS (
       SELECT 1 FROM public.profiles p
       WHERE p.id = verification_requests.profile_id
@@ -276,7 +498,7 @@ CREATE POLICY "Owner can insert verification requests"
           p.account_id = auth.uid()
           OR EXISTS (
             SELECT 1 FROM public.profile_managers pm
-            WHERE pm.profile_id = p.id AND pm.account_id = auth.uid() AND pm.status = 'active'
+            WHERE pm.profile_id = p.id AND pm.account_id = auth.uid()
           )
         )
     )
@@ -354,7 +576,7 @@ BEGIN
   END LOOP;
 END $$;
 
--- Fix H-09: Update public_profiles view safely (mask minor avatar_path too; project cover_url, social_links_jsonb, approval_status)
+-- Fix H-09: Update public_profiles view safely (preserves region/game joins, masks minor avatar_url & avatar_path)
 DROP VIEW IF EXISTS public.public_profiles;
 CREATE VIEW public.public_profiles AS
 SELECT
@@ -363,39 +585,59 @@ SELECT
   p.entity_type,
   p.esport_id,
   p.slug,
-  p.display_name,
-  p.ign,
-  p.role_name,
-  p.bio,
-  p.region_id,
-  p.main_game_id,
   CASE
-    WHEN COALESCE(p.is_minor, FALSE) = TRUE AND COALESCE((p.visibility_jsonb->>'fotoPublik')::boolean, FALSE) = FALSE THEN NULL
+    WHEN (p.visibility_jsonb->>'realName')::boolean = FALSE AND p.ign IS NOT NULL AND p.ign <> '' THEN p.ign
+    ELSE p.display_name
+  END AS display_name,
+  p.ign,
+  p.region_id,
+  r.name AS region_name,
+  r.code AS region_code,
+  r.type AS region_type,
+  p.main_game_id,
+  g.name AS main_game_name,
+  g.short_name AS main_game_short,
+  p.role_name,
+  CASE
+    WHEN (a.birth_date IS NOT NULL AND age(CURRENT_DATE, a.birth_date) < interval '18 years')
+         AND gc.id IS NULL
+    THEN NULL
     ELSE COALESCE(p.avatar_url, p.avatar_path)
   END AS avatar_url,
   CASE
-    WHEN COALESCE(p.is_minor, FALSE) = TRUE AND COALESCE((p.visibility_jsonb->>'fotoPublik')::boolean, FALSE) = FALSE THEN NULL
+    WHEN (a.birth_date IS NOT NULL AND age(CURRENT_DATE, a.birth_date) < interval '18 years')
+         AND gc.id IS NULL
+    THEN NULL
     ELSE COALESCE(p.avatar_url, p.avatar_path)
   END AS avatar_path,
   COALESCE(p.cover_url, p.cover_path) AS cover_url,
   COALESCE(p.cover_url, p.cover_path) AS cover_path,
+  p.bio,
   p.social_links_jsonb,
+  p.attributes,
+  p.visibility_jsonb,
   p.verification_status,
-  p.verified_badge_no,
   p.verified_at,
   p.verification_expires_at,
+  p.verified_badge_no,
   p.approval_status,
   p.rarity_tier,
   p.completeness_score,
-  p.attributes,
-  p.visibility_jsonb,
   p.is_demo,
   p.is_published,
   p.created_at,
   p.updated_at
 FROM public.profiles p
+LEFT JOIN public.regions r ON p.region_id = r.id
+LEFT JOIN public.games g ON p.main_game_id = g.id
+LEFT JOIN public.accounts a ON p.account_id = a.id
+LEFT JOIN LATERAL (
+  SELECT id FROM public.guardian_consents gc_inner
+  WHERE gc_inner.account_id = a.id
+  LIMIT 1
+) gc ON TRUE
 WHERE p.is_published = TRUE
-  AND p.verification_status IS DISTINCT FROM 'suspended'
+  AND p.verification_status NOT IN ('draft', 'suspended')
   AND p.approval_status = 'approved';
 
 GRANT SELECT ON public.public_profiles TO anon, authenticated, service_role;
@@ -656,7 +898,7 @@ CREATE POLICY "Public read active venue zones"
           p.account_id = auth.uid()
           OR EXISTS (
             SELECT 1 FROM public.profile_managers pm
-            WHERE pm.profile_id = p.id AND pm.account_id = auth.uid() AND pm.status = 'active'
+            WHERE pm.profile_id = p.id AND pm.account_id = auth.uid()
           )
         )
     )
@@ -675,7 +917,7 @@ CREATE POLICY "Venue managers manage own zones"
           p.account_id = auth.uid()
           OR EXISTS (
             SELECT 1 FROM public.profile_managers pm
-            WHERE pm.profile_id = p.id AND pm.account_id = auth.uid() AND pm.status = 'active'
+            WHERE pm.profile_id = p.id AND pm.account_id = auth.uid()
           )
         )
     )
@@ -689,7 +931,7 @@ CREATE POLICY "Venue managers manage own zones"
           p.account_id = auth.uid()
           OR EXISTS (
             SELECT 1 FROM public.profile_managers pm
-            WHERE pm.profile_id = p.id AND pm.account_id = auth.uid() AND pm.status = 'active'
+            WHERE pm.profile_id = p.id AND pm.account_id = auth.uid()
           )
         )
     )
@@ -709,7 +951,7 @@ CREATE POLICY "Read own or managed venue bookings"
           p.account_id = auth.uid()
           OR EXISTS (
             SELECT 1 FROM public.profile_managers pm
-            WHERE pm.profile_id = p.id AND pm.account_id = auth.uid() AND pm.status = 'active'
+            WHERE pm.profile_id = p.id AND pm.account_id = auth.uid()
           )
         )
     )
