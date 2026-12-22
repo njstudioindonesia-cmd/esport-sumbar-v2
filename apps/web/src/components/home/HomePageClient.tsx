@@ -2,55 +2,25 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import { motion, AnimatePresence } from "framer-motion";
 import {
-  Sparkles,
   Compass,
   ChevronRight,
   ShieldCheck,
   Award,
-  RotateCw,
   MapPin,
-  Trophy,
   ArrowRight,
-  Database,
-  CheckCircle2,
-  FileCheck,
-  Newspaper,
   Users,
   Gamepad2,
   Building2,
   GraduationCap,
   Flame,
-  Layers,
-  Share2,
   CreditCard,
+  UserPlus,
+  Network,
 } from "lucide-react";
-import { FLAGS } from "@/lib/config/flags";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { EsportCard } from "@/components/card/EsportCard";
-import { StatNumber } from "@/components/shared/StatNumber";
-import {
-  BrandLogo,
-  BrandSlash,
-  BrandWatermark,
-  IssuedBy,
-} from "@/components/brand";
-import { GlassSurface } from "@/components/glass/GlassSurface";
-import { GlassCard, GlassCardHeader, GlassCardTitle, GlassCardContent } from "@/components/glass/GlassCard";
-import { GlassBadge, GlassStatusBadge } from "@/components/glass/GlassBadge";
-import { GlassButton } from "@/components/glass/GlassButton";
-import { SpecularLayer } from "@/components/glass/SpecularLayer";
-import {
-  GlassNumberCounter,
-  ScrollReveal,
-  MOTION_SPRINGS,
-  MOTION_DURATIONS,
-  MOTION_EASINGS,
-} from "@/components/glass";
-import { mapVerificationToCard } from "@/types/card";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { createClient } from "@/lib/supabase/client";
@@ -70,6 +40,20 @@ interface HomePageClientProps {
   initialMyProfile?: UnifiedProfileDetail | null;
 }
 
+function formatDateID(isoDate?: string | null): string {
+  if (!isoDate) return "";
+  try {
+    return new Date(isoDate).toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "Asia/Jakarta",
+    });
+  } catch {
+    return "";
+  }
+}
+
 export function HomePageClient({
   stats,
   articles,
@@ -79,7 +63,6 @@ export function HomePageClient({
   heroBlock,
   initialMyProfile,
 }: HomePageClientProps) {
-  const [productCardFlipped, setProductCardFlipped] = useState(false);
   const [liveArticles, setLiveArticles] = useState<PublicArticle[]>(articles);
   const [activeHeroIdx, setActiveHeroIdx] = useState(0);
   const [currentUserProfile, setCurrentUserProfile] = useState<UnifiedProfileDetail | null>(
@@ -90,19 +73,18 @@ export function HomePageClient({
     setLiveArticles(articles);
   }, [articles]);
 
-  // Pantau profil pengguna yang terdaftar / login (sinkronisasi SSR & Client Session)
   useEffect(() => {
     let isMounted = true;
     async function fetchMyProfile() {
       try {
-        const res = await fetch("/api/me/profiles");
+        const res = await fetch("/api/me/profiles", { cache: "no-store" });
         if (res.ok) {
           const json = await res.json();
           if (isMounted) {
             const userProfile =
               Array.isArray(json.profiles) && json.profiles.length > 0
                 ? json.profiles[0]
-                : json.profile || null;
+                : null;
             if (userProfile) {
               setCurrentUserProfile({
                 id: userProfile.id,
@@ -116,7 +98,7 @@ export function HomePageClient({
                 regionName: userProfile.regionName || "Sumatera Barat",
                 regionCode: userProfile.regionCode || "SB",
                 mainGameName: userProfile.mainGameName || "Esport",
-                roleName: userProfile.roleName || "Athlete",
+                roleName: userProfile.roleName || "Atlet",
                 avatarUrl: userProfile.avatarUrl,
                 verificationStatus: userProfile.verificationStatus,
                 rarityTier: userProfile.rarityTier || "rookie",
@@ -133,19 +115,14 @@ export function HomePageClient({
           }
         }
       } catch {
-        // Silently ignored
+        // Non-blocking
       }
     }
 
     fetchMyProfile();
-
     const supabase = createClient();
     const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
-      if (
-        event === "SIGNED_IN" ||
-        event === "USER_UPDATED" ||
-        event === "TOKEN_REFRESHED"
-      ) {
+      if (event === "SIGNED_IN" || event === "USER_UPDATED" || event === "TOKEN_REFRESHED") {
         fetchMyProfile();
       } else if (event === "SIGNED_OUT") {
         setCurrentUserProfile(null);
@@ -158,773 +135,512 @@ export function HomePageClient({
     };
   }, []);
 
-  useEffect(() => {
-    const supabase = createClient();
-    const channel = supabase
-      .channel("home-news-realtime")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "articles",
-        },
-        async () => {
-          try {
-            const res = await fetch("/api/news?status=published");
-            if (res.ok) {
-              const json = await res.json();
-              if (json.articles) setLiveArticles(json.articles);
-            }
-          } catch {
-            // Ignored
-          }
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, []);
-
-  // Hero cards: dari database (prioritaskan profil terverifikasi) atau fallback ke mock
+  // Prioritize verified real profiles first
   const sortedProfiles = [...profiles].sort((a, b) => {
     if (a.verificationStatus === "verified" && b.verificationStatus !== "verified") return -1;
     if (a.verificationStatus !== "verified" && b.verificationStatus === "verified") return 1;
     return 0;
   });
 
-  const brandArchetypeCards = [
-    {
-      id: "archetype-player",
-      slug: "",
-      type: "player" as const,
-      rarity: "elite" as const,
-      verification: "verified" as const,
-      isPlaceholder: true,
-      data: {
-        slug: "",
-        displayName: "Contoh Kartu Atlet",
-        ign: "CONTOH_ATLET",
-        role: "Atlet Terdaftar",
-        game: "Mobile Legends: Bang Bang",
-        region: { name: "Kota Padang", code: "PDG" },
-        esportId: "ESB-PDG-PL-CONTOH",
-        badgeNumber: undefined,
-        avatarUrl: undefined,
-      },
-    },
-    {
-      id: "archetype-team",
-      slug: "",
-      type: "team" as const,
-      rarity: "contender" as const,
-      verification: "verified" as const,
-      isPlaceholder: true,
-      data: {
-        slug: "",
-        displayName: "Contoh Kartu Tim",
-        ign: "CONTOH_TIM",
-        role: "Divisi Utama",
-        game: "PUBG Mobile",
-        region: { name: "Kota Padang", code: "PDG" },
-        esportId: "ESB-PDG-TM-CONTOH",
-        badgeNumber: undefined,
-        avatarUrl: undefined,
-        rosterCount: { current: 0, max: 7 },
-      },
-    },
-    {
-      id: "archetype-community",
-      slug: "",
-      type: "community" as const,
-      rarity: "rookie" as const,
-      verification: "unverified" as const,
-      isPlaceholder: true,
-      data: {
-        slug: "",
-        displayName: "Contoh Komunitas",
-        ign: "KOMUNITAS",
-        role: "Komunitas",
-        game: "Honor of Kings",
-        region: { name: "Sumatera Barat", code: "SB" },
-        esportId: "ESB-SB-CM-CONTOH",
-        badgeNumber: undefined,
-        avatarUrl: undefined,
-      },
-    },
-  ];
-
-  // 1. Kartu Pengguna yang Login (Slot #1 jika sudah terdaftar)
   const myHeroCard = currentUserProfile
     ? {
         ...mapProfileToCardVariantItem(currentUserProfile),
         slug: currentUserProfile.slug || "",
         isMyCard: true,
-        isPlaceholder: false,
       }
     : null;
 
-  // 2. Kartu Komunitas / Terverifikasi Lainnya (dari database)
   const otherProfiles = sortedProfiles.filter(
     (p) => !currentUserProfile || p.id !== currentUserProfile.id
   );
 
-  const communityCards = otherProfiles.map((p) => ({
+  const realCards = otherProfiles.map((p) => ({
     ...mapProfileToCardVariantItem(p),
     slug: p.slug || "",
     isMyCard: false,
-    isPlaceholder: false,
   }));
 
-  // 3. Rakit heroCards: Prioritaskan 100% profil nyata dari database; hanya tampilkan kartu contoh bila DB benar-benar kosong
-  let heroCards: Array<{
-    id: string;
-    slug: string;
-    type: any;
-    rarity: any;
-    verification: any;
-    isMyCard: boolean;
-    isPlaceholder?: boolean;
-    data: any;
-  }> = [];
+  const heroCards = myHeroCard
+    ? [myHeroCard, ...realCards.slice(0, 2)]
+    : realCards.slice(0, 3);
 
-  if (myHeroCard) {
-    heroCards = [myHeroCard, ...communityCards.slice(0, 2)];
-  } else if (communityCards.length > 0) {
-    heroCards = communityCards.slice(0, 3);
-  } else {
-    heroCards = brandArchetypeCards.map((a) => ({ ...a, isMyCard: false }));
-  }
+  const currentHeroCard = heroCards[activeHeroIdx] || heroCards[0] || null;
+  const featuredCards = sortedProfiles.map((p) => mapProfileToCardVariantItem(p));
 
-  // News bento articles (hanya dari database berita nyata)
-  const headlineArticle = liveArticles.length > 0
-    ? {
-        id: liveArticles[0].id,
-        title: liveArticles[0].title,
-        slug: liveArticles[0].slug,
-        category: liveArticles[0].category,
-        date: new Date(liveArticles[0].publishedAt).toLocaleDateString("id-ID", {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        }),
-        readTime: "3 min baca",
-        imageUrl: liveArticles[0].coverImageUrl || "/images/news-placeholder.jpg",
-      }
-    : null;
-
-  const subArticles = liveArticles.length > 1
-    ? liveArticles.slice(1, 4).map((a) => ({
-        id: a.id,
-        title: a.title,
-        slug: a.slug,
-        category: a.category,
-        date: new Date(a.publishedAt).toLocaleDateString("id-ID", {
-          day: "numeric",
-          month: "short",
-          year: "numeric",
-        }),
-        imageUrl: a.coverImageUrl || "/images/news-placeholder.jpg",
-      }))
-    : [];
-
-  // Featured profiles for carousel/grid (Tampilkan seluruh profil terverifikasi yang ada)
-  const featuredCards =
-    profiles.length > 0
-      ? profiles.map((p) => mapProfileToCardVariantItem(p))
-      : [];
+  const headlineArticle = liveArticles.length > 0 ? liveArticles[0] : null;
+  const subArticles = liveArticles.length > 1 ? liveArticles.slice(1, 4) : [];
 
   const entityPillars = [
-    { name: "Pemain", href: "/players", icon: Gamepad2, count: stats?.totalPlayers ?? 0, color: "text-rose-400" },
-    { name: "Pelatih", href: "/coaches", icon: Award, count: stats?.totalCoaches ?? 0, color: "text-amber-400" },
-    { name: "Tim", href: "/teams", icon: Users, count: stats?.totalTeams ?? 0, color: "text-sky-400" },
-    { name: "Komunitas", href: "/communities", icon: Flame, count: stats?.totalCommunities ?? 0, color: "text-emerald-400" },
-    { name: "Venue", href: "/venues", icon: Building2, count: stats?.totalVenues ?? 0, color: "text-purple-400" },
-    { name: "Kampus", href: "/campuses", icon: GraduationCap, count: stats?.totalCampuses ?? 0, color: "text-indigo-400" },
-    { name: "Sekolah", href: "/schools", icon: Building2, count: stats?.totalSchools ?? 0, color: "text-teal-400" },
+    { name: "Atlet", href: "/players", icon: Gamepad2, count: stats?.totalPlayers ?? 0 },
+    { name: "Pelatih", href: "/coaches", icon: Award, count: stats?.totalCoaches ?? 0 },
+    { name: "Tim", href: "/teams", icon: Users, count: stats?.totalTeams ?? 0 },
+    { name: "Komunitas", href: "/communities", icon: Flame, count: stats?.totalCommunities ?? 0 },
+    { name: "Venue", href: "/venues", icon: Building2, count: stats?.totalVenues ?? 0 },
+    { name: "Kampus", href: "/campuses", icon: GraduationCap, count: stats?.totalCampuses ?? 0 },
+    { name: "Sekolah", href: "/schools", icon: Building2, count: stats?.totalSchools ?? 0 },
   ];
 
-  const currentHeroCard = heroCards[activeHeroIdx] || heroCards[0];
+  const heroHeadline = heroBlock?.title || "Identitas Resmi Esport Sumbar";
+  const heroSubtitle = currentUserProfile
+    ? `Selamat datang kembali, ${currentUserProfile.displayName}. Kartu ESPORT ID Anda aktif dan siap terhubung dengan 7 entitas ekosistem Sumatera Barat.`
+    : (typeof heroBlock?.content?.subtitle === "string" && heroBlock.content.subtitle) ||
+      "Satu kartu identitas digital resmi untuk atlet, pelatih, tim, komunitas, venue, kampus, dan sekolah di 19 kota/kabupaten Sumatera Barat.";
 
   return (
-    <div className="min-h-screen bg-[var(--bg-base)] text-white flex flex-col selection:bg-[#FF1752]/30 selection:text-white">
+    <div className="min-h-screen bg-[#05051A] text-[#F5F7FF] flex flex-col font-sans selection:bg-[#D91147]/30 selection:text-white">
       <Navbar />
 
-      <main className="flex-1 flex flex-col items-center overflow-x-hidden">
-        {/* ==================== 1. HERO SECTION (CINEMATIC ESPORTS ARENA VENUE) ==================== */}
-        <section className="relative isolate w-full min-h-[calc(100vh-64px)] flex flex-col justify-center items-center overflow-hidden border-b border-white/[0.06]">
-          {/* 1A. High-Tech Esports Arena Background with Guaranteed Stacking (Pure Brand CSS/SVG, Zero ROG Watermark) */}
-          <div className="absolute inset-0 pointer-events-none z-0 overflow-hidden select-none bg-[#07090E]">
-            {/* Cinematic Stadium Lighting & Mesh Atmosphere */}
-            <div
-              className="absolute inset-0 opacity-70 pointer-events-none"
-              style={{
-                backgroundImage: `
-                  radial-gradient(circle at 50% -10%, rgba(255, 23, 82, 0.32) 0%, transparent 65%),
-                  radial-gradient(circle at 15% 30%, rgba(0, 80, 220, 0.25) 0%, transparent 55%),
-                  radial-gradient(circle at 85% 30%, rgba(255, 23, 82, 0.20) 0%, transparent 55%),
-                  linear-gradient(to bottom, rgba(7, 9, 14, 0.1) 0%, rgba(7, 9, 14, 0.95) 100%)
-                `,
-              }}
-            />
+      <main className="flex-1 flex flex-col">
+        {/* ==================== 1. EDITORIAL HERO SECTION ==================== */}
+        <section className="w-full border-b border-[#242456] bg-[#05051A]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+            {/* Left 7 Columns: Editorial Headline & Primary CTAs */}
+            <div className="lg:col-span-7 flex flex-col items-start text-left">
+              <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#FF4D79] mb-3">
+                Pusat Data &amp; Ekosistem Esport Sumatera Barat
+              </span>
 
-            {/* Futuristic Perspective Stage Grid Floor */}
-            <div
-              className="absolute inset-0 opacity-20 pointer-events-none"
-              style={{
-                backgroundImage: `
-                  linear-gradient(to right, rgba(255, 255, 255, 0.08) 1px, transparent 1px),
-                  linear-gradient(to bottom, rgba(255, 255, 255, 0.08) 1px, transparent 1px)
-                `,
-                backgroundSize: "60px 60px",
-                transform: "perspective(600px) rotateX(60deg) translateY(120px) scale(1.6)",
-                transformOrigin: "bottom center",
-              }}
-            />
+              <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-bold uppercase tracking-tight text-white leading-[1.04] max-w-2xl">
+                {heroHeadline}
+              </h1>
 
-            {/* Seamless Top Fade into Fixed Navbar */}
-            <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#07090E] via-[#07090E]/60 to-transparent" />
+              <p className="text-sm sm:text-base text-[#C8CEEA] leading-relaxed mt-5 max-w-xl">
+                {heroSubtitle}
+              </p>
 
-            {/* Seamless Bottom Fade into Statistics Section */}
-            <div className="absolute inset-x-0 bottom-0 h-36 bg-gradient-to-t from-[#07090E] via-[#07090E]/70 to-transparent" />
-
-            {/* Left Readability Scrim */}
-            <div className="absolute inset-0 bg-gradient-to-r from-[#07090E]/90 via-[#07090E]/40 to-transparent" />
-
-            {/* Ambient Neon Glows matching Esport Sumbar Brand (Zero-blur GPU radial gradients) */}
-            <div
-              className="absolute -top-20 right-1/4 w-[500px] h-[500px] rounded-full pointer-events-none"
-              style={{
-                background: "radial-gradient(circle, rgba(255, 23, 82, 0.22) 0%, rgba(255, 23, 82, 0.05) 45%, transparent 70%)",
-              }}
-            />
-            <div
-              className="absolute top-1/3 left-1/4 w-[450px] h-[450px] rounded-full pointer-events-none"
-              style={{
-                background: "radial-gradient(circle, rgba(0, 0, 79, 0.55) 0%, transparent 70%)",
-              }}
-            />
-            <div
-              className="absolute bottom-1/4 right-10 w-[350px] h-[350px] rounded-full pointer-events-none"
-              style={{
-                background: "radial-gradient(circle, rgba(59, 130, 246, 0.20) 0%, transparent 70%)",
-              }}
-            />
-          </div>
-
-          <BrandWatermark opacity={0.03} size={720} position="top-right" />
-
-          {/* 1B. Hero Content Container (Constrained to max-w-7xl, z-10) */}
-          <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-20 flex flex-col lg:flex-row items-center justify-between gap-10 lg:gap-14">
-            {/* Left Column: Headlines & Action Buttons (Cinematic Stagger) */}
-            <motion.div
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: MOTION_DURATIONS.cinematic, ease: MOTION_EASINGS.standardOut }}
-              className="relative z-10 flex-1 flex flex-col items-center lg:items-start text-center lg:text-left max-w-2xl"
-            >
-            {/* Brand Ownership Pill */}
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...MOTION_SPRINGS.snappy, delay: 0.05 }}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/[0.06] border border-white/10 mb-6 shadow-sm backdrop-blur-md"
-            >
-              <div className="relative w-4 h-2.5">
-                <Image
-                  src="/brand/logo-mark-pink.png"
-                  alt=""
-                  fill
-                  sizes="16px"
-                  className="object-contain"
-                />
-              </div>
-              {currentUserProfile ? (
-                <span className="text-[11px] font-mono font-bold tracking-wider text-emerald-400 uppercase flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  Kartu Digital Terdaftar
-                </span>
-              ) : (
-                <span className="text-[11px] font-mono font-bold tracking-wider text-white/80 uppercase">
-                  Pusat Data ESPORT SUMBAR™
-                </span>
-              )}
-            </motion.div>
-
-            {/* Main Headline (Brand Slanted Style) */}
-            <motion.h1
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...MOTION_SPRINGS.fluid, delay: 0.15 }}
-              className="text-4xl sm:text-5xl lg:text-6xl font-heading font-black uppercase tracking-tight text-white leading-[1.05] mb-5 drop-shadow-[0_4px_24px_rgba(0,0,0,0.9)]"
-            >
-              Identitas Resmi{" "}
-              <span className="text-[#FF1752] display-skew inline-block drop-shadow-[0_0_25px_rgba(255,23,82,0.4)]">Esport Sumbar</span>
-            </motion.h1>
-
-            {/* Subtitle */}
-            <motion.p
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...MOTION_SPRINGS.fluid, delay: 0.25 }}
-              className="text-sm sm:text-base lg:text-lg text-white/80 leading-relaxed mb-8 max-w-xl drop-shadow-md"
-            >
-              {currentUserProfile
-                ? `Selamat datang kembali, ${currentUserProfile.displayName}. Kartu digital resmi Anda telah aktif di ekosistem Esport Sumbar.`
-                : "Satu kartu digital untuk pemain, tim, dan ekosistem kompetisi."}
-            </motion.p>
-
-            {/* Action Buttons */}
-            <motion.div
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ ...MOTION_SPRINGS.snappy, delay: 0.35 }}
-              className="flex flex-col sm:flex-row items-center gap-3.5 w-full sm:w-auto"
-            >
-              {currentUserProfile ? (
-                <Link href="/me" className="w-full sm:w-auto">
-                  <GlassButton
-                    variant="primary"
-                    size="lg"
-                    className="w-full sm:w-auto text-sm font-heading font-black uppercase tracking-wider shadow-lg shadow-[#FF1752]/20"
-                  >
-                    <CreditCard className="w-4 h-4 mr-2" />
-                    Lihat Kartu Saya
-                  </GlassButton>
-                </Link>
-              ) : (
-                <Link href="/register" className="w-full sm:w-auto">
-                  <GlassButton
-                    variant="primary"
-                    size="lg"
-                    className="w-full sm:w-auto text-sm font-heading font-black uppercase tracking-wider"
-                  >
-                    <Sparkles className="w-4 h-4 mr-2" />
-                    Buat Kartu
-                  </GlassButton>
-                </Link>
-              )}
-
-              <Link href="/explore" className="w-full sm:w-auto">
-                <GlassButton variant="secondary" size="lg" className="w-full sm:w-auto text-sm font-heading font-black uppercase tracking-wider">
-                  <Compass className="w-4 h-4 mr-2 text-[#FF4D77]" />
-                  Jelajahi
-                </GlassButton>
-              </Link>
-            </motion.div>
-          </motion.div>
-
-          {/* Right Column: 3D Cinematic Glass Stage */}
-          <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ ...MOTION_SPRINGS.fluid, delay: 0.2 }}
-            className="relative z-10 flex-1 w-full flex flex-col items-center justify-center py-4"
-          >
-            <div className="relative p-5 sm:p-8 flex flex-col items-center max-w-[360px] sm:max-w-[380px] w-full rounded-3xl shadow-[0_20px_60px_-15px_rgba(0,0,0,0.8)] border border-white/20 bg-[#0B0E17]/85 backdrop-blur-xl overflow-visible">
-              {/* Card Switcher Pills */}
-              <div className="w-full flex items-center justify-between gap-1 mb-4 pb-3 border-b border-white/10 text-xs font-mono">
-                <div className="flex items-center gap-2">
-                  <span className="text-white/60 text-[10px] uppercase tracking-wider font-semibold">Panggung Kartu</span>
-                  {currentHeroCard.isMyCard && (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-[#FF1752]/20 text-[#FF4D77] border border-[#FF1752]/40">
-                      <Sparkles className="w-2.5 h-2.5" />
-                      Kartu Anda
-                    </span>
-                  )}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  {heroCards.map((card, idx) => (
-                    <button
-                      key={idx}
-                      onClick={() => setActiveHeroIdx(idx)}
-                      className={`px-2 h-7 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1 ${
-                        activeHeroIdx === idx
-                          ? "bg-[#FF1752] text-white shadow-md shadow-pink-500/30 ring-1 ring-white/30"
-                          : "bg-white/10 text-white/60 hover:bg-white/20"
-                      }`}
-                      aria-label={card.isMyCard ? "Lihat Kartu Saya" : `Lihat kartu ${idx + 1}`}
+              {/* CTA Row */}
+              <div className="flex flex-wrap items-center gap-3 mt-8 w-full sm:w-auto">
+                {currentUserProfile ? (
+                  <>
+                    <Link
+                      href={`/${currentUserProfile.entityType}/${currentUserProfile.slug}`}
+                      className="min-h-[46px] px-6 py-3 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors flex-1 sm:flex-none"
                     >
-                      {card.isMyCard ? "Saya" : idx + 1}
-                    </button>
-                  ))}
-                </div>
+                      <CreditCard className="w-4 h-4" />
+                      <span>Lihat Kartu Saya</span>
+                    </Link>
+                    <Link
+                      href="/me/ecosystem"
+                      className="min-h-[46px] px-6 py-3 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors flex-1 sm:flex-none"
+                    >
+                      <Network className="w-4 h-4 text-[#FF4D79]" />
+                      <span>Pusat Ekosistem</span>
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href="/register"
+                      className="min-h-[46px] px-6 py-3 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors flex-1 sm:flex-none"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>Buat Kartu ESPORT ID</span>
+                    </Link>
+                    <Link
+                      href="/explore"
+                      className="min-h-[46px] px-6 py-3 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors flex-1 sm:flex-none"
+                    >
+                      <Compass className="w-4 h-4 text-[#FF4D79]" />
+                      <span>Jelajahi Direktori</span>
+                    </Link>
+                  </>
+                )}
               </div>
 
-              {/* 3D Interactive Card Component with Fluid Morph Switch */}
-              <div className="w-full flex justify-center py-2 min-h-[420px] items-center overflow-visible">
-                <div
-                  key={activeHeroIdx}
-                  className="w-full max-w-[300px] sm:max-w-[320px] h-[420px] flex justify-center items-center overflow-visible"
-                >
-                  <EsportCard
-                    type={currentHeroCard.type as any}
-                    rarity={currentHeroCard.rarity as any}
-                    verification={currentHeroCard.verification}
-                    data={currentHeroCard.data}
-                    size="md"
-                    interactive={true}
-                    enableGyroscope={false}
-                  />
+              {/* Compact Real Platform Stats Row */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 w-full mt-10 pt-8 border-t border-[#242456]">
+                <div>
+                  <span className="font-heading text-3xl font-bold text-white block leading-none">
+                    {stats?.totalEntities ?? 0}
+                  </span>
+                  <span className="text-xs text-[#8E97B4] mt-1 block">Profil Terdaftar</span>
                 </div>
-              </div>
-
-              {/* Card Meta Bar */}
-              <div className="w-full mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-xs text-white/70 font-mono">
-                <span className="text-[11px] uppercase font-bold text-[#D4AF37]">
-                  {currentHeroCard.data.esportId}
-                </span>
-                <Link
-                  href={
-                    currentHeroCard.isMyCard
-                      ? "/me"
-                      : currentHeroCard.isPlaceholder || !currentHeroCard.slug
-                      ? "/register"
-                      : `/${currentHeroCard.type || "player"}/${currentHeroCard.slug}`
-                  }
-                  className="text-xs text-[#FF4D7D] hover:text-white flex items-center gap-1 font-semibold transition-colors group"
-                >
-                  {currentHeroCard.isMyCard
-                    ? "Kelola Profil Saya"
-                    : currentHeroCard.isPlaceholder || !currentHeroCard.slug
-                    ? "Buat Kartu Anda"
-                    : "Buka Profil"}
-                  <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
-                </Link>
+                <div>
+                  <span className="font-heading text-3xl font-bold text-[#D4AF37] block leading-none">
+                    {stats?.verifiedCount ?? 0}
+                  </span>
+                  <span className="text-xs text-[#8E97B4] mt-1 block">Terverifikasi</span>
+                </div>
+                <div>
+                  <span className="font-heading text-3xl font-bold text-white block leading-none">
+                    {stats?.totalTeams ?? 0}
+                  </span>
+                  <span className="text-xs text-[#8E97B4] mt-1 block">Klub &amp; Tim</span>
+                </div>
+                <div>
+                  <span className="font-heading text-3xl font-bold text-white block leading-none">
+                    {stats?.activeRegions ?? 0}/19
+                  </span>
+                  <span className="text-xs text-[#8E97B4] mt-1 block">Wilayah Aktif</span>
+                </div>
               </div>
             </div>
-          </motion.div>
-        </div>
-      </section>
 
-        {/* ==================== BANNER ATAS (HOME TOP) ==================== */}
-        {topBanners && topBanners.length > 0 && (
-          <AccessibleBannerSlider
-            banners={topBanners}
-            autoPlayIntervalMs={6000}
-            className="my-3"
-            ariaLabel="Banner Pengumuman & Sponsor Teratas"
-          />
-        )}
+            {/* Right 5 Columns: Crisp Matte Card Stage (Real DB Profiles Only) */}
+            <div className="lg:col-span-5 flex flex-col items-center">
+              <div className="w-full max-w-[360px] rounded-2xl bg-[#0C0C26] border border-[#242456] p-5 flex flex-col items-center">
+                {currentHeroCard ? (
+                  <>
+                    <div className="w-full flex items-center justify-between gap-2 pb-3 mb-4 border-b border-[#242456]">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-mono font-semibold uppercase tracking-wider text-[#8E97B4]">
+                          Kartu Terdaftar
+                        </span>
+                        {currentHeroCard.isMyCard && (
+                          <span className="px-2 py-0.5 rounded bg-[#14143A] border border-[#D91147]/50 text-xs font-semibold text-[#FF4D79]">
+                            Kartu Anda
+                          </span>
+                        )}
+                      </div>
+                      {heroCards.length > 1 && (
+                        <div className="flex items-center gap-1">
+                          {heroCards.map((card, idx) => (
+                            <button
+                              key={card.id || idx}
+                              type="button"
+                              onClick={() => setActiveHeroIdx(idx)}
+                              aria-label={card.isMyCard ? "Kartu saya" : `Profil ${idx + 1}`}
+                              className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-mono font-bold transition-colors cursor-pointer ${
+                                activeHeroIdx === idx
+                                  ? "bg-[#D91147] text-white"
+                                  : "bg-[#14143A] text-[#8E97B4] hover:text-white"
+                              }`}
+                            >
+                              {card.isMyCard ? "Saya" : idx + 1}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
 
-        {/* ==================== 2. PLATFORM STATISTICS BAR ==================== */}
-        {stats && stats.totalEntities >= 3 && (
-          <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            <ScrollReveal direction="up" threshold={0.1}>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <GlassCard variant="standard" elevation="glass" radius="2xl" className="p-5 text-center">
-                  <span className="text-xs font-mono text-white/50 uppercase tracking-wider block mb-1">
-                    Profil Terdaftar
-                  </span>
-                  <GlassNumberCounter
-                    value={stats?.totalEntities ?? 0}
-                    numberClassName="text-3xl sm:text-4xl text-white"
-                  />
-                  <span className="text-[10px] font-mono text-rose-400 mt-1 block">7 Entitas Terhubung</span>
-                </GlassCard>
+                    <div className="w-full flex justify-center py-1">
+                      <EsportCard
+                        type={currentHeroCard.type as any}
+                        rarity={currentHeroCard.rarity as any}
+                        verification={currentHeroCard.verification}
+                        data={currentHeroCard.data}
+                        size="md"
+                        interactive={true}
+                      />
+                    </div>
 
-                <GlassCard variant="standard" elevation="glass" radius="2xl" className="p-5 text-center">
-                  <span className="text-xs font-mono text-white/50 uppercase tracking-wider block mb-1">
-                    Terverifikasi
-                  </span>
-                  <GlassNumberCounter
-                    value={stats?.verifiedCount ?? 0}
-                    numberClassName="text-3xl sm:text-4xl text-[#D4AF37]"
-                  />
-                  <span className="text-[10px] font-mono text-emerald-400 mt-1 block">Standar ESP-SB-VER</span>
-                </GlassCard>
-
-                <GlassCard variant="standard" elevation="glass" radius="2xl" className="p-5 text-center">
-                  <span className="text-xs font-mono text-white/50 uppercase tracking-wider block mb-1">
-                    Wilayah Terjangkau
-                  </span>
-                  <GlassNumberCounter
-                    value={stats?.activeRegions ?? 0}
-                    numberClassName="text-3xl sm:text-4xl text-white"
-                  />
-                  <span className="text-[10px] font-mono text-sky-400 mt-1 block">Kota &amp; Kabupaten</span>
-                </GlassCard>
-
-                <GlassCard variant="standard" elevation="glass" radius="2xl" className="p-5 text-center">
-                  <span className="text-xs font-mono text-white/50 uppercase tracking-wider block mb-1">
-                    Klub &amp; Tim Aktif
-                  </span>
-                  <GlassNumberCounter
-                    value={stats?.totalTeams ?? 0}
-                    numberClassName="text-3xl sm:text-4xl text-white"
-                  />
-                  <span className="text-[10px] font-mono text-amber-400 mt-1 block">Divisi Kompetitif</span>
-                </GlassCard>
+                    <div className="w-full mt-4 pt-3 border-t border-[#242456] flex items-center justify-between gap-2 text-xs">
+                      <span className="font-mono font-semibold text-[#D4AF37] truncate">
+                        {currentHeroCard.data.esportId}
+                      </span>
+                      <Link
+                        href={`/${currentHeroCard.type || "player"}/${currentHeroCard.slug}`}
+                        className="font-semibold text-[#FF4D79] hover:text-white inline-flex items-center gap-1 transition-colors shrink-0"
+                      >
+                        <span>Buka Profil</span>
+                        <ChevronRight className="w-4 h-4" />
+                      </Link>
+                    </div>
+                  </>
+                ) : (
+                  <div className="py-12 px-4 text-center flex flex-col items-center gap-4">
+                    <div className="w-14 h-14 rounded-2xl bg-[#14143A] border border-[#242456] flex items-center justify-center text-[#D4AF37]">
+                      <ShieldCheck className="w-7 h-7" />
+                    </div>
+                    <h2 className="font-heading text-2xl font-bold uppercase text-white">
+                      Jadilah Kartu Pertama
+                    </h2>
+                    <p className="text-xs text-[#8E97B4] leading-relaxed max-w-xs">
+                      Panggung ini hanya menampilkan profil nyata dari pangkalan data ESPORT SUMBAR.
+                      Terbitkan kartu identitas digital Anda sekarang.
+                    </p>
+                    <Link
+                      href="/register"
+                      className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors"
+                    >
+                      <span>Daftar &amp; Terbitkan Kartu</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                  </div>
+                )}
               </div>
-            </ScrollReveal>
-          </section>
+            </div>
+          </div>
+        </section>
+
+        {/* Top CMS Banner */}
+        {topBanners && topBanners.length > 0 && (
+          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+            <AccessibleBannerSlider
+              banners={topBanners}
+              autoPlayIntervalMs={6000}
+              ariaLabel="Banner Pengumuman Teratas"
+            />
+          </div>
         )}
 
-        {/* ==================== 3. EKOSISTEM 7 BIDANG ==================== */}
-        <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-          <ScrollReveal direction="up" threshold={0.1}>
-            <GlassSurface
-              variant="elevated"
-              elevation="glass"
-              radius="3xl"
-              specular={true}
-              className="p-6 sm:p-10 border-white/15"
-            >
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-8 pb-6 border-b border-white/10">
+        {/* ==================== 2. 7-ENTITY ECOSYSTEM GRID ==================== */}
+        <section className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 lg:py-16">
+          <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-6 sm:p-8">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 mb-6 border-b border-[#242456]">
               <div>
-                <span className="text-xs font-mono font-bold tracking-widest text-[#FF4D77] uppercase block mb-1">
-                  Arsitektur Terhubung
+                <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#FF4D79] block mb-1">
+                  Interkoneksi Dua Arah
                 </span>
-                <h2 className="text-2xl sm:text-3xl font-heading font-black uppercase text-white">
-                  Jaringan Ekosistem 7 Bidang
+                <h2 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white">
+                  Ekosistem 7 Entitas Terhubung
                 </h2>
-                <p className="text-xs sm:text-sm text-white/60 mt-1 max-w-xl">
-                  Setiap profil terikat relasi dua arah: tim menaungi atlet, pelatih mendampingi skuad, komunitas dan kampus mencetak bibit talenta.
+                <p className="text-sm text-[#8E97B4] mt-1 max-w-2xl">
+                  Tim menaungi roster atlet, pelatih membina skuad, komunitas, kampus, sekolah, dan
+                  venue saling tervalidasi melalui satu kartu ESPORT ID.
                 </p>
               </div>
-
-              <Link href="/explore">
-                <GlassButton variant="secondary" size="sm" className="font-mono text-xs">
-                  <span>Jelajahi Direktori</span>
-                  <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
-                </GlassButton>
+              <Link
+                href="/explore"
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-xs font-semibold text-white inline-flex items-center gap-2 transition-colors self-start md:self-auto"
+              >
+                <span>Buka Direktori Jelajah</span>
+                <ArrowRight className="w-4 h-4 text-[#FF4D79]" />
               </Link>
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-              {entityPillars.map((p, idx) => {
+              {entityPillars.map((p) => {
                 const Icon = p.icon;
                 return (
                   <Link
-                    key={idx}
+                    key={p.name}
                     href={p.href}
-                    className="p-4 rounded-2xl bg-white/[0.04] border border-white/[0.08] hover:border-white/20 hover:bg-white/[0.08] transition-all flex flex-col items-center text-center group"
+                    className="p-4 rounded-xl bg-[#14143A] border border-[#242456] hover:border-[#D91147]/70 hover:bg-[#1D1D4A] transition-colors flex flex-col items-center text-center group"
                   >
-                    <div className="w-10 h-10 rounded-xl bg-white/5 flex items-center justify-center mb-2.5 group-hover:scale-110 transition-transform">
-                      <Icon className={`w-5 h-5 ${p.color}`} />
+                    <div className="w-10 h-10 rounded-xl bg-[#0C0C26] border border-[#242456] flex items-center justify-center mb-3 text-[#FF4D79]">
+                      <Icon className="w-5 h-5" />
                     </div>
-                    <span className="text-xs font-heading font-black uppercase text-white tracking-wide">
+                    <span className="font-heading text-sm font-bold uppercase text-white tracking-wide">
                       {p.name}
                     </span>
-                    <span className="text-[10px] font-mono text-white/50 mt-1">
-                      {p.count} Data
+                    <span className="text-xs font-mono text-[#8E97B4] mt-1">
+                      {p.count} Profil
                     </span>
                   </Link>
                 );
               })}
             </div>
-          </GlassSurface>
-        </ScrollReveal>
-      </section>
+          </div>
+        </section>
 
-        {/* ==================== BANNER TENGAH (HOME MIDDLE) ==================== */}
-        {middleBanners && middleBanners.length > 0 && (
-          <AccessibleBannerSlider
-            banners={middleBanners}
-            autoPlayIntervalMs={7000}
-            className="my-4"
-            ariaLabel="Banner Sorotan Komunitas & Promosi Tengah"
-          />
-        )}
+        {/* ==================== 3. ROSTER & PROFIL TERVERIFIKASI ==================== */}
+        <section className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-12">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div>
+              <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#D4AF37] block mb-1">
+                Katalog Publik
+              </span>
+              <h2 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white">
+                Roster &amp; Entitas Terdaftar
+              </h2>
+            </div>
 
-        {/* ==================== 5. BERITA & WARTA TERBARU ==================== */}
-        {headlineArticle && (
-          <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-            <ScrollReveal direction="up" threshold={0.1}>
-              <div className="flex items-center justify-between mb-8">
-                <div>
-                  <span className="text-xs font-mono font-bold tracking-widest text-[#FF4D77] uppercase block mb-1">
-                    Warta Terkini
-                  </span>
-                  <h2 className="text-2xl sm:text-3xl font-heading font-black uppercase text-white">
-                    Kabar Turnamen &amp; Agenda
-                  </h2>
-                </div>
+            <Link
+              href="/explore"
+              className="text-xs font-semibold text-[#FF4D79] hover:text-white inline-flex items-center gap-1 transition-colors"
+            >
+              <span>Lihat Seluruh Direktori</span>
+              <ChevronRight className="w-4 h-4" />
+            </Link>
+          </div>
 
-                <Link href="/news">
-                  <GlassButton variant="ghost" size="sm" className="font-mono text-xs text-white/70 hover:text-white">
-                    <span>Semua Berita</span>
-                    <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
-                  </GlassButton>
-                </Link>
-              </div>
-
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-                {/* Headline Card (7 Cols) */}
-                <Link
-                  href={`/news/${headlineArticle.slug}`}
-                  className="lg:col-span-7 group block"
+          {featuredCards.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 justify-items-center">
+              {featuredCards.slice(0, 4).map((card, idx) => (
+                <div
+                  key={card.id || idx}
+                  className="w-full max-w-[260px] flex flex-col items-center gap-2.5"
                 >
-                  <GlassSurface
-                    variant="standard"
-                    elevation="glass"
-                    radius="2xl"
-                    specular={true}
-                    className="p-6 h-full flex flex-col justify-between hover:border-[#FF1752]/40 transition-colors"
+                  <EsportCard
+                    type={card.type as any}
+                    rarity={card.rarity as any}
+                    verification={card.verification}
+                    data={card.data}
+                    size="sm"
+                    interactive={true}
+                  />
+                  <Link
+                    href={`/${card.type || "player"}/${
+                      card.slug || card.data.slug || "profile"
+                    }`}
+                    className="w-full min-h-[40px] px-3 py-2 rounded-xl bg-[#0C0C26] border border-[#242456] hover:border-[#D91147]/60 hover:bg-[#14143A] text-xs font-semibold text-[#C8CEEA] hover:text-white flex items-center justify-between transition-colors"
                   >
-                    <div className="relative w-full aspect-[16/9] rounded-xl overflow-hidden mb-4 bg-black/40 border border-white/10">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={headlineArticle.imageUrl}
-                        alt={headlineArticle.title}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                      <div className="absolute top-3 left-3">
-                        <span className="px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-md border border-white/20 text-[10px] font-mono font-bold text-pink-300 uppercase">
-                          {headlineArticle.category}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center gap-3 text-xs font-mono text-white/50 mb-2">
-                        <span>{headlineArticle.date}</span>
-                        <span>•</span>
-                        <span>{headlineArticle.readTime}</span>
-                      </div>
-                      <h3 className="text-lg sm:text-xl font-heading font-black text-white group-hover:text-pink-300 transition-colors line-clamp-2">
-                        {headlineArticle.title}
-                      </h3>
-                    </div>
-                  </GlassSurface>
-                </Link>
-
-                {/* Sub Articles (5 Cols) */}
-                <div className="lg:col-span-5 flex flex-col gap-4">
-                  {subArticles.map((article) => (
-                    <Link
-                      key={article.id}
-                      href={`/news/${article.slug}`}
-                      className="group block"
-                    >
-                      <GlassSurface
-                        variant="standard"
-                        elevation="glass"
-                        radius="xl"
-                        className="p-4 flex gap-4 items-center hover:border-white/20 transition-colors"
-                      >
-                        <div className="relative w-20 h-20 rounded-lg overflow-hidden shrink-0 bg-black/40 border border-white/10">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={article.imageUrl}
-                            alt={article.title}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <span className="text-[10px] font-mono text-pink-400 font-bold uppercase block mb-1">
-                            {article.category}
-                          </span>
-                          <h4 className="text-sm font-heading font-black text-white group-hover:text-pink-300 transition-colors line-clamp-2">
-                            {article.title}
-                          </h4>
-                          <span className="text-[10px] font-mono text-white/40 block mt-1">
-                            {article.date}
-                          </span>
-                        </div>
-                      </GlassSurface>
-                    </Link>
-                  ))}
+                    <span className="truncate">{card.data.ign || card.data.displayName}</span>
+                    <span className="text-[#FF4D79] inline-flex items-center gap-0.5 shrink-0 ml-2">
+                      Profil
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </span>
+                  </Link>
                 </div>
-              </div>
-            </ScrollReveal>
-          </section>
+              ))}
+            </div>
+          ) : (
+            <div className="p-8 sm:p-10 rounded-2xl bg-[#0C0C26] border border-dashed border-[#242456] text-center flex flex-col items-center gap-3 max-w-xl mx-auto">
+              <ShieldCheck className="w-8 h-8 text-[#D4AF37]" />
+              <h3 className="font-heading text-xl font-bold uppercase text-white">
+                Belum Ada Profil Terdaftar
+              </h3>
+              <p className="text-xs sm:text-sm text-[#8E97B4] max-w-md leading-relaxed">
+                Direktori ini hanya menampilkan data profil asli dari database Sumatera Barat.
+                Daftarkan kartu Anda dan ajukan verifikasi resmi sekarang.
+              </p>
+              <Link
+                href="/register"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2 mt-2"
+              >
+                <span>Daftarkan Profil Sekarang</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </div>
+          )}
+        </section>
+
+        {/* Middle CMS Banner */}
+        {middleBanners && middleBanners.length > 0 && (
+          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <AccessibleBannerSlider
+              banners={middleBanners}
+              autoPlayIntervalMs={7000}
+              ariaLabel="Banner Sorotan Komunitas"
+            />
+          </div>
         )}
 
-        {/* ==================== 6. PROFIL UNGGULAN TERVERIFIKASI ==================== */}
-        <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-          <ScrollReveal direction="up" threshold={0.1}>
-            <div className="flex items-center justify-between mb-8">
+        {/* ==================== 4. EDITORIAL NEWSROOM ==================== */}
+        {headlineArticle && (
+          <section className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12">
+            <div className="flex items-end justify-between gap-4 mb-6">
               <div>
-                <span className="text-xs font-mono font-bold tracking-widest text-[#FF4D77] uppercase block mb-1">
-                  Katalog Publik
+                <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#FF4D79] block mb-1">
+                  Warta Resmi
                 </span>
-                <h2 className="text-2xl sm:text-3xl font-heading font-black uppercase text-white">
-                  Roster Terverifikasi
+                <h2 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white">
+                  Berita &amp; Agenda Esport
                 </h2>
               </div>
-
-              <Link href="/explore">
-                <GlassButton variant="ghost" size="sm" className="font-mono text-xs text-white/70 hover:text-white">
-                  <span>Eksplorasi Lengkap</span>
-                  <ChevronRight className="w-3.5 h-3.5 ml-1" />
-                </GlassButton>
+              <Link
+                href="/news"
+                className="text-xs font-semibold text-[#FF4D79] hover:text-white inline-flex items-center gap-1 transition-colors"
+              >
+                <span>Semua Berita</span>
+                <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
 
-            {featuredCards.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 justify-items-center">
-                {featuredCards.slice(0, 4).map((card, idx) => (
-                  <div key={card.id || idx} className="w-full max-w-[280px] sm:max-w-[300px] flex flex-col items-center">
-                    <EsportCard
-                      type={card.type as any}
-                      rarity={card.rarity as any}
-                      verification={card.verification}
-                      data={card.data}
-                      size="mobile"
-                      interactive={true}
-                    />
-                    <Link
-                      href={`/${card.type || "player"}/${(card as any).slug || (card.data as any).slug || card.data.ign?.toLowerCase() || "profile"}`}
-                      className="mt-3 text-xs text-pink-400 hover:text-pink-300 flex items-center gap-1 font-mono transition-colors"
-                    >
-                      <span>Lihat Profil</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </Link>
-                  </div>
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              <Link
+                href={`/news/${headlineArticle.slug}`}
+                className="lg:col-span-7 group rounded-2xl bg-[#0C0C26] border border-[#242456] hover:border-[#D91147]/60 overflow-hidden flex flex-col transition-colors"
+              >
+                <div className="relative w-full aspect-[16/9] bg-[#14143A] overflow-hidden">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={headlineArticle.coverImageUrl || "/images/news-placeholder.jpg"}
+                    alt={headlineArticle.title}
+                    className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+                  />
+                  <span className="absolute top-3 left-3 px-2.5 py-1 rounded-lg bg-[#05051A]/90 border border-[#242456] text-xs font-mono font-semibold text-[#FF4D79] uppercase">
+                    {headlineArticle.category}
+                  </span>
+                </div>
+                <div className="p-5 flex-1 flex flex-col justify-between gap-3">
+                  <h3 className="font-heading text-xl sm:text-2xl font-bold text-white group-hover:text-[#FF4D79] transition-colors line-clamp-2">
+                    {headlineArticle.title}
+                  </h3>
+                  <span className="text-xs font-mono text-[#8E97B4]">
+                    {formatDateID(headlineArticle.publishedAt)}
+                  </span>
+                </div>
+              </Link>
+
+              <div className="lg:col-span-5 flex flex-col gap-3">
+                {subArticles.map((article) => (
+                  <Link
+                    key={article.id}
+                    href={`/news/${article.slug}`}
+                    className="group p-3.5 rounded-2xl bg-[#0C0C26] border border-[#242456] hover:border-[#D91147]/60 flex gap-3.5 items-center transition-colors"
+                  >
+                    <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#14143A] border border-[#242456] shrink-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={article.coverImageUrl || "/images/news-placeholder.jpg"}
+                        alt={article.title}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <span className="text-xs font-mono font-semibold text-[#FF4D79] uppercase block">
+                        {article.category}
+                      </span>
+                      <h4 className="font-heading text-base font-bold text-white group-hover:text-[#FF4D79] transition-colors line-clamp-2 mt-0.5">
+                        {article.title}
+                      </h4>
+                      <span className="text-xs font-mono text-[#8E97B4] block mt-1">
+                        {formatDateID(article.publishedAt)}
+                      </span>
+                    </div>
+                  </Link>
                 ))}
               </div>
-            ) : (
-              <GlassSurface
-                variant="subtle"
-                elevation="flat"
-                radius="2xl"
-                className="p-8 sm:p-12 text-center max-w-xl mx-auto flex flex-col items-center border-dashed border-white/10"
+            </div>
+          </section>
+        )}
+
+        {/* ==================== 5. 19 WILAYAH SUMATERA BARAT ==================== */}
+        <section className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10">
+          <div className="flex items-end justify-between gap-4 mb-5">
+            <div>
+              <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#8E97B4] block mb-1">
+                Cakupan Provinsi
+              </span>
+              <h2 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white">
+                19 Kota &amp; Kabupaten Sumatera Barat
+              </h2>
+            </div>
+            <Link
+              href="/regions"
+              className="text-xs font-semibold text-[#FF4D79] hover:text-white inline-flex items-center gap-1 transition-colors"
+            >
+              <span>Lihat Peta Wilayah</span>
+              <ChevronRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {REGIONS_DETAIL.map((reg) => (
+              <Link
+                key={reg.code}
+                href={`/regions/${reg.slug}`}
+                className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0C0C26] border border-[#242456] hover:border-[#D91147]/60 hover:bg-[#14143A] text-xs font-medium text-[#C8CEEA] hover:text-white inline-flex items-center gap-1.5 transition-colors"
               >
-                <div className="w-12 h-12 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-pink-400 mb-4">
-                  <ShieldCheck className="w-6 h-6" />
-                </div>
-                <h3 className="text-lg font-heading font-black uppercase text-white mb-2">
-                  Belum Ada Roster Terverifikasi
-                </h3>
-                <p className="text-xs sm:text-sm text-white/60 mb-6 leading-relaxed max-w-md">
-                  Roster publik hanya menampilkan atlet dan entitas resmi Sumatera Barat yang telah terverifikasi. Daftarkan dan verifikasi profil Anda sekarang!
-                </p>
-                <Link href="/register">
-                  <GlassButton variant="primary" size="sm" className="font-mono text-xs uppercase tracking-wider">
-                    <span>Daftarkan Profil Sekarang</span>
-                    <ArrowRight className="w-3.5 h-3.5 ml-1.5" />
-                  </GlassButton>
-                </Link>
-              </GlassSurface>
-            )}
-          </ScrollReveal>
+                <MapPin className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <span>{reg.name}</span>
+                <span className="font-mono text-[#8E97B4]">({reg.code})</span>
+              </Link>
+            ))}
+          </div>
         </section>
 
-        {/* ==================== 6. CTA PENUTUP (1 KALIMAT + 1 TOMBOL) ==================== */}
-        <section className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-          <ScrollReveal direction="up" threshold={0.1}>
-            <GlassSurface
-              variant="prominent"
-              elevation="overlay"
-              radius="2xl"
-              specular={true}
-              className="p-8 sm:p-12 text-center relative overflow-hidden border-white/10"
+        {/* ==================== 6. CLOSING CTA ==================== */}
+        <section className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-12 pb-16">
+          <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-8 sm:p-10 flex flex-col md:flex-row items-center justify-between gap-6">
+            <div>
+              <h2 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white">
+                Siap Bergabung ke Ekosistem Resmi Sumatera Barat?
+              </h2>
+              <p className="text-sm text-[#8E97B4] mt-1">
+                Satu akun untuk kartu pribadi dan pengelolaan organisasi tim, komunitas, atau venue.
+              </p>
+            </div>
+            <Link
+              href={currentUserProfile ? "/me/ecosystem" : "/register"}
+              className="min-h-[46px] px-6 py-3 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-sm font-bold inline-flex items-center gap-2 transition-colors shrink-0"
             >
-              <div className="relative z-10 max-w-xl mx-auto flex flex-col items-center">
-                <h2 className="text-2xl sm:text-3xl font-heading font-black uppercase text-white tracking-tight mb-6">
-                  Mulai daftarkan profilmu di ekosistem resmi.
-                </h2>
-                <Link href="/register">
-                  <GlassButton variant="primary" size="lg" className="font-heading font-bold uppercase tracking-wider">
-                    Daftar Sekarang
-                  </GlassButton>
-                </Link>
-              </div>
-            </GlassSurface>
-          </ScrollReveal>
+              <span>{currentUserProfile ? "Kelola Ekosistem" : "Daftar Sekarang"}</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
         </section>
       </main>
 

@@ -6,18 +6,17 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import {
   User,
-  CreditCard,
   ShieldCheck,
   Network,
   Lock,
-  Settings,
   ShieldAlert,
   LogOut,
   ExternalLink,
   ChevronDown,
   Edit3,
+  Plus,
+  Building2,
 } from "lucide-react";
-import { GlassStatusBadge, GlassRarityBadge } from "@/components/glass";
 import { signOutAction } from "@/app/actions/auth";
 
 export interface UserProfileItem {
@@ -30,9 +29,24 @@ export interface UserProfileItem {
   regionName: string;
   mainGameName: string;
   avatarUrl: string | null;
-  verificationStatus: "verified" | "pending" | "rejected" | "unregistered";
-  rarityTier?: "rookie" | "rising" | "contender" | "elite" | "master" | "legendary";
+  verificationStatus: string;
+  rarityTier?: string;
+  managerRole?: "owner" | "manager";
+  isPersonal?: boolean;
 }
+
+const ENTITY_LABEL: Record<string, string> = {
+  player: "Atlet",
+  coach: "Pelatih",
+  team: "Tim",
+  community: "Komunitas",
+  venue: "Venue",
+  campus: "Kampus",
+  school: "Sekolah",
+};
+
+const ADMIN_PORTAL_URL =
+  process.env.NEXT_PUBLIC_ADMIN_URL || "https://urangdalamesportsumbar.vercel.app";
 
 interface UserProfileDropdownProps {
   isMobileDrawer?: boolean;
@@ -52,24 +66,19 @@ export function UserProfileDropdown({
     fullName?: string;
     role?: string;
   } | null>(null);
-  const [profile, setProfile] = useState<UserProfileItem | null>(null);
+  const [profiles, setProfiles] = useState<UserProfileItem[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // Muat data profil pengguna dari endpoint BFF /api/me/profiles
   useEffect(() => {
     let isMounted = true;
     async function loadData() {
       try {
-        const res = await fetch("/api/me/profiles");
+        const res = await fetch("/api/me/profiles", { cache: "no-store" });
         if (res.ok) {
           const json = await res.json();
           if (isMounted) {
             setUser(json.user || null);
-            // S2: Satu akun = satu profil
-            const prof = Array.isArray(json.profiles)
-              ? json.profiles[0]
-              : json.profile || null;
-            setProfile(prof);
+            setProfiles(Array.isArray(json.profiles) ? json.profiles : []);
           }
         }
       } catch (err) {
@@ -85,23 +94,16 @@ export function UserProfileDropdown({
     };
   }, []);
 
-  // Tutup dropdown saat klik di luar atau tekan Escape
   useEffect(() => {
     if (!isOpen) return;
 
     function handleClickOutside(event: MouseEvent) {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
-      ) {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
         setIsOpen(false);
       }
     }
-
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        setIsOpen(false);
-      }
+      if (event.key === "Escape") setIsOpen(false);
     }
 
     document.addEventListener("mousedown", handleClickOutside);
@@ -112,7 +114,6 @@ export function UserProfileDropdown({
     };
   }, [isOpen]);
 
-  // Aksi Keluar
   const handleSignOut = async () => {
     try {
       await signOutAction();
@@ -123,175 +124,173 @@ export function UserProfileDropdown({
     }
   };
 
-  // State: Masih memuat
   if (isLoading) {
-    return (
-      <div className="w-9 h-9 rounded-full bg-white/[0.08] animate-pulse border border-white/10" />
-    );
+    return <div className="w-10 h-10 rounded-xl bg-[#14143A] animate-pulse border border-[#242456]" />;
   }
 
-  // State: Belum masuk
-  if (!user) {
-    return null;
-  }
+  if (!user) return null;
 
-  const avatarSrc = profile?.avatarUrl;
-  const initialLetter = (profile?.displayName || user.fullName || user.email)
+  const primaryProfile = profiles[0] || null;
+  const orgProfiles = profiles.slice(1);
+  const avatarSrc = primaryProfile?.avatarUrl;
+  const initialLetter = (primaryProfile?.displayName || user.fullName || user.email)
     .charAt(0)
     .toUpperCase();
   const isAdmin = user.role === "platform_admin" || user.role === "admin";
+  const closeAll = () => {
+    setIsOpen(false);
+    if (onClose) onClose();
+  };
 
-  // Konten Dropdown Menu
+  const primaryUrl = primaryProfile
+    ? `/${primaryProfile.entityType}/${primaryProfile.slug}`
+    : "/onboarding";
+
   const menuContent = (
     <div className="flex flex-col text-left font-sans">
-      {/* 1. KEPALA MENU (IDENTITAS PROFIL TUNGGAL V3) */}
-      <div className="p-4 border-b border-white/10 bg-slate-900/60">
+      {/* Header Identity */}
+      <div className="p-4 border-b border-[#242456] bg-[#14143A]">
         <div className="flex items-start gap-3">
-          <div className="relative w-11 h-11 rounded-2xl overflow-hidden border border-pink-500/40 bg-slate-950 shrink-0">
+          <div className="relative w-11 h-11 rounded-xl overflow-hidden border border-[#242456] bg-[#05051A] shrink-0">
             {avatarSrc ? (
               <Image
                 src={avatarSrc}
-                alt={profile?.displayName || "Avatar"}
+                alt={primaryProfile?.displayName || "Avatar"}
                 fill
+                sizes="44px"
                 className="object-cover"
               />
             ) : (
-              <div className="w-full h-full flex items-center justify-center font-bold text-white text-base bg-gradient-to-br from-pink-600 to-indigo-950">
+              <div className="w-full h-full flex items-center justify-center font-bold text-white text-base bg-[#D91147]">
                 {initialLetter}
               </div>
             )}
           </div>
 
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap">
-              <span className="font-bold text-sm text-white truncate max-w-[150px]">
-                {profile?.displayName || user.fullName || "Akun Terdaftar"}
+            <div className="flex items-center gap-1.5">
+              <span className="font-bold text-sm text-white truncate">
+                {primaryProfile?.displayName || user.fullName || "Akun Terdaftar"}
               </span>
-              {profile?.rarityTier && (
-                <GlassRarityBadge rarity={profile.rarityTier} size="sm" />
+              {primaryProfile?.verificationStatus === "verified" && (
+                <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
               )}
             </div>
-
-            {profile?.ign && (
-              <p className="text-[11px] font-mono text-pink-400 truncate">
-                @{profile.ign}
-              </p>
-            )}
-
-            <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-              {profile?.esportId && (
-                <span className="text-[10px] font-mono text-slate-400">
-                  {profile.esportId}
-                </span>
-              )}
-              <GlassStatusBadge
-                status={profile?.verificationStatus || "unregistered"}
-                size="sm"
-              />
-            </div>
+            <p className="text-xs font-mono text-[#8E97B4] truncate">
+              {primaryProfile?.esportId || user.email}
+            </p>
           </div>
         </div>
       </div>
 
-      {/* 2. TAUTAN MENU */}
-      <div className="p-2.5 flex flex-col gap-1">
-        {(() => {
-          const profileUrl = profile ? `/${profile.entityType}/${profile.slug}` : "/onboarding";
-          return (
-            <>
-              <Link
-                href={profileUrl}
-                onClick={() => {
-                  setIsOpen(false);
-                  if (onClose) onClose();
-                }}
-                className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-white hover:bg-white/[0.08] transition-colors"
-              >
-                <div className="flex items-center gap-2.5">
-                  <User className="w-4 h-4 text-pink-400" />
-                  <span>Profil &amp; Kartu Saya</span>
-                </div>
-                <ExternalLink className="w-3.5 h-3.5 text-slate-500" />
-              </Link>
+      {/* Main Links */}
+      <div className="p-2 flex flex-col gap-1">
+        <Link
+          href={primaryUrl}
+          onClick={closeAll}
+          className="min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-white hover:bg-[#14143A] transition-colors"
+        >
+          <span className="flex items-center gap-2.5">
+            <User className="w-4 h-4 text-[#FF4D79]" />
+            <span>{primaryProfile ? "Profil & Kartu Saya" : "Buat Kartu Profil"}</span>
+          </span>
+          <ExternalLink className="w-3.5 h-3.5 text-[#8E97B4]" />
+        </Link>
 
-              {profile && (
-                <>
-                  <Link
-                    href={`${profileUrl}?action=edit`}
-                    onClick={() => {
-                      setIsOpen(false);
-                      if (onClose) onClose();
-                    }}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors"
-                  >
-                    <Edit3 className="w-4 h-4 text-slate-400" />
-                    <span>Edit Data &amp; Foto</span>
-                  </Link>
+        <Link
+          href="/me/ecosystem"
+          onClick={closeAll}
+          className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-white hover:bg-[#14143A] transition-colors"
+        >
+          <Network className="w-4 h-4 text-[#2BB673]" />
+          <span>Pusat Ekosistem &amp; Roster</span>
+        </Link>
 
-                  <Link
-                    href={`${profileUrl}?action=verify`}
-                    onClick={() => {
-                      setIsOpen(false);
-                      if (onClose) onClose();
-                    }}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors"
-                  >
-                    <ShieldCheck className="w-4 h-4 text-amber-400" />
-                    <span>Status Verifikasi Resmi</span>
-                  </Link>
-
-                  <Link
-                    href={`${profileUrl}?action=ecosystem`}
-                    onClick={() => {
-                      setIsOpen(false);
-                      if (onClose) onClose();
-                    }}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors"
-                  >
-                    <Network className="w-4 h-4 text-slate-400" />
-                    <span>Kemitraan Ekosistem</span>
-                  </Link>
-
-                  <Link
-                    href={`${profileUrl}?action=privacy`}
-                    onClick={() => {
-                      setIsOpen(false);
-                      if (onClose) onClose();
-                    }}
-                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-slate-300 hover:text-white hover:bg-white/[0.08] transition-colors"
-                  >
-                    <Lock className="w-4 h-4 text-slate-400" />
-                    <span>Privasi &amp; Izin Data</span>
-                  </Link>
-                </>
-              )}
-            </>
-          );
-        })()}
-
-        {/* Panel Admin jika berhak */}
-        {isAdmin && (
-          <div className="pt-2 mt-1 border-t border-white/10">
+        {primaryProfile && (
+          <>
             <Link
-              href="/admin"
-              onClick={() => {
-                setIsOpen(false);
-                if (onClose) onClose();
-              }}
-              className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-amber-300 hover:bg-amber-500/15 transition-colors"
+              href={`${primaryUrl}?action=edit`}
+              onClick={closeAll}
+              className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#C8CEEA] hover:text-white hover:bg-[#14143A] transition-colors"
             >
-              <ShieldAlert className="w-4 h-4 text-amber-400" />
-              <span>Panel Admin Platform</span>
+              <Edit3 className="w-4 h-4 text-[#8E97B4]" />
+              <span>Edit Data &amp; Foto</span>
             </Link>
+            <Link
+              href={`${primaryUrl}?action=verify`}
+              onClick={closeAll}
+              className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#C8CEEA] hover:text-white hover:bg-[#14143A] transition-colors"
+            >
+              <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+              <span>Status Verifikasi Resmi</span>
+            </Link>
+            <Link
+              href={`${primaryUrl}?action=privacy`}
+              onClick={closeAll}
+              className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#C8CEEA] hover:text-white hover:bg-[#14143A] transition-colors"
+            >
+              <Lock className="w-4 h-4 text-[#8E97B4]" />
+              <span>Privasi &amp; Izin Data</span>
+            </Link>
+          </>
+        )}
+
+        {/* Co-Managed Organizations Switcher */}
+        <div className="pt-2 mt-1 border-t border-[#242456]">
+          <span className="px-3 py-1 block text-[11px] font-mono uppercase tracking-wider text-[#8E97B4]">
+            Organisasi yang Dikelola
+          </span>
+          {orgProfiles.map((org) => (
+            <Link
+              key={org.id}
+              href={`/${org.entityType}/${org.slug}`}
+              onClick={closeAll}
+              className="min-h-[40px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs text-[#C8CEEA] hover:text-white hover:bg-[#14143A] transition-colors"
+            >
+              <span className="flex items-center gap-2 min-w-0">
+                <Building2 className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <span className="truncate font-semibold">{org.displayName}</span>
+              </span>
+              <span className="text-[11px] font-mono text-[#8E97B4] shrink-0">
+                {ENTITY_LABEL[org.entityType] || org.entityType}
+              </span>
+            </Link>
+          ))}
+          <Link
+            href="/onboarding?mode=org"
+            onClick={closeAll}
+            className="min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FF4D79] hover:bg-[#14143A] transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Daftarkan Organisasi</span>
+          </Link>
+        </div>
+
+        {/* Admin Portal External Link (only for platform_admin) */}
+        {isAdmin && (
+          <div className="pt-2 mt-1 border-t border-[#242456]">
+            <a
+              href={ADMIN_PORTAL_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={closeAll}
+              className="min-h-[40px] flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#D4AF37] hover:bg-[#14143A] transition-colors"
+            >
+              <span className="flex items-center gap-2">
+                <ShieldAlert className="w-4 h-4" />
+                <span>Portal Admin Resmi</span>
+              </span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
           </div>
         )}
 
-        {/* Keluar */}
-        <div className="pt-2 mt-1 border-t border-white/10">
+        {/* Sign Out */}
+        <div className="pt-2 mt-1 border-t border-[#242456]">
           <button
             type="button"
             onClick={handleSignOut}
-            className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-300 hover:text-rose-200 hover:bg-rose-500/15 transition-colors cursor-pointer"
+            className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#F87171] hover:bg-[#F04438]/10 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
             <span>Keluar Akun</span>
@@ -301,55 +300,52 @@ export function UserProfileDropdown({
     </div>
   );
 
-  // Jika dipanggil dalam konteks Mobile Drawer
   if (isMobileDrawer) {
     return (
-      <div className="w-full rounded-3xl bg-slate-950/95 border border-white/15 overflow-hidden">
+      <div className="w-full rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-hidden">
         {menuContent}
       </div>
     );
   }
 
-  // Desktop Dropdown
   return (
     <div className="relative inline-block text-left" ref={dropdownRef}>
-      {/* TRIGGER AVATAR PILL */}
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 p-1.5 pl-2 pr-3 rounded-2xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 hover:border-white/25 transition-all shadow-sm group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 min-h-[44px]"
-        aria-label="Menu profil pengguna"
+        className="flex items-center gap-2 p-1.5 pl-2 pr-3 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] transition-colors min-h-[40px] cursor-pointer"
+        aria-label="Menu akun dan profil"
         aria-expanded={isOpen}
       >
-        <div className="relative w-7 h-7 rounded-xl overflow-hidden border border-pink-500/50 bg-slate-950 shrink-0">
+        <div className="relative w-7 h-7 rounded-lg overflow-hidden border border-[#242456] bg-[#05051A] shrink-0">
           {avatarSrc ? (
             <Image
               src={avatarSrc}
-              alt={profile?.displayName || "Profil"}
+              alt={primaryProfile?.displayName || "Profil"}
               fill
+              sizes="28px"
               className="object-cover"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center font-bold text-white text-xs bg-gradient-to-br from-pink-600 to-indigo-950">
+            <div className="w-full h-full flex items-center justify-center font-bold text-white text-xs bg-[#D91147]">
               {initialLetter}
             </div>
           )}
         </div>
 
-        <span className="text-xs font-bold text-slate-200 group-hover:text-white truncate max-w-[120px]">
-          {profile?.displayName || user.fullName || user.email.split("@")[0]}
+        <span className="text-xs font-bold text-white truncate max-w-[120px]">
+          {primaryProfile?.displayName || user.fullName || user.email.split("@")[0]}
         </span>
 
         <ChevronDown
-          className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${
+          className={`w-3.5 h-3.5 text-[#8E97B4] transition-transform duration-150 ${
             isOpen ? "rotate-180" : ""
           }`}
         />
       </button>
 
-      {/* DROPDOWN POPOVER */}
       {isOpen && (
-        <div className="absolute right-0 mt-2.5 w-76 rounded-3xl bg-slate-950/95 border border-white/20 shadow-2xl shadow-black/80 backdrop-blur-2xl overflow-hidden z-50 animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute right-0 mt-2 w-76 rounded-2xl bg-[#0C0C26] border border-[#242456] shadow-2xl overflow-hidden z-50">
           {menuContent}
         </div>
       )}

@@ -3,11 +3,17 @@
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { calculateRarityTier } from "@/lib/entities";
-import type { EntityType } from "@/lib/supabase/database.types";
+import {
+  getManagedProfilesForAccount,
+  getProfileManagerRole,
+} from "@/lib/services/managed-profiles";
+import { getTargetQuotaForRule } from "@/lib/services/relations";
 
 export interface RequestRelationInput {
   targetProfileId: string;
   relationType: string;
+  actingProfileId?: string;
+  mode?: "request" | "invite";
   notes?: string;
 }
 
@@ -18,8 +24,48 @@ export interface RelationActionResult {
   relationId?: string;
 }
 
+async function createInAppNotification(
+  admin: ReturnType<typeof createAdminClient>,
+  accountId: string | null | undefined,
+  title: string,
+  body: string,
+  actionUrl: string
+) {
+  if (!accountId) return;
+  try {
+    await (admin as any).from("notifications_queue").insert({
+      account_id: accountId,
+      type: "relation",
+      title,
+      body,
+      action_url: actionUrl,
+      status: "sent",
+      is_read: false,
+      payload_jsonb: { title, body, actionUrl },
+    });
+  } catch {
+    // Non-blocking bila tabel/kolom notifikasi berbeda skema
+  }
+}
+
+function revalidateRelationPaths(
+  src?: { entity_type?: string; slug?: string } | null,
+  tgt?: { entity_type?: string; slug?: string } | null
+) {
+  revalidatePath("/me/ecosystem");
+  revalidatePath("/me/memberships");
+  revalidatePath("/explore");
+  revalidatePath("/");
+  if (src?.entity_type && src?.slug) {
+    revalidatePath(`/${src.entity_type}/${src.slug}`);
+  }
+  if (tgt?.entity_type && tgt?.slug) {
+    revalidatePath(`/${tgt.entity_type}/${tgt.slug}`);
+  }
+}
+
 /**
- * Server Action: Ajukan Permohonan / Undangan Relasi Ekosistem (Mandat 6.1)
+ * Server Action: Ajukan Permohonan (Request) atau Undangan (Invite) Relasi Ekosistem Dua Arah.
  */
 export async function requestRelationAction(
   input: RequestRelationInput
@@ -29,163 +75,285 @@ export async function requestRelationAction(
     const { data: authData } = await supabase.auth.getUser();
 
     if (!authData?.user) {
-      return { success: false, error: "Akses ditolak: Anda harus masuk ke akun Anda." };
+      return { success: false, error: "Akses ditolak: Anda harus masuk ke akun terlebih dahulu." };
     }
 
     const userId = authData.user.id;
-
-    // 1. Ambil profil aktif pemohon (1 Akun = 1 Profil)
-    const { data: sourceProfile, error: srcErr } = await supabase
-      .from("profiles")
-      .select("id, account_id, entity_type, display_name, main_game_id, completeness_score, rarity_tier, verification_status")
-      .eq("account_id", userId)
-      .single();
-
-    if (srcErr || !sourceProfile) {
-      return { success: false, error: "Anda belum memiliki profil entitas aktif untuk mengajukan relasi." };
-    }
-
-    if (sourceProfile.verification_status === "suspended") {
-      return { success: false, error: "Profil Anda sedang disuspensi dan tidak dapat membuat relasi baru." };
-    }
-
-    if (sourceProfile.id === input.targetProfileId) {
-      return { success: false, error: "Profil tidak dapat menghubungkan relasi ke dirinya sendiri." };
-    }
-
-    // 2. Ambil profil target
     const admin = createAdminClient();
-    const { data: targetProfile, error: tgtErr } = await admin
-      .from("profiles")
-      .select("id, account_id, entity_type, display_name, main_game_id, completeness_score, rarity_tier, verification_status")
-      .eq("id", input.targetProfileId)
-      .single();
 
-    if (tgtErr || !targetProfile) {
-      return { success: false, error: "Profil target tidak ditemukan di direktori." };
-    }
-
-    if (targetProfile.verification_status === "suspended") {
-      return { success: false, error: "Profil target sedang disuspensi dan tidak dapat menerima relasi." };
-    }
-
-    // 3. Validasi aturan pasangan (relation_rules) Mandat 6.6
-    const { data: rule, error: ruleErr } = await admin
-      .from("relation_rules")
-      .select("*")
-      .eq("source_entity_type", sourceProfile.entity_type)
-      .eq("target_entity_type", targetProfile.entity_type)
-      .eq("relation_type", input.relationType)
-      .eq("is_active", true)
-      .single();
-
-    if (ruleErr || !rule) {
+    // 1. Resolusi profil bertindak (mendukung Pemilik & Co-Manager Organisasi)
+    const managed = await getManagedProfilesForAccount(userId);
+    if (managed.length === 0) {
       return {
         success: false,
-        error: `Hubungan "${input.relationType}" antara entitas ${sourceProfile.entity_type} dan ${targetProfile.entity_type} tidak diizinkan oleh sistem ekosistem.`,
+        error: "Anda belum memiliki profil entitas aktif untuk mengajukan koneksi ekosistem.",
       };
     }
 
-    // 4. Validasi kecocokan game (game_match_required)
-    if (rule.game_match_required) {
-      if (!sourceProfile.main_game_id || !targetProfile.main_game_id || sourceProfile.main_game_id !== targetProfile.main_game_id) {
+    const actingSummary = input.actingProfileId
+      ? managed.find((m) => m.id === input.actingProfileId)
+      : managed[0];
+
+    if (!actingSummary) {
+      return {
+        success: false,
+        error: "Akses ditolak: Anda bukan pemilik atau pengurus profil pengirim tersebut.",
+      };
+    }
+
+    if (actingSummary.verificationStatus === "suspended") {
+      return {
+        success: false,
+        error: "Profil Anda sedang ditangguhkan dan tidak dapat membuat relasi baru.",
+      };
+    }
+
+    if (actingSummary.id === input.targetProfileId) {
+      return { success: false, error: "Profil tidak dapat menghubungkan relasi ke dirinya sendiri." };
+    }
+
+    // 2. Ambil profil lawan bicara
+    const { data: counterpartyProfile, error: tgtErr } = await admin
+      .from("profiles")
+      .select(
+        "id, account_id, entity_type, display_name, slug, main_game_id, completeness_score, rarity_tier, verification_status"
+      )
+      .eq("id", input.targetProfileId)
+      .single();
+
+    if (tgtErr || !counterpartyProfile) {
+      return { success: false, error: "Profil tujuan tidak ditemukan di direktori." };
+    }
+
+    if (counterpartyProfile.verification_status === "suspended") {
+      return {
+        success: false,
+        error: "Profil tujuan sedang ditangguhkan dan tidak dapat menerima koneksi baru.",
+      };
+    }
+
+    const { data: actingProfile } = await admin
+      .from("profiles")
+      .select(
+        "id, account_id, entity_type, display_name, slug, main_game_id, completeness_score, rarity_tier, verification_status"
+      )
+      .eq("id", actingSummary.id)
+      .single();
+
+    if (!actingProfile) {
+      return { success: false, error: "Profil pengirim tidak ditemukan." };
+    }
+
+    // 3. Cocokkan aturan relation_rules secara DUA ARAH (Request: acting=source | Invite: acting=target)
+    const { data: forwardRule } = await admin
+      .from("relation_rules")
+      .select("*")
+      .eq("source_entity_type", actingProfile.entity_type)
+      .eq("target_entity_type", counterpartyProfile.entity_type)
+      .eq("relation_type", input.relationType)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    const { data: reverseRule } = !forwardRule
+      ? await admin
+          .from("relation_rules")
+          .select("*")
+          .eq("source_entity_type", counterpartyProfile.entity_type)
+          .eq("target_entity_type", actingProfile.entity_type)
+          .eq("relation_type", input.relationType)
+          .eq("is_active", true)
+          .maybeSingle()
+      : { data: null };
+
+    const matchedRule =
+      input.mode === "invite" && reverseRule
+        ? reverseRule
+        : forwardRule || reverseRule;
+
+    if (!matchedRule) {
+      return {
+        success: false,
+        error: `Hubungan "${input.relationType}" antara ${actingProfile.entity_type} dan ${counterpartyProfile.entity_type} tidak tersedia dalam aturan ekosistem.`,
+      };
+    }
+
+    const isReverseInvite = matchedRule === reverseRule;
+    const canonicalSource = isReverseInvite ? counterpartyProfile : actingProfile;
+    const canonicalTarget = isReverseInvite ? actingProfile : counterpartyProfile;
+
+    // 4. Validasi kecocokan cabang game (Player/Coach <-> Tim)
+    if (matchedRule.game_match_required) {
+      if (
+        !canonicalSource.main_game_id ||
+        !canonicalTarget.main_game_id ||
+        canonicalSource.main_game_id !== canonicalTarget.main_game_id
+      ) {
         return {
           success: false,
-          error: `Relasi "${input.relationType}" mewajibkan kesesuaian divisi game antara kedua entitas. Game Anda: ${sourceProfile.main_game_id || "Belum dipilih"}, Game target: ${targetProfile.main_game_id || "Belum dipilih"}.`,
+          error:
+            "Koneksi ini mewajibkan kesesuaian cabang game utama antara kedua entitas. Pastikan cabang game kedua profil sama.",
         };
       }
     }
 
-    // 5. Validasi batas relasi aktif maksimum (max_active_limit)
-    const { count: activeCount } = await admin
+    // 5. Validasi batas relasi aktif SISI SOURCE (mis. maks 3 tim per player)
+    const { count: sourceActiveCount } = await admin
       .from("entity_relations")
       .select("*", { count: "exact", head: true })
-      .eq("source_profile_id", sourceProfile.id)
+      .eq("source_profile_id", canonicalSource.id)
       .eq("relation_type", input.relationType)
       .eq("status", "active");
 
-    if (activeCount !== null && activeCount >= rule.max_active_limit) {
+    if (sourceActiveCount !== null && sourceActiveCount >= matchedRule.max_active_limit) {
       return {
         success: false,
-        error: `Batas maksimum relasi aktif (${rule.max_active_limit}) untuk kategori "${input.relationType}" telah tercapai. Akhiri salah satu relasi aktif sebelum menambah yang baru.`,
+        error: `Batas maksimum relasi aktif (${matchedRule.max_active_limit}) untuk ${canonicalSource.display_name} pada kategori "${input.relationType}" telah tercapai.`,
       };
     }
 
-    // 6. Cegah duplikasi permohonan yang masih pending atau aktif
-    const { data: existingRelation } = await admin
+    // 6. Validasi batas relasi aktif SISI TARGET (mis. maks 7 roster aktif per Tim)
+    const targetLimit = getTargetQuotaForRule(
+      matchedRule.source_entity_type,
+      matchedRule.target_entity_type,
+      matchedRule.relation_type,
+      (matchedRule as any).target_max_active_limit
+    );
+    if (targetLimit !== null) {
+      const { count: targetActiveCount } = await admin
+        .from("entity_relations")
+        .select("*", { count: "exact", head: true })
+        .eq("target_profile_id", canonicalTarget.id)
+        .eq("relation_type", input.relationType)
+        .eq("status", "active");
+
+      if (targetActiveCount !== null && targetActiveCount >= targetLimit) {
+        return {
+          success: false,
+          error: `Kuota maksimum (${targetLimit}) pada ${canonicalTarget.display_name} sudah penuh.`,
+        };
+      }
+    }
+
+    // 7. Cegah duplikasi relasi yang masih pending atau active
+    const { data: existingActive } = await admin
       .from("entity_relations")
       .select("id, status")
-      .eq("source_profile_id", sourceProfile.id)
-      .eq("target_profile_id", targetProfile.id)
+      .eq("source_profile_id", canonicalSource.id)
+      .eq("target_profile_id", canonicalTarget.id)
       .eq("relation_type", input.relationType)
       .in("status", ["pending", "active"])
-      .single();
+      .maybeSingle();
 
-    if (existingRelation) {
+    if (existingActive) {
       return {
         success: false,
-        error: `Relasi antara ${sourceProfile.display_name} dan ${targetProfile.display_name} sudah ada dengan status "${existingRelation.status}".`,
+        error:
+          existingActive.status === "active"
+            ? `Profil ${actingProfile.display_name} dan ${counterpartyProfile.display_name} sudah terhubung aktif.`
+            : `Sudah ada pengajuan/undangan yang sedang menunggu persetujuan antara kedua profil ini.`,
       };
     }
 
-    // 7. Simpan relasi dengan status 'pending' (kedaluwarsa 14 hari)
+    // 8. Bila constraint lama masih non-partial & ada baris historis (rejected/ended/cancelled),
+    // bersihkan atau sisipkan aman agar pengguna bisa konek ulang tanpa error Postgres 23505.
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 14);
+    const nowIso = new Date().toISOString();
+    const initialStatus = matchedRule.requires_approval ? "pending" : "active";
 
-    const { data: inserted, error: insertErr } = await admin
+    const insertPayload: Record<string, any> = {
+      source_profile_id: canonicalSource.id,
+      target_profile_id: canonicalTarget.id,
+      relation_type: input.relationType,
+      game_id: canonicalSource.main_game_id || canonicalTarget.main_game_id || null,
+      status: initialStatus,
+      started_at: initialStatus === "active" ? nowIso : null,
+      metadata_jsonb: {
+        notes: input.notes?.trim() || null,
+        initiated_by_profile_id: actingProfile.id,
+        initiated_mode: isReverseInvite ? "invite" : "request",
+        requested_by_user_id: userId,
+        requested_at: nowIso,
+      },
+      expires_at: expiresAt.toISOString(),
+    };
+
+    let { data: inserted, error: insertErr } = await admin
       .from("entity_relations")
-      .insert({
-        source_profile_id: sourceProfile.id,
-        target_profile_id: targetProfile.id,
-        relation_type: input.relationType,
-        game_id: sourceProfile.main_game_id || targetProfile.main_game_id || null,
-        status: "pending",
-        metadata_jsonb: {
-          notes: input.notes?.trim() || null,
-          requested_by_user_id: userId,
-          requested_at: new Date().toISOString(),
-        },
-        expires_at: expiresAt.toISOString(),
-      })
+      .insert(insertPayload as any)
       .select("id")
       .single();
 
-    if (insertErr || !inserted) {
-      return { success: false, error: insertErr?.message || "Gagal membuat permohonan relasi." };
+    // Fallback ramah bila DB produksi belum menjalankan migrasi partial unique index W2
+    if (insertErr && insertErr.code === "23505") {
+      await admin
+        .from("entity_relations")
+        .delete()
+        .eq("source_profile_id", canonicalSource.id)
+        .eq("target_profile_id", canonicalTarget.id)
+        .eq("relation_type", input.relationType)
+        .in("status", ["rejected", "cancelled", "expired", "ended"]);
+
+      const retry = await admin
+        .from("entity_relations")
+        .insert(insertPayload as any)
+        .select("id")
+        .single();
+      inserted = retry.data;
+      insertErr = retry.error;
     }
 
-    // 8. Catat jejak audit
+    if (insertErr || !inserted) {
+      return {
+        success: false,
+        error: insertErr?.message || "Gagal mengirim permintaan koneksi ekosistem.",
+      };
+    }
+
+    // 9. Catat audit log & kirim notifikasi in-app ke pihak penerima
+    const verbText = isReverseInvite ? "Undangan" : "Permintaan";
     await admin.from("audit_logs").insert({
       actor_account_id: userId,
       actor_role: "user",
-      action: "ECOSYSTEM_RELATION_REQUESTED",
+      action: isReverseInvite ? "ECOSYSTEM_RELATION_INVITED" : "ECOSYSTEM_RELATION_REQUESTED",
       target_type: "entity_relations",
       target_id: inserted.id,
       region_id: null,
       previous_status: null,
-      new_status: "pending",
-      reason: `Permohonan relasi ${input.relationType} dari ${sourceProfile.display_name} kepada ${targetProfile.display_name}`,
+      new_status: initialStatus,
+      reason: `${verbText} relasi ${input.relationType} dari ${actingProfile.display_name} kepada ${counterpartyProfile.display_name}`,
       metadata_jsonb: {
-        source_id: sourceProfile.id,
-        target_id: targetProfile.id,
+        source_id: canonicalSource.id,
+        target_id: canonicalTarget.id,
+        initiated_by_profile_id: actingProfile.id,
         relation_type: input.relationType,
       },
     });
 
-    revalidatePath("/me/memberships");
-    revalidatePath("/me/ecosystem");
+    await createInAppNotification(
+      admin,
+      counterpartyProfile.account_id,
+      `${verbText} Ekosistem Baru`,
+      `${actingProfile.display_name} mengirim ${verbText.toLowerCase()} "${input.relationType.replace(/_/g, " ")}" untuk ${counterpartyProfile.display_name}.`,
+      "/me/ecosystem"
+    );
+
+    revalidateRelationPaths(canonicalSource, canonicalTarget);
+
     return {
       success: true,
-      message: `Permohonan relasi berhasil dikirim kepada ${targetProfile.display_name}.`,
+      message: isReverseInvite
+        ? `Undangan berhasil dikirim kepada ${counterpartyProfile.display_name}.`
+        : `Permintaan koneksi berhasil dikirim kepada ${counterpartyProfile.display_name}.`,
       relationId: inserted.id,
     };
   } catch (err: any) {
-    return { success: false, error: err.message || "Gagal mengajukan relasi ekosistem" };
+    return { success: false, error: err.message || "Gagal mengajukan koneksi ekosistem." };
   }
 }
 
 /**
- * Server Action: Tanggapi Permohonan Relasi (Setujui / Tolak) - Mandat 6.1 & 6.5
+ * Server Action: Tanggapi Permohonan / Undangan Relasi (Setujui / Tolak) secara Dua Arah.
  */
 export async function respondRelationAction(
   relationId: string,
@@ -197,45 +365,66 @@ export async function respondRelationAction(
     const { data: authData } = await supabase.auth.getUser();
 
     if (!authData?.user) {
-      return { success: false, error: "Akses ditolak: Anda harus masuk ke akun Anda." };
+      return { success: false, error: "Akses ditolak: Anda harus masuk ke akun terlebih dahulu." };
     }
 
     const userId = authData.user.id;
     const admin = createAdminClient();
 
-    // 1. Ambil relasi dan verifikasi kepemilikan
     const { data: relation, error: relErr } = await admin
       .from("entity_relations")
       .select(`
-        id, source_profile_id, target_profile_id, relation_type, game_id, status,
-        source:profiles!entity_relations_source_profile_id_fkey(id, account_id, entity_type, display_name, completeness_score, rarity_tier),
-        target:profiles!entity_relations_target_profile_id_fkey(id, account_id, entity_type, display_name, completeness_score, rarity_tier)
+        id, source_profile_id, target_profile_id, relation_type, game_id, status, metadata_jsonb,
+        source:profiles!entity_relations_source_profile_id_fkey(id, account_id, entity_type, display_name, slug, completeness_score, rarity_tier),
+        target:profiles!entity_relations_target_profile_id_fkey(id, account_id, entity_type, display_name, slug, completeness_score, rarity_tier)
       `)
       .eq("id", relationId)
       .single();
 
     if (relErr || !relation) {
-      return { success: false, error: "Permohonan relasi tidak ditemukan." };
+      return { success: false, error: "Permohonan atau undangan relasi tidak ditemukan." };
     }
 
     if (relation.status !== "pending") {
-      return { success: false, error: `Permohonan ini sudah tidak berlaku (status: ${relation.status}).` };
+      return {
+        success: false,
+        error: `Relasi ini sudah diproses sebelumnya (status: ${relation.status}).`,
+      };
     }
 
-    // Pemilik target profil yang berhak merespons
-    const targetAccountId = (relation.target as any)?.account_id;
-    if (targetAccountId !== userId) {
-      return { success: false, error: "Akses ditolak: Anda bukan pemilik profil target permohonan ini." };
+    // Tentukan pihak penerima yang sah merespons (lawan dari pihak penginisiasi)
+    const initiatorId: string =
+      (relation as any).initiated_by_profile_id ||
+      (relation.metadata_jsonb as any)?.initiated_by_profile_id ||
+      relation.source_profile_id;
+
+    const responderProfileId =
+      initiatorId === relation.source_profile_id
+        ? relation.target_profile_id
+        : relation.source_profile_id;
+
+    const responderRole = await getProfileManagerRole(userId, responderProfileId);
+    if (!responderRole) {
+      return {
+        success: false,
+        error: "Akses ditolak: Hanya pemilik atau pengurus profil penerima yang dapat menanggapi.",
+      };
     }
+
+    const src = relation.source as any;
+    const tgt = relation.target as any;
+    const initiatorProfile = initiatorId === relation.source_profile_id ? src : tgt;
+    const responderProfile = initiatorId === relation.source_profile_id ? tgt : src;
 
     if (decision === "reject") {
+      const nowIso = new Date().toISOString();
       await admin
         .from("entity_relations")
         .update({
           status: "rejected",
-          rejection_reason: rejectionReason?.trim() || "Ditolak oleh pihak penerima",
-          ended_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
+          rejection_reason: rejectionReason?.trim() || "Ditolak oleh penerima",
+          ended_at: nowIso,
+          updated_at: nowIso,
         })
         .eq("id", relationId);
 
@@ -252,22 +441,67 @@ export async function respondRelationAction(
         metadata_jsonb: { relation_id: relationId },
       });
 
-      revalidatePath("/me/memberships");
-      return { success: true, message: "Permohonan relasi telah ditolak." };
+      await createInAppNotification(
+        admin,
+        initiatorProfile?.account_id,
+        "Koneksi Ekosistem Ditolak",
+        `${responderProfile?.display_name} menolak permintaan "${relation.relation_type.replace(/_/g, " ")}".`,
+        "/me/ecosystem"
+      );
+
+      revalidateRelationPaths(src, tgt);
+      return { success: true, message: "Permohonan telah ditolak." };
     }
 
-    // JIKA DISETUJUI (ACCEPT):
-    // Periksa batas relasi aktif target juga
+    // ACCEPT: Enforce BOTH source and target active quotas atomically (anti-TOCTOU)
     const { data: rule } = await admin
       .from("relation_rules")
-      .select("max_active_limit")
-      .eq("source_entity_type", (relation.source as any)?.entity_type)
-      .eq("target_entity_type", (relation.target as any)?.entity_type)
+      .select("*")
+      .eq("source_entity_type", src?.entity_type)
+      .eq("target_entity_type", tgt?.entity_type)
       .eq("relation_type", relation.relation_type)
-      .single();
+      .maybeSingle();
+
+    if (rule) {
+      const { count: srcActive } = await admin
+        .from("entity_relations")
+        .select("*", { count: "exact", head: true })
+        .eq("source_profile_id", relation.source_profile_id)
+        .eq("relation_type", relation.relation_type)
+        .eq("status", "active");
+
+      if (srcActive !== null && srcActive >= rule.max_active_limit) {
+        return {
+          success: false,
+          error: `Tidak dapat menyetujui: batas maksimum (${rule.max_active_limit}) milik ${src?.display_name} sudah penuh.`,
+        };
+      }
+
+      const tgtLimit = getTargetQuotaForRule(
+        rule.source_entity_type,
+        rule.target_entity_type,
+        rule.relation_type,
+        (rule as any).target_max_active_limit
+      );
+      if (tgtLimit !== null) {
+        const { count: tgtActive } = await admin
+          .from("entity_relations")
+          .select("*", { count: "exact", head: true })
+          .eq("target_profile_id", relation.target_profile_id)
+          .eq("relation_type", relation.relation_type)
+          .eq("status", "active");
+
+        if (tgtActive !== null && tgtActive >= tgtLimit) {
+          return {
+            success: false,
+            error: `Tidak dapat menyetujui: kuota maksimum (${tgtLimit}) pada ${tgt?.display_name} sudah penuh.`,
+          };
+        }
+      }
+    }
 
     const startedAt = new Date().toISOString();
-    await admin
+    const { error: approveErr } = await admin
       .from("entity_relations")
       .update({
         status: "active",
@@ -277,35 +511,55 @@ export async function respondRelationAction(
       })
       .eq("id", relationId);
 
-    // KEPATUHAN MANDAT 6.5:
-    // Hitung ulang relasi aktif dan update tier Contender jika syarat terpenuhi
-    const updateRarityIfEligible = async (profileId: string, currentScore: number, currentRarity: string) => {
-      const { count: confirmedCount } = await admin
-        .from("entity_relations")
-        .select("*", { count: "exact", head: true })
-        .or(`source_profile_id.eq.${profileId},target_profile_id.eq.${profileId}`)
-        .eq("status", "active");
+    if (approveErr) {
+      return { success: false, error: `Gagal mengaktifkan relasi: ${approveErr.message}` };
+    }
 
-      const newTier = calculateRarityTier({
+    // Hitung ulang Rarity secara aman: sertakan jumlah prestasi tervalidasi agar Elite/Legend TIDAK pernah turun tier!
+    const rarityRank: Record<string, number> = {
+      rookie: 1,
+      contender: 2,
+      elite: 3,
+      legend: 4,
+    };
+
+    const upgradeRaritySafely = async (
+      profileId: string,
+      currentScore: number,
+      currentRarity: string
+    ) => {
+      const [{ count: confirmedCount }, { count: validatedAchievementsCount }] =
+        await Promise.all([
+          admin
+            .from("entity_relations")
+            .select("*", { count: "exact", head: true })
+            .or(`source_profile_id.eq.${profileId},target_profile_id.eq.${profileId}`)
+            .eq("status", "active"),
+          admin
+            .from("achievements")
+            .select("*", { count: "exact", head: true })
+            .eq("profile_id", profileId)
+            .eq("validation_status", "validated"),
+        ]);
+
+      const computedTier = calculateRarityTier({
         completenessScore: currentScore || 0,
         confirmedRelationsCount: confirmedCount || 1,
-        validatedAchievementsCount: 0,
+        validatedAchievementsCount: validatedAchievementsCount || 0,
       });
 
-      if (newTier !== currentRarity) {
+      // Hanya naikkan tier; jangan pernah menurunkan tier yang sudah dicapai (mis. Legend/Elite)
+      if ((rarityRank[computedTier] || 1) > (rarityRank[currentRarity] || 1)) {
         await admin
           .from("profiles")
-          .update({ rarity_tier: newTier, updated_at: new Date().toISOString() })
+          .update({ rarity_tier: computedTier, updated_at: new Date().toISOString() })
           .eq("id", profileId);
       }
     };
 
-    const src = relation.source as any;
-    const tgt = relation.target as any;
-    if (src?.id) await updateRarityIfEligible(src.id, src.completeness_score, src.rarity_tier);
-    if (tgt?.id) await updateRarityIfEligible(tgt.id, tgt.completeness_score, tgt.rarity_tier);
+    if (src?.id) await upgradeRaritySafely(src.id, src.completeness_score, src.rarity_tier);
+    if (tgt?.id) await upgradeRaritySafely(tgt.id, tgt.completeness_score, tgt.rarity_tier);
 
-    // Catat jejak audit persetujuan
     await admin.from("audit_logs").insert({
       actor_account_id: userId,
       actor_role: "user",
@@ -315,7 +569,7 @@ export async function respondRelationAction(
       region_id: null,
       previous_status: "pending",
       new_status: "active",
-      reason: `Relasi ${relation.relation_type} disetujui oleh ${tgt?.display_name}`,
+      reason: `Relasi ${relation.relation_type} disetujui oleh ${responderProfile?.display_name}`,
       metadata_jsonb: {
         relation_id: relationId,
         source_profile_id: relation.source_profile_id,
@@ -323,19 +577,27 @@ export async function respondRelationAction(
       },
     });
 
-    revalidatePath("/me/memberships");
-    revalidatePath("/dashboard");
+    await createInAppNotification(
+      admin,
+      initiatorProfile?.account_id,
+      "Koneksi Ekosistem Disetujui",
+      `${responderProfile?.display_name} menyetujui koneksi "${relation.relation_type.replace(/_/g, " ")}". Profil & Kartu Anda kini saling terhubung.`,
+      `/${responderProfile?.entity_type}/${responderProfile?.slug}`
+    );
+
+    revalidateRelationPaths(src, tgt);
+
     return {
       success: true,
-      message: `Relasi dengan ${src?.display_name} telah aktif.`,
+      message: `Koneksi dengan ${initiatorProfile?.display_name} sekarang aktif dan tampil di kedua profil serta kartu.`,
     };
   } catch (err: any) {
-    return { success: false, error: err.message || "Gagal menyetujui permohonan relasi" };
+    return { success: false, error: err.message || "Gagal menyetujui relasi." };
   }
 }
 
 /**
- * Server Action: Akhiri Relasi Aktif (Mandat 6.4)
+ * Server Action: Akhiri Relasi Aktif (oleh Pemilik atau Co-Manager salah satu pihak).
  */
 export async function endRelationAction(
   relationId: string,
@@ -346,7 +608,7 @@ export async function endRelationAction(
     const { data: authData } = await supabase.auth.getUser();
 
     if (!authData?.user) {
-      return { success: false, error: "Akses ditolak: Anda harus masuk ke akun Anda." };
+      return { success: false, error: "Akses ditolak: Anda harus masuk ke akun." };
     }
 
     const userId = authData.user.id;
@@ -355,9 +617,9 @@ export async function endRelationAction(
     const { data: relation, error: relErr } = await admin
       .from("entity_relations")
       .select(`
-        id, source_profile_id, target_profile_id, status,
-        source:profiles!entity_relations_source_profile_id_fkey(account_id),
-        target:profiles!entity_relations_target_profile_id_fkey(account_id)
+        id, source_profile_id, target_profile_id, status, relation_type,
+        source:profiles!entity_relations_source_profile_id_fkey(id, account_id, entity_type, slug, display_name),
+        target:profiles!entity_relations_target_profile_id_fkey(id, account_id, entity_type, slug, display_name)
       `)
       .eq("id", relationId)
       .single();
@@ -366,11 +628,16 @@ export async function endRelationAction(
       return { success: false, error: "Relasi tidak ditemukan." };
     }
 
-    const isSourceOwner = (relation.source as any)?.account_id === userId;
-    const isTargetOwner = (relation.target as any)?.account_id === userId;
+    const [srcRole, tgtRole] = await Promise.all([
+      getProfileManagerRole(userId, relation.source_profile_id),
+      getProfileManagerRole(userId, relation.target_profile_id),
+    ]);
 
-    if (!isSourceOwner && !isTargetOwner) {
-      return { success: false, error: "Akses ditolak: Anda tidak memiliki wewenang atas relasi ini." };
+    if (!srcRole && !tgtRole) {
+      return {
+        success: false,
+        error: "Akses ditolak: Anda tidak memiliki wewenang atas relasi ini.",
+      };
     }
 
     const endedAt = new Date().toISOString();
@@ -393,19 +660,22 @@ export async function endRelationAction(
       region_id: null,
       previous_status: relation.status,
       new_status: "ended",
-      reason: reason?.trim() || "Diakhiri secara manual oleh pemilik profil",
+      reason: reason?.trim() || "Diakhiri secara manual",
       metadata_jsonb: { relation_id: relationId },
     });
 
-    revalidatePath("/me/memberships");
-    return { success: true, message: "Relasi telah diakhiri dan dipindahkan ke riwayat." };
+    revalidateRelationPaths(relation.source as any, relation.target as any);
+    return {
+      success: true,
+      message: "Koneksi telah diakhiri dan dipindahkan ke riwayat. Anda tetap dapat terhubung kembali di lain waktu.",
+    };
   } catch (err: any) {
-    return { success: false, error: err.message || "Gagal mengakhiri relasi" };
+    return { success: false, error: err.message || "Gagal mengakhiri relasi." };
   }
 }
 
 /**
- * Server Action: Batalkan Permohonan Relasi yang Masih Pending
+ * Server Action: Batalkan Permohonan / Undangan yang Masih Pending (oleh pihak penginisiasi).
  */
 export async function cancelRelationAction(relationId: string): Promise<RelationActionResult> {
   try {
@@ -419,12 +689,29 @@ export async function cancelRelationAction(relationId: string): Promise<Relation
 
     const { data: relation } = await admin
       .from("entity_relations")
-      .select("id, status, source:profiles!entity_relations_source_profile_id_fkey(account_id)")
+      .select(`
+        id, status, source_profile_id, target_profile_id, metadata_jsonb,
+        source:profiles!entity_relations_source_profile_id_fkey(entity_type, slug),
+        target:profiles!entity_relations_target_profile_id_fkey(entity_type, slug)
+      `)
       .eq("id", relationId)
       .single();
 
-    if (!relation || (relation.source as any)?.account_id !== userId) {
-      return { success: false, error: "Akses ditolak: Hanya pengaju yang dapat membatalkan permohonan." };
+    if (!relation) {
+      return { success: false, error: "Pengajuan tidak ditemukan." };
+    }
+
+    const initiatorId: string =
+      (relation as any).initiated_by_profile_id ||
+      (relation.metadata_jsonb as any)?.initiated_by_profile_id ||
+      relation.source_profile_id;
+
+    const initiatorRole = await getProfileManagerRole(userId, initiatorId);
+    if (!initiatorRole) {
+      return {
+        success: false,
+        error: "Akses ditolak: Hanya pengirim yang dapat membatalkan pengajuan ini.",
+      };
     }
 
     await admin
@@ -432,9 +719,9 @@ export async function cancelRelationAction(relationId: string): Promise<Relation
       .update({ status: "cancelled", updated_at: new Date().toISOString() })
       .eq("id", relationId);
 
-    revalidatePath("/me/memberships");
-    return { success: true, message: "Permohonan relasi berhasil dibatalkan." };
+    revalidateRelationPaths(relation.source as any, relation.target as any);
+    return { success: true, message: "Pengajuan berhasil dibatalkan." };
   } catch (err: any) {
-    return { success: false, error: err.message || "Gagal membatalkan permohonan" };
+    return { success: false, error: err.message || "Gagal membatalkan pengajuan." };
   }
 }

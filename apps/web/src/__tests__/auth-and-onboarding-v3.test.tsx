@@ -87,12 +87,12 @@ describe("Bagian 10: Autentikasi, Onboarding, Formulir 7 Bidang, dan Profil Pemi
       expect(html).toContain("Kampus");
       expect(html).toContain("Sekolah");
 
-      // Teks budget Step 1 sangat minimalis
-      expect(html).toContain("Pilih Bidang");
-      expect(html).toContain("Satu akun terikat pada satu identitas bidang.");
-      
-      // Action button menggunakan pink brand
-      expect(html).toContain("bg-[#FF1752]");
+      // Teks budget Step 1 menjelaskan model 1 profil pribadi + Co-Manager organisasi
+      expect(html).toContain("Pilih Bidang Entitas");
+      expect(html).toContain("profil pribadi");
+
+      // Action button menggunakan crimson WCAG AA
+      expect(html).toContain("bg-[#D91147]");
     });
   });
 
@@ -106,11 +106,11 @@ describe("Bagian 10: Autentikasi, Onboarding, Formulir 7 Bidang, dan Profil Pemi
         />
       );
 
-      expect(html).toContain("Ini Profil &amp; Kartu Anda");
-      expect(html).toContain("PEMILIK RESMI");
-      expect(html).toContain("Edit Data &amp; Foto");
+      expect(html).toContain("Panel Pengelolaan Profil &amp; Kartu");
+      expect(html).toContain("PEMILIK / PENGURUS");
+      expect(html).toContain("Edit Profil");
       expect(html).toContain("Verifikasi &amp; Lencana");
-      expect(html).toContain("Kemitraan Ekosistem");
+      expect(html).toContain("Pusat Ekosistem &amp; Roster");
       expect(html).toContain("Privasi Data");
       expect(html).toContain("Bagikan Kartu");
       expect(html).toContain("Pratinjau Publik");
@@ -125,8 +125,8 @@ describe("Bagian 10: Autentikasi, Onboarding, Formulir 7 Bidang, dan Profil Pemi
         />
       );
 
-      expect(html).toContain("Sedang melihat pratinjau publik");
-      expect(html).toContain("Kembali ke Mode Pemilik");
+      expect(html).toContain("Mode pratinjau publik aktif");
+      expect(html).toContain("Kembali ke Mode Pengurus");
     });
   });
 });

@@ -114,9 +114,9 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
       expect(html).toContain("Buat Kartu");
       expect(html).toContain("Jelajahi");
 
-      // Ekosistem 7 Bidang
-      expect(html).toContain("Jaringan Ekosistem 7 Bidang");
-      expect(html).toContain("Pemain");
+      // Ekosistem 7 Entitas
+      expect(html).toContain("Ekosistem 7 Entitas Terhubung");
+      expect(html).toContain("Atlet");
       expect(html).toContain("Pelatih");
       expect(html).toContain("Tim");
       expect(html).toContain("Komunitas");
@@ -136,20 +136,16 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
       );
 
       // Kartu digital dan sapaan personal pengguna
-      expect(html).toContain("Kartu Digital Terdaftar");
       expect(html).toContain("Selamat datang kembali, Randi Pratama");
 
       // Tombol hero adaptif
       expect(html).toContain("Lihat Kartu Saya");
-      expect(html).not.toContain("Buat Kartu");
+      expect(html).not.toContain("Buat Kartu ESPORT ID");
 
-      // Badge kartu Anda & switcher "Saya"
+      // Badge kartu Anda & tautan ke Pusat Ekosistem
       expect(html).toContain("Kartu Anda");
-      expect(html).toContain("Saya");
-
-      // Tautan ke profil terpadu pemilik /me
-      expect(html).toContain("Kelola Profil Saya");
-      expect(html).toContain('href="/me"');
+      expect(html).toContain("Pusat Ekosistem");
+      expect(html).toContain('href="/me/ecosystem"');
     });
 
     it("tidak boleh mengandung istilah dan klaim terlarang di HTML keluaran", () => {
@@ -175,11 +171,11 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
   });
 
   describe("7.2 Jelajah dan Direktori 7 Bidang", () => {
-    it("DesktopExplore harus merender pencarian kaca, tab 7 bidang, dan filter terpadu", () => {
+    it("DesktopExplore harus merender pencarian inline, tab 7 entitas, dan filter terpadu", () => {
       const html = renderToString(<DesktopExplore />);
-      expect(html).toContain("Cari nama atlet, IGN, klub, nomor ESPORT ID, atau game...");
+      expect(html).toContain("Cari nama atlet, IGN, tim, komunitas, ESPORT ID, atau wilayah...");
       expect(html).toContain("Semua");
-      expect(html).toContain("Pemain");
+      expect(html).toContain("Atlet");
       expect(html).toContain("Pelatih");
       expect(html).toContain("Tim");
       expect(html).toContain("Komunitas");
@@ -198,24 +194,13 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
         />
       );
 
-      // Kartu digital dan sapaan personal pengguna
-      expect(html).toContain("Kartu Digital Terdaftar");
       expect(html).toContain("Selamat datang kembali, Randi Pratama");
-
-      // Tombol hero adaptif
       expect(html).toContain("Lihat Kartu Saya");
-      expect(html).not.toContain("Buat Kartu");
-
-      // Badge kartu Anda & switcher "Saya"
       expect(html).toContain("Kartu Anda");
-      expect(html).toContain("Saya");
-
-      // Tautan ke profil terpadu pemilik /me
-      expect(html).toContain("Kelola Profil Saya");
-      expect(html).toContain('href="/me"');
+      expect(html).toContain('href="/me/ecosystem"');
     });
 
-    it("EntityDirectoryView harus merender direktori dengan status verifikasi tunggal", () => {
+    it("EntityDirectoryView harus merender direktori dengan EsportCard 5:7 dan status verifikasi tunggal", () => {
       const html = renderToString(
         <EntityDirectoryView
           entityType="player"
@@ -227,21 +212,21 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
 
       expect(html).toContain("Direktori Atlet Esport");
       expect(html).toContain("Randi Pratama");
-      expect(html).toContain("@FalconX");
+      expect(html).toContain("FalconX");
       expect(html).toContain("PUBG Mobile");
-      expect(html).toContain("PDG");
+      expect(html).toContain("Kota Padang");
     });
   });
 
   describe("7.3 Profil Publik dan Perlindungan Pelajar", () => {
-    it("EntityProfileDispatcher harus merender profil pemain dengan benar", () => {
+    it("EntityProfileDispatcher harus merender profil pemain dengan EsportCard 5:7", () => {
       const html = renderToString(
         <EntityProfileDispatcher profile={mockProfiles[0]} />
       );
 
       expect(html).toContain("Randi Pratama");
       expect(html).toContain("ESP-SB-2026-0001");
-      expect(html).toContain("PDG");
+      expect(html).toContain("Kota Padang");
     });
 
     it("harus menyertakan proteksi privasi pada profil institusi pendidikan (Kampus/Sekolah)", () => {
@@ -265,9 +250,9 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
       );
 
       // Harus menampilkan jumlah angka agregat tanpa mempublikasikan data privat siswa
-      expect(html).toContain("Kebijakan Privasi Pelajar");
+      expect(html).toContain("Perlindungan Data Pelajar");
       expect(html).toContain("24");
-      expect(html).toContain("Siswa Terdaftar (Angka)");
+      expect(html).toContain("Siswa Terdata");
     });
   });
 

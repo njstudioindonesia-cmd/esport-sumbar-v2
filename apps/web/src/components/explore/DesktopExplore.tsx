@@ -1,7 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import React, { useState, useMemo, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -9,13 +8,8 @@ import {
   X,
   LayoutGrid,
   List as ListIcon,
-  SlidersHorizontal,
   RotateCcw,
-  ShieldCheck,
   Award,
-  Sparkles,
-  MapPin,
-  ChevronRight,
   ExternalLink,
   Users,
   Trophy,
@@ -24,70 +18,85 @@ import {
   Building,
   GraduationCap,
   Flame,
+  Loader2,
+  AlertTriangle,
+  RefreshCw,
+  ShieldCheck,
 } from "lucide-react";
 import { CardVariantItem } from "@/types/card";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { EsportCard } from "@/components/card/EsportCard";
-import { GlassSurface } from "@/components/glass/GlassSurface";
-import { GlassCard } from "@/components/glass/GlassCard";
-import { GlassBadge, GlassStatusBadge, GlassRarityBadge } from "@/components/glass/GlassBadge";
-import { GlassButton } from "@/components/glass/GlassButton";
 
 export function DesktopExplore() {
   const searchParams = useSearchParams();
-  const initialTab = searchParams.get("tab");
+  const initialTab = searchParams.get("tab") || "all";
   const initialQuery = searchParams.get("q") || searchParams.get("search") || "";
+  const initialRegion = (searchParams.get("region") || "all").toUpperCase();
+  const initialGame = searchParams.get("game") || "all";
 
-  // State Filters
   const [searchQuery, setSearchQuery] = useState(initialQuery);
-  const [selectedEntity, setSelectedEntity] = useState<string>(initialTab || "all");
-  const [selectedGame, setSelectedGame] = useState<string>("all");
-  const [selectedRegion, setSelectedRegion] = useState<string>("all");
+  const [selectedEntity, setSelectedEntity] = useState<string>(initialTab);
+  const [selectedGame, setSelectedGame] = useState<string>(initialGame);
+  const [selectedRegion, setSelectedRegion] = useState<string>(
+    initialRegion === "ALL" ? "all" : initialRegion
+  );
   const [selectedVerif, setSelectedVerif] = useState<string>("all");
   const [selectedRarity, setSelectedRarity] = useState<string>("all");
   const [sortBy, setSortBy] = useState<"recent" | "rarity" | "name">("recent");
 
-  // View mode & mobile filter sheet
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
   const [previewCard, setPreviewCard] = useState<CardVariantItem | null>(null);
-  const [regionFilterSearch, setRegionFilterSearch] = useState("");
-  const [dbCards, setDbCards] = useState<CardVariantItem[] | null>(null);
 
-  // Fetch live profiles from Supabase API
-  useEffect(() => {
-    async function fetchLiveProfiles() {
-      try {
-        const res = await fetch("/api/profiles?limit=100");
-        if (res.ok) {
-          const json = await res.json();
-          if (json.profiles) {
-            setDbCards(json.profiles.map((p: any) => mapProfileToCardVariantItem(p)));
-          }
-        } else {
-          setDbCards([]);
-        }
-      } catch {
-        setDbCards([]);
+  const [dbCards, setDbCards] = useState<CardVariantItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  const fetchLiveProfiles = useCallback(async () => {
+    setIsLoading(true);
+    setFetchError(null);
+    try {
+      const res = await fetch("/api/profiles?limit=100", { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error("Gagal mengambil data direktori dari server.");
       }
+      const json = await res.json();
+      setDbCards((json.profiles || []).map((p: any) => mapProfileToCardVariantItem(p)));
+    } catch (err: any) {
+      setFetchError(err?.message || "Terjadi kendala jaringan saat memuat direktori.");
+      setDbCards([]);
+    } finally {
+      setIsLoading(false);
     }
-    fetchLiveProfiles();
   }, []);
 
-  // Sync initialTab and initialQuery if url changes
   useEffect(() => {
-    if (initialTab) {
-      setSelectedEntity(initialTab);
-    }
-    const qParam = searchParams.get("q") || searchParams.get("search");
-    if (qParam !== null) {
-      setSearchQuery(qParam);
-    }
-  }, [initialTab, searchParams]);
+    fetchLiveProfiles();
+  }, [fetchLiveProfiles]);
 
-  // Reset all filters
+  // Keep filters synced when URL params change (e.g. clicking region or game link)
+  useEffect(() => {
+    const tabParam = searchParams.get("tab");
+    const qParam = searchParams.get("q") || searchParams.get("search");
+    const regionParam = searchParams.get("region");
+    const gameParam = searchParams.get("game");
+
+    if (tabParam) setSelectedEntity(tabParam);
+    if (qParam !== null) setSearchQuery(qParam);
+    if (regionParam) setSelectedRegion(regionParam.toUpperCase());
+    if (gameParam) {
+      const matchedGame = OFFICIAL_GAMES.find(
+        (g) =>
+          g.id.toLowerCase() === gameParam.toLowerCase() ||
+          g.slug.toLowerCase() === gameParam.toLowerCase() ||
+          g.name.toLowerCase() === gameParam.toLowerCase()
+      );
+      setSelectedGame(matchedGame ? matchedGame.name : gameParam);
+    }
+  }, [searchParams]);
+
   const handleResetFilters = () => {
     setSearchQuery("");
     setSelectedEntity("all");
@@ -106,25 +115,19 @@ export function DesktopExplore() {
     selectedVerif !== "all" ||
     selectedRarity !== "all";
 
-  // Filtered Cards calculation
   const filteredCards = useMemo(() => {
-    const list = (dbCards !== null ? dbCards : []).filter((card) => {
-      // Entity filter
+    const list = dbCards.filter((card) => {
       if (selectedEntity !== "all" && card.type !== selectedEntity) return false;
-      // Game filter
       if (selectedGame !== "all" && card.data.game !== selectedGame) return false;
-      // Region filter
-      if (selectedRegion !== "all" && card.data.region.code !== selectedRegion) return false;
-      // Single-tier verification filter
+      if (selectedRegion !== "all" && card.data.region.code.toUpperCase() !== selectedRegion.toUpperCase())
+        return false;
       if (selectedVerif !== "all") {
         if (selectedVerif === "verified" && card.verification !== "verified") return false;
         if (selectedVerif === "pending" && card.verification !== "reverify") return false;
         if (selectedVerif === "unverified" && card.verification === "verified") return false;
       }
-      // Rarity filter
       if (selectedRarity !== "all" && card.rarity !== selectedRarity) return false;
 
-      // Text Search
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const matchName = card.data.displayName.toLowerCase().includes(q);
@@ -134,11 +137,9 @@ export function DesktopExplore() {
         const matchEsportId = card.data.esportId.toLowerCase().includes(q);
         return matchName || matchIgn || matchGame || matchRegion || matchEsportId;
       }
-
       return true;
     });
 
-    // Sorting
     if (sortBy === "name") {
       list.sort((a, b) =>
         (a.data.ign || a.data.displayName).localeCompare(b.data.ign || b.data.displayName)
@@ -165,30 +166,17 @@ export function DesktopExplore() {
     sortBy,
   ]);
 
-  const filteredRegionsList = useMemo(() => {
-    if (!regionFilterSearch.trim()) return REGIONS_DETAIL;
-    return REGIONS_DETAIL.filter((r) =>
-      r.name.toLowerCase().includes(regionFilterSearch.toLowerCase())
-    );
-  }, [regionFilterSearch]);
-
   const getProfileSlug = (card: CardVariantItem) => {
-    const slug = card.slug || card.data.slug || (card.data.ign || card.data.displayName).toLowerCase().replace(/\s+/g, "-");
-    switch (card.type) {
-      case "player": return `/player/${slug}`;
-      case "coach": return `/coach/${slug}`;
-      case "team": return `/team/${slug}`;
-      case "community": return `/community/${slug}`;
-      case "venue": return `/venue/${slug}`;
-      case "campus": return `/campus/${slug}`;
-      case "school": return `/school/${slug}`;
-      default: return `/player/${slug}`;
-    }
+    const slug =
+      card.slug ||
+      card.data.slug ||
+      (card.data.ign || card.data.displayName).toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    return `/${card.type || "player"}/${slug}`;
   };
 
   const entityTabs = [
     { id: "all", label: "Semua", icon: Users },
-    { id: "player", label: "Pemain", icon: Gamepad2 },
+    { id: "player", label: "Atlet", icon: Gamepad2 },
     { id: "coach", label: "Pelatih", icon: Award },
     { id: "team", label: "Tim", icon: Trophy },
     { id: "community", label: "Komunitas", icon: Flame },
@@ -197,596 +185,574 @@ export function DesktopExplore() {
     { id: "school", label: "Sekolah", icon: Building },
   ];
 
-  return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
-      {/* 1. TOP LARGE LIQUID GLASS SEARCH BAR */}
-      <div className="max-w-2xl mx-auto mb-8 flex flex-col items-center">
-        <GlassSurface
-          variant="standard"
-          elevation="glass"
-          radius="full"
-          className="relative w-full p-1.5 flex items-center border-white/15 shadow-xl"
+  // Shared filter controls reused across Desktop Sidebar AND Mobile Filter Bottom Sheet (100% parity!)
+  const renderFilterFields = () => (
+    <div className="flex flex-col gap-5">
+      <div>
+        <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">Divisi Game</label>
+        <select
+          value={selectedGame}
+          onChange={(e) => setSelectedGame(e.target.value)}
+          className="w-full min-h-[42px] bg-[#14143A] border border-[#242456] text-xs text-white rounded-xl px-3 outline-none focus:border-[#D91147]"
         >
-          <Search className="w-5 h-5 text-[#FF1752] ml-3.5 shrink-0" />
+          <option value="all" className="bg-[#0C0C26]">
+            Semua Game
+          </option>
+          {OFFICIAL_GAMES.map((g) => (
+            <option key={g.id} value={g.name} className="bg-[#0C0C26]">
+              {g.name}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+          Wilayah Sumatera Barat (19)
+        </label>
+        <select
+          value={selectedRegion}
+          onChange={(e) => setSelectedRegion(e.target.value)}
+          className="w-full min-h-[42px] bg-[#14143A] border border-[#242456] text-xs text-white rounded-xl px-3 outline-none focus:border-[#D91147]"
+        >
+          <option value="all" className="bg-[#0C0C26]">
+            Semua Wilayah
+          </option>
+          {REGIONS_DETAIL.map((r) => (
+            <option key={r.code} value={r.code} className="bg-[#0C0C26]">
+              {r.name} ({r.code})
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div>
+        <span className="text-xs font-semibold text-[#C8CEEA] block mb-2">Status Verifikasi</span>
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: "all", label: "Semua" },
+            { id: "verified", label: "Terverifikasi" },
+            { id: "pending", label: "Telaah" },
+            { id: "unverified", label: "Belum" },
+          ].map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              onClick={() => setSelectedVerif(v.id)}
+              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                selectedVerif === v.id
+                  ? "bg-[#D4AF37] text-[#05051A]"
+                  : "bg-[#14143A] text-[#C8CEEA] border border-[#242456] hover:text-white"
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        <span className="text-xs font-semibold text-[#C8CEEA] block mb-2">Tier Kartu</span>
+        <div className="flex flex-wrap gap-1.5">
+          {[
+            { id: "all", label: "Semua" },
+            { id: "legend", label: "Legend" },
+            { id: "elite", label: "Elite" },
+            { id: "contender", label: "Contender" },
+            { id: "rookie", label: "Rookie" },
+          ].map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => setSelectedRarity(r.id)}
+              className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                selectedRarity === r.id
+                  ? "bg-[#D91147] text-white"
+                  : "bg-[#14143A] text-[#C8CEEA] border border-[#242456] hover:text-white"
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-24 lg:pb-14">
+      {/* Page Title & Inline Search Bar */}
+      <div className="max-w-3xl mx-auto text-center mb-8">
+        <span className="text-xs font-mono font-semibold uppercase tracking-widest text-[#FF4D79]">
+          Direktori Resmi 7 Entitas
+        </span>
+        <h1 className="font-heading text-3xl sm:text-4xl font-bold uppercase text-white mt-1 mb-5">
+          Jelajah Ekosistem Sumatera Barat
+        </h1>
+
+        {/* Clean Inline Flex Search Bar (Icon guaranteed inline left, never stacked above) */}
+        <div className="flex items-center w-full min-h-[48px] rounded-2xl bg-[#0C0C26] border border-[#242456] focus-within:border-[#D91147] px-3.5 gap-2.5 transition-colors">
+          <Search className="w-5 h-5 text-[#FF4D79] shrink-0" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Cari nama atlet, IGN, klub, nomor ESPORT ID, atau game..."
-            className="w-full bg-transparent px-3 py-2 text-sm text-white placeholder-white/40 focus:outline-none"
+            placeholder="Cari nama atlet, IGN, tim, komunitas, ESPORT ID, atau wilayah..."
+            aria-label="Cari profil ekosistem"
+            className="flex-1 min-w-0 bg-transparent py-2.5 text-sm text-white placeholder:text-[#8E97B4] focus:outline-none"
           />
           {searchQuery && (
             <button
+              type="button"
               onClick={() => setSearchQuery("")}
-              className="mr-3 text-white/50 hover:text-white transition-colors"
-              aria-label="Hapus pencarian"
+              className="w-8 h-8 rounded-lg flex items-center justify-center text-[#8E97B4] hover:text-white hover:bg-[#14143A] cursor-pointer shrink-0"
+              aria-label="Hapus kata kunci pencarian"
             >
               <X className="w-4 h-4" />
             </button>
           )}
-        </GlassSurface>
+        </div>
       </div>
 
-      {/* 2. 7-ENTITY SEGMENTED TABS */}
-      <div className="flex items-center justify-start sm:justify-center gap-1.5 mb-8 overflow-x-auto pb-2 scrollbar-none">
+      {/* 7-Entity Segmented Tabs */}
+      <div className="flex items-center justify-start sm:justify-center gap-2 mb-8 overflow-x-auto pb-2 scrollbar-none">
         {entityTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = selectedEntity === tab.id;
           return (
             <button
               key={tab.id}
+              type="button"
               onClick={() => setSelectedEntity(tab.id)}
-              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-heading font-black uppercase tracking-wider transition-all whitespace-nowrap ${
+              className={`min-h-[42px] flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                 isActive
-                  ? "bg-[#FF1752] text-white shadow-md shadow-[#FF1752]/20 border border-white/20"
-                  : "bg-white/[0.05] text-white/60 hover:text-white hover:bg-white/[0.08] border border-white/[0.08]"
+                  ? "bg-[#D91147] text-white"
+                  : "bg-[#0C0C26] text-[#C8CEEA] hover:text-white hover:bg-[#14143A] border border-[#242456]"
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
+              <Icon className="w-4 h-4 shrink-0" />
               <span>{tab.label}</span>
             </button>
           );
         })}
       </div>
 
-      {/* MOBILE FILTER TRIGGER BUTTON (< 1024px) */}
-      <div className="flex lg:hidden items-center justify-between mb-6">
+      {/* Mobile Result Count + Filter & View Controls */}
+      <div className="flex lg:hidden items-center justify-between gap-3 mb-5">
         <div className="flex items-center gap-2">
-          <span className="font-heading font-black text-sm uppercase text-white">
-            {filteredCards.length} Profil Terdata
+          <span className="font-heading text-base font-bold uppercase text-white">
+            {isLoading ? "Memuat..." : `${filteredCards.length} Profil`}
           </span>
           {hasActiveFilters && (
-            <span className="text-[10px] font-mono text-[#FF4D77] bg-[#FF1752]/10 px-2 py-0.5 rounded-full border border-[#FF1752]/30">
-              Filter Aktif
+            <span className="px-2 py-0.5 rounded bg-[#14143A] border border-[#D91147]/40 text-xs font-mono text-[#FF4D79]">
+              Aktif
             </span>
           )}
         </div>
 
-        <GlassButton
-          variant="secondary"
-          size="sm"
+        <button
+          type="button"
           onClick={() => setMobileFilterOpen(true)}
-          className="font-mono text-xs flex items-center gap-1.5"
+          className="min-h-[42px] px-4 py-2 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-xs font-semibold text-white inline-flex items-center gap-2 cursor-pointer"
         >
-          <Filter className="w-3.5 h-3.5 text-[#FF1752]" />
-          <span>Filter &amp; Opsi</span>
-        </GlassButton>
+          <Filter className="w-4 h-4 text-[#FF4D79]" />
+          <span>Filter &amp; Urutkan</span>
+        </button>
       </div>
 
-      {/* MAIN TWO-COLUMN LAYOUT (DESKTOP) / STACK (MOBILE) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        {/* LEFT COLUMN: FILTERS SIDEBAR (3 COLS ON DESKTOP, HIDDEN ON MOBILE) */}
-        <aside className="hidden lg:block lg:col-span-3 space-y-6">
-          <GlassSurface
-            variant="standard"
-            elevation="glass"
-            radius="2xl"
-            className="p-5 space-y-6 border-white/10"
-          >
-            <div className="flex items-center justify-between pb-3 border-b border-white/10">
-              <span className="text-xs font-heading font-black uppercase tracking-wider text-white">
+      {/* Main Grid: Desktop Sidebar + Results */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 items-start">
+        <aside className="hidden lg:block lg:col-span-3">
+          <div className="p-5 rounded-2xl bg-[#0C0C26] border border-[#242456]">
+            <div className="flex items-center justify-between pb-3.5 mb-5 border-b border-[#242456]">
+              <span className="font-heading text-base font-bold uppercase text-white">
                 Filter Pencarian
               </span>
               {hasActiveFilters && (
                 <button
+                  type="button"
                   onClick={handleResetFilters}
-                  className="text-[10px] font-mono text-[#FF4D77] hover:underline flex items-center gap-1"
+                  className="text-xs font-semibold text-[#FF4D79] hover:text-white inline-flex items-center gap-1 cursor-pointer"
                 >
-                  <RotateCcw className="w-3 h-3" />
+                  <RotateCcw className="w-3.5 h-3.5" />
                   <span>Reset</span>
                 </button>
               )}
             </div>
-
-            {/* GAME FILTER */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-heading font-bold uppercase text-white/50 tracking-wider">
-                Divisi Game
-              </label>
-              <select
-                value={selectedGame}
-                onChange={(e) => setSelectedGame(e.target.value)}
-                className="w-full bg-white/[0.06] border border-white/10 text-xs text-white rounded-xl px-3 py-2 outline-none focus:border-[#FF1752]/50"
-              >
-                <option value="all" className="bg-[#0A0D15]">Semua Game</option>
-                {OFFICIAL_GAMES.map((g) => (
-                  <option key={g.id} value={g.name} className="bg-[#0A0D15]">
-                    {g.shortName}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* REGION FILTER */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-heading font-bold uppercase text-white/50 tracking-wider">
-                Wilayah Geografis (19)
-              </label>
-              <select
-                value={selectedRegion}
-                onChange={(e) => setSelectedRegion(e.target.value)}
-                className="w-full bg-white/[0.06] border border-white/10 text-xs text-white rounded-xl px-3 py-2 outline-none focus:border-[#FF1752]/50"
-              >
-                <option value="all" className="bg-[#0A0D15]">Semua Wilayah</option>
-                {REGIONS_DETAIL.map((r) => (
-                  <option key={r.code} value={r.code} className="bg-[#0A0D15]">
-                    {r.name} ({r.code})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* VERIFICATION FILTER */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-heading font-bold uppercase text-white/50 tracking-wider">
-                Verifikasi Standar
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { id: "all", label: "Semua" },
-                  { id: "verified", label: "Terverifikasi" },
-                  { id: "pending", label: "Menunggu" },
-                  { id: "unverified", label: "Belum" },
-                ].map((v) => (
-                  <button
-                    key={v.id}
-                    onClick={() => setSelectedVerif(v.id)}
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold transition-all ${
-                      selectedVerif === v.id
-                        ? "bg-[#D4AF37] text-black shadow-sm"
-                        : "bg-white/[0.05] text-white/60 hover:text-white border border-white/10"
-                    }`}
-                  >
-                    {v.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* RARITY TIER FILTER */}
-            <div className="space-y-2">
-              <label className="text-[11px] font-heading font-bold uppercase text-white/50 tracking-wider">
-                Tier Rarity
-              </label>
-              <div className="flex flex-wrap gap-1.5">
-                {[
-                  { id: "all", label: "Semua" },
-                  { id: "legend", label: "Legend" },
-                  { id: "elite", label: "Elite" },
-                  { id: "contender", label: "Contender" },
-                  { id: "rookie", label: "Rookie" },
-                ].map((r) => (
-                  <button
-                    key={r.id}
-                    onClick={() => setSelectedRarity(r.id)}
-                    className={`px-2.5 py-1 rounded-full text-[10px] font-mono font-bold transition-all ${
-                      selectedRarity === r.id
-                        ? "bg-[#FF1752] text-white shadow-sm"
-                        : "bg-white/[0.05] text-white/60 hover:text-white border border-white/10"
-                    }`}
-                  >
-                    {r.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </GlassSurface>
+            {renderFilterFields()}
+          </div>
         </aside>
 
-        {/* RIGHT COLUMN: RESULTS AREA (9 COLS ON DESKTOP, 12 ON MOBILE) */}
-        <section className="col-span-1 lg:col-span-9 space-y-6">
-          {/* HEADER BAR: RESULT COUNT, SORT, VIEW TOGGLE (DESKTOP) */}
-          <GlassSurface
-            variant="standard"
-            elevation="glass"
-            radius="2xl"
-            className="hidden lg:flex items-center justify-between p-4 border-white/10"
-          >
-            <div className="flex items-center gap-3">
-              <span className="font-heading font-black text-sm uppercase text-white">
-                {filteredCards.length} Profil Terdata
+        <section className="col-span-1 lg:col-span-9 flex flex-col gap-5">
+          {/* Desktop Toolbar */}
+          <div className="hidden lg:flex items-center justify-between p-4 rounded-2xl bg-[#0C0C26] border border-[#242456]">
+            <div className="flex items-center gap-2.5">
+              <span className="font-heading text-base font-bold uppercase text-white">
+                {isLoading ? "Memuat direktori..." : `${filteredCards.length} Profil Terdata`}
               </span>
               {hasActiveFilters && (
-                <span className="text-[10px] font-mono text-[#FF4D77] bg-[#FF1752]/10 px-2 py-0.5 rounded-full border border-[#FF1752]/30">
+                <span className="px-2.5 py-0.5 rounded bg-[#14143A] border border-[#D91147]/40 text-xs font-mono text-[#FF4D79]">
                   Filter Aktif
                 </span>
               )}
             </div>
 
-            <div className="flex items-center gap-4">
-              {/* SORT CONTROL */}
-              <div className="flex items-center bg-black/40 border border-white/10 rounded-full p-0.5 text-xs">
-                <button
-                  onClick={() => setSortBy("recent")}
-                  className={`px-3 py-1 rounded-full transition-all ${
-                    sortBy === "recent"
-                      ? "bg-white/15 text-white font-bold"
-                      : "text-white/50 hover:text-white"
-                  }`}
-                >
-                  Terbaru
-                </button>
-                <button
-                  onClick={() => setSortBy("rarity")}
-                  className={`px-3 py-1 rounded-full transition-all ${
-                    sortBy === "rarity"
-                      ? "bg-white/15 text-white font-bold"
-                      : "text-white/50 hover:text-white"
-                  }`}
-                >
-                  Rarity
-                </button>
-                <button
-                  onClick={() => setSortBy("name")}
-                  className={`px-3 py-1 rounded-full transition-all ${
-                    sortBy === "name"
-                      ? "bg-white/15 text-white font-bold"
-                      : "text-white/50 hover:text-white"
-                  }`}
-                >
-                  Nama
-                </button>
+            <div className="flex items-center gap-3">
+              <div className="flex items-center bg-[#05051A] border border-[#242456] rounded-xl p-1 text-xs">
+                {(
+                  [
+                    { id: "recent", label: "Terbaru" },
+                    { id: "rarity", label: "Tier" },
+                    { id: "name", label: "Nama" },
+                  ] as const
+                ).map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setSortBy(s.id)}
+                    className={`min-h-[34px] px-3 rounded-lg font-semibold transition-colors cursor-pointer ${
+                      sortBy === s.id
+                        ? "bg-[#14143A] text-white"
+                        : "text-[#8E97B4] hover:text-white"
+                    }`}
+                  >
+                    {s.label}
+                  </button>
+                ))}
               </div>
 
-              {/* VIEW MODE TOGGLE */}
-              <div className="flex items-center bg-black/40 border border-white/10 rounded-full p-0.5 text-white/50">
+              <div className="flex items-center bg-[#05051A] border border-[#242456] rounded-xl p-1">
                 <button
+                  type="button"
                   onClick={() => setViewMode("grid")}
-                  className={`p-1.5 rounded-full transition-all ${
-                    viewMode === "grid" ? "bg-[#FF1752] text-white" : "hover:text-white"
-                  }`}
-                  title="Tampilan Kartu"
                   aria-label="Tampilan Kartu"
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                    viewMode === "grid"
+                      ? "bg-[#D91147] text-white"
+                      : "text-[#8E97B4] hover:text-white"
+                  }`}
                 >
                   <LayoutGrid className="w-4 h-4" />
                 </button>
                 <button
+                  type="button"
                   onClick={() => setViewMode("table")}
-                  className={`p-1.5 rounded-full transition-all ${
-                    viewMode === "table" ? "bg-[#FF1752] text-white" : "hover:text-white"
-                  }`}
-                  title="Tampilan Tabel"
                   aria-label="Tampilan Tabel"
+                  className={`w-9 h-9 rounded-lg flex items-center justify-center transition-colors cursor-pointer ${
+                    viewMode === "table"
+                      ? "bg-[#D91147] text-white"
+                      : "text-[#8E97B4] hover:text-white"
+                  }`}
                 >
                   <ListIcon className="w-4 h-4" />
                 </button>
               </div>
             </div>
-          </GlassSurface>
+          </div>
 
-          {/* EMPTY STATE */}
-          {filteredCards.length === 0 && (
-            <GlassSurface
-              variant="subtle"
-              elevation="flat"
-              radius="2xl"
-              className="p-14 text-center flex flex-col items-center border-white/10"
-            >
-              <div className="w-14 h-14 rounded-2xl bg-white/[0.05] border border-white/10 flex items-center justify-center text-white/40 mb-3">
-                <Search className="w-7 h-7" />
-              </div>
-              <h3 className="text-base font-heading font-black uppercase text-white">
-                Tidak Ada Profil Ditemukan
-              </h3>
-              <p className="text-xs text-white/50 mt-1 max-w-sm">
-                Coba sesuaikan kata kunci pencarian atau reset pilihan filter.
-              </p>
-              <GlassButton
-                variant="primary"
-                size="sm"
-                onClick={handleResetFilters}
-                className="mt-5 text-xs font-heading font-black uppercase"
-              >
-                Reset Filter
-              </GlassButton>
-            </GlassSurface>
-          )}
-
-          {/* VIEW 1: GRID MODE */}
-          {viewMode === "grid" && filteredCards.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6">
-              {filteredCards.map((card) => (
+          {/* 1. LOADING STATE */}
+          {isLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6 justify-items-center">
+              {[1, 2, 3, 4, 5, 6].map((n) => (
                 <div
-                  key={card.id}
-                  className="group flex flex-col items-center transition-all duration-300 hover:-translate-y-1"
+                  key={n}
+                  className="w-[250px] aspect-[5/7] rounded-2xl bg-[#0C0C26] border border-[#242456] animate-pulse flex items-center justify-center"
                 >
+                  <Loader2 className="w-6 h-6 animate-spin text-[#8E97B4]/40" />
+                </div>
+              ))}
+            </div>
+          ) : fetchError ? (
+            /* 2. ERROR STATE */
+            <div className="p-10 rounded-2xl bg-[#0C0C26] border border-[#F04438]/40 text-center flex flex-col items-center gap-3">
+              <AlertTriangle className="w-8 h-8 text-[#F87171]" />
+              <h3 className="font-heading text-xl font-bold uppercase text-white">
+                Gagal Memuat Direktori
+              </h3>
+              <p className="text-xs text-[#8E97B4] max-w-md">{fetchError}</p>
+              <button
+                type="button"
+                onClick={fetchLiveProfiles}
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2 mt-2 cursor-pointer"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>Muat Ulang</span>
+              </button>
+            </div>
+          ) : filteredCards.length === 0 ? (
+            /* 3. EMPTY STATE */
+            <div className="p-12 rounded-2xl bg-[#0C0C26] border border-[#242456] text-center flex flex-col items-center gap-3">
+              <Search className="w-8 h-8 text-[#8E97B4]" />
+              <h3 className="font-heading text-xl font-bold uppercase text-white">
+                Tidak Ada Profil yang Cocok
+              </h3>
+              <p className="text-xs text-[#8E97B4] max-w-sm">
+                Ubah kata kunci pencarian atau atur ulang filter wilayah, game, dan status.
+              </p>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold mt-2 cursor-pointer"
+                >
+                  Reset Semua Filter
+                </button>
+              )}
+            </div>
+          ) : viewMode === "grid" ? (
+            /* 4A. GRID VIEW (Consistent 5:7 EsportCard) */
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-6 justify-items-center">
+              {filteredCards.map((card) => (
+                <div key={card.id} className="w-[250px] flex flex-col items-center gap-2">
                   <EsportCard
                     type={card.type}
                     rarity={card.rarity}
                     verification={card.verification}
                     data={card.data}
-                    size="fluid"
+                    size="sm"
                     interactive={true}
-                    enableGyroscope={false}
-                    onClick={() => setPreviewCard(card)}
                   />
-                  <div className="mt-2.5 flex items-center justify-between w-full max-w-[280px] px-2 text-xs">
+                  <div className="w-full flex items-center justify-between gap-2 px-1">
                     <Link
                       href={getProfileSlug(card)}
-                      className="font-heading font-bold text-white hover:text-pink-300 transition-colors truncate max-w-[170px]"
+                      className="text-xs font-bold text-white hover:text-[#FF4D79] truncate transition-colors"
                     >
                       {card.data.ign || card.data.displayName}
                     </Link>
                     <button
                       type="button"
                       onClick={() => setPreviewCard(card)}
-                      className="text-[10px] font-mono text-[#D4AF37] hover:text-amber-300 flex items-center gap-0.5 group-hover:translate-x-0.5 transition-transform py-1 px-1.5 rounded cursor-pointer"
+                      className="text-xs font-mono text-[#D4AF37] hover:text-white shrink-0 cursor-pointer"
                     >
-                      Lihat →
+                      Ringkasan
                     </button>
                   </div>
                 </div>
               ))}
             </div>
-          )}
-
-          {/* VIEW 2: TABLE MODE */}
-          {viewMode === "table" && filteredCards.length > 0 && (
-            <GlassSurface
-              variant="standard"
-              elevation="glass"
-              radius="2xl"
-              className="border-white/10 overflow-x-auto"
-            >
-              <table className="w-full text-left text-xs min-w-[600px]">
-                <thead className="bg-black/40 border-b border-white/10 text-white/50 font-mono text-[11px] uppercase tracking-wider">
+          ) : (
+            /* 4B. TABLE VIEW */
+            <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-x-auto">
+              <table className="w-full text-left text-xs min-w-[640px]">
+                <thead className="bg-[#14143A] border-b border-[#242456] text-[#C8CEEA] font-mono uppercase">
                   <tr>
-                    <th className="py-3 px-4">Profil / Atlet</th>
-                    <th className="py-3 px-4">Game &amp; Peran</th>
-                    <th className="py-3 px-4">Wilayah</th>
-                    <th className="py-3 px-4">Tier Rarity</th>
-                    <th className="py-3 px-4">Verifikasi</th>
-                    <th className="py-3 px-4 text-right">Aksi</th>
+                    <th className="py-3.5 px-4">Profil / Entitas</th>
+                    <th className="py-3.5 px-4">Game &amp; Peran</th>
+                    <th className="py-3.5 px-4">Wilayah</th>
+                    <th className="py-3.5 px-4">Status</th>
+                    <th className="py-3.5 px-4 text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-white/[0.04]">
+                <tbody className="divide-y divide-[#242456]">
                   {filteredCards.map((card) => (
                     <tr
                       key={card.id}
-                      className="hover:bg-white/[0.04] transition-colors cursor-pointer group"
                       onClick={() => setPreviewCard(card)}
+                      className="hover:bg-[#14143A]/60 transition-colors cursor-pointer"
                     >
-                      <td className="py-3 px-4">
+                      <td className="py-3.5 px-4">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/10 flex items-center justify-center font-heading font-black text-pink-300 text-xs shrink-0">
-                            {(card.data.ign || card.data.displayName).slice(0, 2).toUpperCase()}
-                          </div>
-                          <div>
-                            <span className="font-heading font-bold text-white group-hover:text-pink-300 block truncate max-w-[140px]">
-                              {card.data.ign || card.data.displayName}
-                            </span>
-                            <span className="text-[10px] text-white/40 font-mono">
-                              {card.data.displayName}
-                            </span>
-                          </div>
+                          <span className="font-bold text-white">
+                            {card.data.ign || card.data.displayName}
+                          </span>
+                          {card.verification === "verified" && (
+                            <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                          )}
                         </div>
+                        <span className="text-xs font-mono text-[#8E97B4]">
+                          {card.data.esportId}
+                        </span>
                       </td>
-                      <td className="py-3 px-4">
-                        <span className="font-bold text-white/90 block">{card.data.game}</span>
-                        <span className="text-[10px] text-white/50">{card.data.role || "Member"}</span>
+                      <td className="py-3.5 px-4">
+                        <span className="font-semibold text-white block">{card.data.game}</span>
+                        <span className="text-xs text-[#8E97B4]">{card.data.role || card.type}</span>
                       </td>
-                      <td className="py-3 px-4 font-mono text-white/70">
-                        {card.data.region.name}
+                      <td className="py-3.5 px-4 text-[#C8CEEA]">{card.data.region.name}</td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`px-2.5 py-1 rounded-full text-xs font-mono ${
+                            card.verification === "verified"
+                              ? "bg-[#1D1A12] border border-[#D4AF37]/60 text-[#D4AF37]"
+                              : "bg-[#14143A] border border-[#242456] text-[#8E97B4]"
+                          }`}
+                        >
+                          {card.verification === "verified" ? "Terverifikasi" : "Terdaftar"}
+                        </span>
                       </td>
-                      <td className="py-3 px-4">
-                        <GlassRarityBadge tier={card.rarity} size="sm" />
-                      </td>
-                      <td className="py-3 px-4">
-                        <GlassStatusBadge
-                          status={card.verification === "verified" ? "verified" : card.verification === "regional" ? "verified" : "unregistered"}
-                          size="sm"
-                        />
-                      </td>
-                      <td className="py-3 px-4 text-right">
+                      <td className="py-3.5 px-4 text-right">
                         <Link
                           href={getProfileSlug(card)}
                           onClick={(e) => e.stopPropagation()}
-                          className="px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-[#FF1752] hover:text-white border border-white/10 text-[10px] font-heading font-bold uppercase tracking-wider text-white/70 transition-all inline-flex items-center gap-1"
+                          className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#14143A] hover:bg-[#D91147] border border-[#242456] text-xs font-semibold text-white inline-flex items-center gap-1 transition-colors"
                         >
                           <span>Buka</span>
-                          <ExternalLink className="w-3 h-3" />
+                          <ExternalLink className="w-3.5 h-3.5" />
                         </Link>
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </GlassSurface>
+            </div>
           )}
         </section>
       </div>
 
-      {/* QUICK PREVIEW DRAWER (BOTH MOBILE & DESKTOP) */}
-      <AnimatePresence>
-        {previewCard && (
-          <div className="fixed inset-0 z-50 flex justify-end">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setPreviewCard(null)}
-              className="absolute inset-0 bg-black/70 backdrop-blur-sm"
-            />
+      {/* Quick Preview Drawer */}
+      {previewCard && (
+        <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
+          <div className="fixed inset-0 bg-[#05051A]/80" onClick={() => setPreviewCard(null)} />
+          <div className="relative z-10 w-full max-w-md bg-[#0C0C26] border-l border-[#242456] h-full shadow-2xl flex flex-col p-6 overflow-y-auto">
+            <div className="flex items-center justify-between pb-4 border-b border-[#242456] mb-6">
+              <span className="text-xs font-mono font-bold text-[#D4AF37] uppercase">
+                Pratinjau Kartu Digital
+              </span>
+              <button
+                type="button"
+                onClick={() => setPreviewCard(null)}
+                aria-label="Tutup pratinjau"
+                className="w-9 h-9 rounded-lg bg-[#14143A] flex items-center justify-center text-[#C8CEEA] hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-            <motion.div
-              initial={{ x: "100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "100%" }}
-              transition={{ type: "spring", damping: 25, stiffness: 280 }}
-              className="relative z-20 w-full max-w-md bg-[#0A0D15] border-l border-white/15 h-full shadow-2xl flex flex-col p-6 overflow-y-auto"
-            >
-              <div className="flex items-center justify-between pb-4 border-b border-white/10 mb-6">
-                <span className="text-xs font-mono text-[#D4AF37] font-bold">
-                  Pratinjau Kartu Digital
+            <div className="flex justify-center mb-6">
+              <EsportCard
+                type={previewCard.type}
+                rarity={previewCard.rarity}
+                verification={previewCard.verification}
+                data={previewCard.data}
+                size="md"
+                interactive={true}
+              />
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#14143A] border border-[#242456] space-y-2 text-xs mb-6">
+              <div className="flex justify-between">
+                <span className="text-[#8E97B4]">ESPORT ID</span>
+                <span className="font-mono text-[#D4AF37] font-bold">
+                  {previewCard.data.esportId}
                 </span>
-                <button
-                  onClick={() => setPreviewCard(null)}
-                  className="w-8 h-8 rounded-full bg-white/[0.05] hover:bg-white/10 flex items-center justify-center text-white/60 hover:text-white cursor-pointer"
-                  aria-label="Tutup pratinjau"
-                >
-                  <X className="w-4 h-4" />
-                </button>
               </div>
+              <div className="flex justify-between">
+                <span className="text-[#8E97B4]">Cabang Game</span>
+                <span className="font-semibold text-white">{previewCard.data.game}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#8E97B4]">Wilayah</span>
+                <span className="font-semibold text-white">
+                  {previewCard.data.region.name} ({previewCard.data.region.code})
+                </span>
+              </div>
+            </div>
 
-              <div className="flex justify-center mb-6">
-                <EsportCard
-                  type={previewCard.type}
-                  rarity={previewCard.rarity}
-                  verification={previewCard.verification}
-                  data={previewCard.data}
-                  size="mobile"
-                  interactive={true}
-                  enableGyroscope={true}
-                />
-              </div>
-
-              <div className="space-y-3 text-xs flex-1">
-                <GlassSurface variant="subtle" radius="xl" className="p-4 space-y-2 border-white/10">
-                  <div className="flex justify-between">
-                    <span className="text-white/50">ESPORT ID:</span>
-                    <span className="font-mono text-[#D4AF37] font-bold">
-                      {previewCard.data.esportId}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/50">Divisi Game:</span>
-                    <span className="font-bold text-white">{previewCard.data.game}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/50">Wilayah:</span>
-                    <span className="font-bold text-white">
-                      {previewCard.data.region.name} ({previewCard.data.region.code})
-                    </span>
-                  </div>
-                </GlassSurface>
-              </div>
-
-              <div className="pt-6 border-t border-white/10">
-                <Link
-                  href={getProfileSlug(previewCard)}
-                  onClick={() => setPreviewCard(null)}
-                  className="w-full h-11 min-h-[44px] px-4 rounded-2xl bg-gradient-to-r from-[#FF1752] to-[#FF4D77] hover:from-[#E01246] hover:to-[#FF3866] text-white font-heading font-black text-xs uppercase tracking-wider shadow-lg shadow-pink-500/25 border border-white/20 inline-flex items-center justify-center gap-2 transition-all active:scale-[0.97] select-none cursor-pointer"
-                >
-                  <span>Buka Profil Lengkap</span>
-                  <ExternalLink className="w-3.5 h-3.5 ml-1.5" />
-                </Link>
-              </div>
-            </motion.div>
+            <div className="mt-auto pt-4 border-t border-[#242456]">
+              <Link
+                href={getProfileSlug(previewCard)}
+                onClick={() => setPreviewCard(null)}
+                className="w-full min-h-[46px] px-4 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white font-bold text-xs uppercase tracking-wider inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>Buka Profil Lengkap</span>
+                <ExternalLink className="w-4 h-4" />
+              </Link>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
 
-      {/* MOBILE FILTER MODAL SHEET */}
-      <AnimatePresence>
-        {mobileFilterOpen && (
-          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center lg:hidden">
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setMobileFilterOpen(false)}
-              className="fixed inset-0 bg-black/80 backdrop-blur-sm"
-            />
+      {/* Mobile Full-Parity Filter Bottom Sheet */}
+      {mobileFilterOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center lg:hidden"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div
+            className="fixed inset-0 bg-[#05051A]/85"
+            onClick={() => setMobileFilterOpen(false)}
+          />
+          <div className="relative z-10 w-full max-w-lg bg-[#0C0C26] border-t sm:border border-[#242456] rounded-t-2xl sm:rounded-2xl p-6 max-h-[88vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between pb-3.5 mb-5 border-b border-[#242456]">
+              <span className="font-heading text-lg font-bold uppercase text-white">
+                Filter &amp; Tampilan
+              </span>
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen(false)}
+                aria-label="Tutup filter"
+                className="w-9 h-9 rounded-lg bg-[#14143A] flex items-center justify-center text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-            <motion.div
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ type: "spring", damping: 25, stiffness: 280 }}
-              className="relative w-full max-w-lg bg-[#0A0D15] border-t sm:border border-white/15 rounded-t-3xl sm:rounded-3xl p-6 shadow-2xl z-10 max-h-[85vh] overflow-y-auto"
-            >
-              <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-4">
-                <span className="text-sm font-heading font-black uppercase text-white">
-                  Opsi Filter
-                </span>
+            <div className="flex flex-col gap-5">
+              {renderFilterFields()}
+
+              {/* Mobile Sort + View Toggle Parity */}
+              <div className="grid grid-cols-2 gap-3 pt-2 border-t border-[#242456]">
+                <div>
+                  <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                    Urutkan
+                  </label>
+                  <select
+                    value={sortBy}
+                    onChange={(e) => setSortBy(e.target.value as any)}
+                    className="w-full min-h-[42px] bg-[#14143A] border border-[#242456] text-xs text-white rounded-xl px-3 outline-none"
+                  >
+                    <option value="recent">Terbaru</option>
+                    <option value="rarity">Tier Tertinggi</option>
+                    <option value="name">Nama (A-Z)</option>
+                  </select>
+                </div>
+                <div>
+                  <span className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                    Mode Tampilan
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5 bg-[#05051A] p-1 rounded-xl border border-[#242456]">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("grid")}
+                      className={`min-h-[34px] rounded-lg text-xs font-semibold cursor-pointer ${
+                        viewMode === "grid" ? "bg-[#D91147] text-white" : "text-[#8E97B4]"
+                      }`}
+                    >
+                      Kartu
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode("table")}
+                      className={`min-h-[34px] rounded-lg text-xs font-semibold cursor-pointer ${
+                        viewMode === "table" ? "bg-[#D91147] text-white" : "text-[#8E97B4]"
+                      }`}
+                    >
+                      Tabel
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-[#242456] flex gap-3">
                 <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="flex-1 min-h-[44px] rounded-xl bg-[#14143A] border border-[#242456] text-xs font-semibold text-[#C8CEEA] cursor-pointer"
+                >
+                  Reset
+                </button>
+                <button
+                  type="button"
                   onClick={() => setMobileFilterOpen(false)}
-                  className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white"
-                  aria-label="Tutup filter"
+                  className="flex-1 min-h-[44px] rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-xs font-bold text-white cursor-pointer"
                 >
-                  <X className="w-4 h-4" />
+                  Terapkan ({filteredCards.length})
                 </button>
               </div>
-
-              <div className="space-y-4">
-                {/* GAME */}
-                <div>
-                  <label className="text-xs font-mono text-white/50 block mb-1">Divisi Game</label>
-                  <select
-                    value={selectedGame}
-                    onChange={(e) => setSelectedGame(e.target.value)}
-                    className="w-full bg-white/[0.06] border border-white/10 text-xs text-white rounded-xl px-3 py-2.5 outline-none"
-                  >
-                    <option value="all" className="bg-[#0A0D15]">Semua Game</option>
-                    {OFFICIAL_GAMES.map((g) => (
-                      <option key={g.id} value={g.name} className="bg-[#0A0D15]">
-                        {g.shortName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* REGION */}
-                <div>
-                  <label className="text-xs font-mono text-white/50 block mb-1">Wilayah Geografis</label>
-                  <select
-                    value={selectedRegion}
-                    onChange={(e) => setSelectedRegion(e.target.value)}
-                    className="w-full bg-white/[0.06] border border-white/10 text-xs text-white rounded-xl px-3 py-2.5 outline-none"
-                  >
-                    <option value="all" className="bg-[#0A0D15]">Semua Wilayah (19)</option>
-                    {REGIONS_DETAIL.map((r) => (
-                      <option key={r.code} value={r.code} className="bg-[#0A0D15]">
-                        {r.name} ({r.code})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* ACTIONS */}
-                <div className="pt-4 flex gap-3">
-                  <GlassButton
-                    variant="secondary"
-                    size="md"
-                    onClick={handleResetFilters}
-                    className="flex-1 font-mono text-xs"
-                  >
-                    Reset
-                  </GlassButton>
-                  <GlassButton
-                    variant="primary"
-                    size="md"
-                    onClick={() => setMobileFilterOpen(false)}
-                    className="flex-1 font-mono text-xs font-bold"
-                  >
-                    Terapkan ({filteredCards.length})
-                  </GlassButton>
-                </div>
-              </div>
-            </motion.div>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
     </div>
   );
 }

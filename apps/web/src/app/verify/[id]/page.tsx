@@ -3,12 +3,17 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
-import { ShieldCheck, CheckCircle2, AlertCircle, ArrowLeft, ExternalLink, Calendar, MapPin, Gamepad2, User } from "lucide-react";
+import {
+  ShieldCheck,
+  AlertCircle,
+  ArrowLeft,
+  ExternalLink,
+  Calendar,
+  MapPin,
+  Gamepad2,
+  User,
+} from "lucide-react";
 import { getPublicProfileBySlug } from "@/lib/services/public-profiles";
-import { GlassSurface } from "@/components/glass/GlassSurface";
-import { GlassCard } from "@/components/glass/GlassCard";
-import { GlassButton } from "@/components/glass/GlassButton";
-import { GlassStatusBadge, GlassRarityBadge } from "@/components/glass/GlassBadge";
 
 export const instant = false;
 
@@ -19,8 +24,8 @@ interface VerifyPageProps {
 export async function generateMetadata({ params }: VerifyPageProps): Promise<Metadata> {
   const { id } = await params;
   return {
-    title: `Verifikasi Identitas: ${id} — ESPORT SUMBAR`,
-    description: `Pemeriksaan keabsahan kartu identitas digital dan lencana verifikasi ${id} pada sistem ESPORT SUMBAR.`,
+    title: `Verifikasi Identitas: ${id} | ESPORT SUMBAR`,
+    description: `Pemeriksaan keabsahan kartu identitas digital ${id} pada pangkalan data resmi ESPORT SUMBAR.`,
   };
 }
 
@@ -28,160 +33,169 @@ export default async function VerifyPage({ params }: VerifyPageProps) {
   const { id } = await params;
   const profile = await getPublicProfileBySlug(id);
 
-  const isValid = Boolean(profile);
   const isVerified = profile?.verificationStatus === "verified";
-  const badgeNo = profile?.verifiedBadgeNo || `ESP-SB-VER-2026-${(profile?.id || "0001").slice(-4).toUpperCase()}`;
+  // NEVER fabricate a fake badge number when DB has none
+  const badgeNo = isVerified ? profile?.verifiedBadgeNo || null : null;
 
   return (
-    <div className="min-h-screen bg-[var(--bg-base)] text-white flex flex-col selection:bg-[#FF1752]/30 selection:text-white">
+    <div className="min-h-screen bg-[#05051A] text-[#F5F7FF] flex flex-col">
       <Navbar />
 
-      <main className="flex-1 pt-24 pb-20 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto w-full">
-        {/* Navigation Back */}
+      <main className="flex-1 py-10 pb-24 lg:pb-16 px-4 sm:px-6 lg:px-8 max-w-3xl mx-auto w-full">
         <div className="mb-6">
           <Link
-            href="/explore"
-            className="inline-flex items-center gap-1.5 text-xs font-mono text-white/50 hover:text-white transition-colors"
+            href="/verify"
+            className="inline-flex items-center gap-1.5 text-xs font-mono text-[#8E97B4] hover:text-white transition-colors"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Direktori</span>
+            <span>Periksa ESPORT ID Lain</span>
           </Link>
         </div>
 
-        {/* Verification Card Box */}
-        <GlassSurface
-          variant="elevated"
-          elevation="overlay"
-          radius="3xl"
-          specular={true}
-          className="overflow-hidden border-white/15 shadow-2xl"
-        >
-          {/* Header Banner */}
-          <div className={`p-6 sm:p-8 border-b ${isVerified ? "bg-emerald-500/15 border-emerald-500/30" : "bg-amber-500/15 border-amber-500/30"}`}>
-            <div className="flex items-start justify-between gap-4">
+        <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-hidden shadow-xl">
+          <div
+            className={`p-6 sm:p-8 border-b ${
+              isVerified
+                ? "bg-[#1D1A12] border-[#D4AF37]/40"
+                : "bg-[#14143A] border-[#242456]"
+            }`}
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex items-center gap-3.5">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${isVerified ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40" : "bg-amber-500/20 text-amber-400 border border-amber-500/40"}`}>
-                  {isVerified ? <ShieldCheck className="w-7 h-7" /> : <AlertCircle className="w-7 h-7" />}
+                <div
+                  className={`w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border ${
+                    isVerified
+                      ? "bg-[#0C0C26] text-[#D4AF37] border-[#D4AF37]/60"
+                      : "bg-[#0C0C26] text-[#8E97B4] border-[#242456]"
+                  }`}
+                >
+                  {isVerified ? (
+                    <ShieldCheck className="w-7 h-7" />
+                  ) : (
+                    <AlertCircle className="w-7 h-7" />
+                  )}
                 </div>
                 <div>
-                  <span className="text-xs font-mono uppercase tracking-wider text-white/50 block">
-                    Hasil Pindaian QR Verifikasi
+                  <span className="text-xs font-mono uppercase tracking-wider text-[#8E97B4] block">
+                    Hasil Pemeriksaan Keaslian
                   </span>
-                  <h1 className="text-xl sm:text-2xl font-heading font-black text-white uppercase">
-                    {isVerified ? "Identitas Terverifikasi" : "Profil Terdaftar Mandiri"}
+                  <h1 className="font-heading text-2xl sm:text-3xl font-bold text-white uppercase">
+                    {!profile
+                      ? "Identitas Tidak Ditemukan"
+                      : isVerified
+                      ? "Identitas Terverifikasi Resmi"
+                      : "Terdaftar (Belum Terverifikasi)"}
                   </h1>
                 </div>
               </div>
 
-              <div className="px-3 py-1 rounded-full text-[10px] font-mono font-bold uppercase shrink-0 border bg-white/10 border-white/15 text-white/80">
-                {profile ? profile.entityType.toUpperCase() : "TIDAK DITEMUKAN"}
-              </div>
+              <span className="px-3 py-1 rounded-lg text-xs font-mono font-bold uppercase bg-[#05051A] border border-[#242456] text-[#C8CEEA]">
+                {profile ? profile.entityType : "TIDAK VALID"}
+              </span>
             </div>
           </div>
 
-          {/* Body Content */}
           {profile ? (
             <div className="p-6 sm:p-8 flex flex-col gap-6">
-              {/* Profile Main Overview */}
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-white/[0.08]">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-[#242456]">
                 <div>
                   <span className="text-xs font-mono text-[#D4AF37] block mb-1">
                     {profile.esportId}
                   </span>
-                  <div className="text-2xl font-heading font-black text-white">
+                  <div className="font-heading text-3xl font-bold text-white uppercase">
                     {profile.displayName}
                   </div>
                   {profile.ign && (
-                    <div className="text-sm font-mono text-white/60 mt-0.5">
+                    <div className="text-sm font-mono text-[#C8CEEA] mt-0.5">
                       IGN: <span className="text-white font-semibold">{profile.ign}</span>
                     </div>
                   )}
                 </div>
 
-                {isVerified && (
-                  <GlassSurface variant="subtle" radius="xl" className="p-3 px-4 text-right border-white/10">
-                    <span className="text-[10px] font-mono text-[#D4AF37] uppercase tracking-wider block">
-                      Nomor Registrasi Lencana
+                {badgeNo && (
+                  <div className="p-3.5 rounded-xl bg-[#14143A] border border-[#D4AF37]/50 text-left sm:text-right">
+                    <span className="text-xs font-mono text-[#D4AF37] uppercase block">
+                      Nomor Lencana Resmi
                     </span>
                     <span className="text-sm font-mono font-bold text-white block mt-0.5">
                       {badgeNo}
                     </span>
-                  </GlassSurface>
+                  </div>
                 )}
               </div>
 
-              {/* Detail Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
-                <GlassCard variant="standard" elevation="glass" radius="xl" className="p-4 flex items-center gap-3">
-                  <MapPin className="w-4 h-4 text-[#FF1752] shrink-0" />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="p-4 rounded-xl bg-[#14143A] border border-[#242456] flex items-center gap-3">
+                  <MapPin className="w-4 h-4 text-[#FF4D79] shrink-0" />
                   <div>
-                    <span className="text-[10px] text-white/50 block">Wilayah Domisili</span>
-                    <span className="text-white font-semibold">{profile.regionName}</span>
+                    <span className="font-mono text-[#8E97B4] block">Wilayah</span>
+                    <span className="text-white font-semibold text-sm">{profile.regionName}</span>
                   </div>
-                </GlassCard>
-
-                <GlassCard variant="standard" elevation="glass" radius="xl" className="p-4 flex items-center gap-3">
+                </div>
+                <div className="p-4 rounded-xl bg-[#14143A] border border-[#242456] flex items-center gap-3">
                   <Gamepad2 className="w-4 h-4 text-[#D4AF37] shrink-0" />
                   <div>
-                    <span className="text-[10px] text-white/50 block">Game Utama</span>
-                    <span className="text-white font-semibold">{profile.mainGameName || "Multi-Gaming"}</span>
-                  </div>
-                </GlassCard>
-
-                <GlassCard variant="standard" elevation="glass" radius="xl" className="p-4 flex items-center gap-3">
-                  <User className="w-4 h-4 text-sky-400 shrink-0" />
-                  <div>
-                    <span className="text-[10px] text-white/50 block">Tier Kelayakan</span>
-                    <span className="text-white font-semibold uppercase">{profile.rarityTier || "Rookie"}</span>
-                  </div>
-                </GlassCard>
-
-                <GlassCard variant="standard" elevation="glass" radius="xl" className="p-4 flex items-center gap-3">
-                  <Calendar className="w-4 h-4 text-emerald-400 shrink-0" />
-                  <div>
-                    <span className="text-[10px] text-white/50 block">Status Lencana</span>
-                    <span className={isVerified ? "text-emerald-400 font-semibold" : "text-amber-400 font-semibold"}>
-                      {isVerified ? "Aktif (Standar Tunggal)" : "Belum Diverifikasi"}
+                    <span className="font-mono text-[#8E97B4] block">Cabang Game</span>
+                    <span className="text-white font-semibold text-sm">
+                      {profile.mainGameName || "Multi-Game"}
                     </span>
                   </div>
-                </GlassCard>
+                </div>
+                <div className="p-4 rounded-xl bg-[#14143A] border border-[#242456] flex items-center gap-3">
+                  <User className="w-4 h-4 text-[#C8CEEA] shrink-0" />
+                  <div>
+                    <span className="font-mono text-[#8E97B4] block">Tier Kartu</span>
+                    <span className="text-white font-semibold text-sm uppercase">
+                      {profile.rarityTier || "Rookie"}
+                    </span>
+                  </div>
+                </div>
+                <div className="p-4 rounded-xl bg-[#14143A] border border-[#242456] flex items-center gap-3">
+                  <Calendar className="w-4 h-4 text-[#2BB673] shrink-0" />
+                  <div>
+                    <span className="font-mono text-[#8E97B4] block">Status Verifikasi</span>
+                    <span
+                      className={`font-semibold text-sm ${
+                        isVerified ? "text-[#2BB673]" : "text-[#D4AF37]"
+                      }`}
+                    >
+                      {isVerified ? "Terverifikasi Aktif" : "Belum Terverifikasi"}
+                    </span>
+                  </div>
+                </div>
               </div>
 
-              {/* Action Buttons */}
-              <div className="pt-2 flex flex-col sm:flex-row items-center gap-3">
+              <div className="pt-2 flex flex-wrap items-center gap-3">
                 <Link
                   href={`/${profile.entityType}/${profile.slug}`}
-                  className="w-full sm:w-auto"
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors"
                 >
-                  <GlassButton variant="primary" size="md" className="w-full sm:w-auto text-xs font-heading font-black uppercase tracking-wider">
-                    <span>Buka Profil Publik Lengkap</span>
-                    <ExternalLink className="w-3.5 h-3.5 ml-1.5" />
-                  </GlassButton>
+                  <span>Buka Profil Publik</span>
+                  <ExternalLink className="w-4 h-4" />
                 </Link>
-
                 <Link
                   href="/verification-standard"
-                  className="w-full sm:w-auto"
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
                 >
-                  <GlassButton variant="secondary" size="md" className="w-full sm:w-auto font-mono text-xs">
-                    <span>Pelajari Standar Verifikasi</span>
-                  </GlassButton>
+                  <span>Standar Verifikasi</span>
                 </Link>
               </div>
             </div>
           ) : (
-            <div className="p-8 text-center flex flex-col items-center gap-4">
-              <p className="text-sm text-white/60 max-w-md">
-                Kode identitas atau lencana <span className="font-mono text-white font-bold">{id}</span> tidak ditemukan dalam basis data direktori aktif ESPORT SUMBAR.
+            <div className="p-10 text-center flex flex-col items-center gap-4">
+              <p className="text-sm text-[#C8CEEA] max-w-md leading-relaxed">
+                Kode <strong className="font-mono text-white">{decodeURIComponent(id)}</strong>{" "}
+                tidak ditemukan dalam pangkalan data aktif ESPORT SUMBAR.
               </p>
-              <Link href="/explore">
-                <GlassButton variant="primary" size="sm">
-                  Jelajahi Direktori
-                </GlassButton>
+              <Link
+                href="/explore"
+                className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2"
+              >
+                <span>Jelajahi Direktori</span>
               </Link>
             </div>
           )}
-        </GlassSurface>
+        </div>
       </main>
 
       <Footer />

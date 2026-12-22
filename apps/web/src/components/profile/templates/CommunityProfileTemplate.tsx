@@ -1,210 +1,208 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
-import {
-  Users,
-  Calendar,
-  MapPin,
-  Gamepad2,
-  ExternalLink,
-  Image as ImageIcon,
-  CheckCircle2,
-  X,
-  MessageCircle,
-} from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import { SharedProfileActions, VerificationStatusBadge } from "./SharedProfileHeader";
-import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { ProfileEcosystemSection } from "@/components/profile/ProfileEcosystemSection";
+import { ConnectEntityButton } from "@/components/ecosystem/ConnectEntityButton";
+import { EsportCard } from "@/components/card/EsportCard";
+import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 
 export function CommunityProfileTemplate({ profile }: { profile: UnifiedProfileDetail }) {
-  const [activeTab, setActiveTab] = useState<"about" | "ecosystem" | "gallery">("about");
+  const [activeTab, setActiveTab] = useState<"ecosystem" | "about" | "gallery">("ecosystem");
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
 
-  const { attributes, gallery = [], relations = [] } = profile;
-  const communityMembers = profile.groupedRelations?.anggota ||
-    relations.filter((r) => (r.roleInRelation === "member" || r.targetProfile?.entityType === "player") && (r.status === "active" || r.status === "approved"));
-  const estimatedMembers = typeof attributes.estimated_members === "number" ? attributes.estimated_members : communityMembers.length;
-  const foundedYear = attributes.founded_year || null;
-  const activityFrequency = attributes.activity_frequency || "mingguan";
+  const { attributes, gallery = [] } = profile;
+  const card = mapProfileToCardVariantItem(profile);
+  const allRelations = Object.values(profile.groupedRelations || {}).flat();
+  const communityMembers = (profile.groupedRelations?.anggota || []).filter(
+    (r) => r.otherProfile.entityType === "player"
+  );
+  const memberCount =
+    typeof attributes.estimated_members === "number"
+      ? attributes.estimated_members
+      : communityMembers.length;
+  const foundedYear = attributes.founded_year || "-";
+  const activityFrequency = attributes.activity_frequency || "Rutin";
   const groupLink = attributes.public_group_link;
 
   return (
     <div className="w-full flex flex-col gap-8">
-      {/* 1. BANNER COVER LEBAR + LOGO KOMUNITAS */}
-      <div className="relative w-full rounded-3xl overflow-hidden border border-white/[0.08] bg-[#0E121B] shadow-2xl">
-        {/* Banner Cover */}
-        <div className="w-full h-44 sm:h-56 bg-gradient-to-r from-emerald-950 via-[#122019] to-[#0A0C13] relative">
-          {profile.coverUrl && (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img src={profile.coverUrl} alt="Cover Komunitas" className="w-full h-full object-cover opacity-50" />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0E121B] via-transparent to-transparent" />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        <div className="lg:col-span-4 flex flex-col items-center">
+          <div className="p-4 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col items-center">
+            <EsportCard
+              type={card.type}
+              rarity={card.rarity}
+              verification={card.verification}
+              data={card.data}
+              size="md"
+              interactive={true}
+            />
+          </div>
         </div>
 
-        {/* Info Header Bar */}
-        <div className="px-6 sm:px-8 pb-6 pt-0 relative flex flex-col sm:flex-row items-center sm:items-end justify-between gap-4 -mt-14 sm:-mt-16">
-          <div className="flex flex-col sm:flex-row items-center sm:items-end gap-4 text-center sm:text-left">
-            <div className="w-24 h-24 rounded-2xl overflow-hidden border-2 border-emerald-500/50 shadow-2xl bg-[#081F15] shrink-0">
-              {profile.avatarUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img src={profile.avatarUrl} alt={profile.displayName} className="w-full h-full object-cover" />
-              ) : (
-                <InitialsAvatar name={profile.displayName} entityType="community" size="full" />
-              )}
+        <div className="lg:col-span-8 flex flex-col gap-6">
+          <div className="p-6 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col gap-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-1 rounded-lg bg-[#14143A] border border-[#242456] text-xs font-mono font-bold text-[#FF4D79] uppercase">
+                Komunitas
+              </span>
+              <span className="text-xs font-mono text-[#8E97B4]">{profile.esportId}</span>
+              <VerificationStatusBadge
+                status={profile.verificationStatus}
+                badgeNo={profile.verifiedBadgeNo}
+              />
             </div>
 
             <div>
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1">
-                <span className="text-xs font-mono text-white/50">{profile.esportId}</span>
-                <VerificationStatusBadge status={profile.verificationStatus} badgeNo={profile.verifiedBadgeNo} />
-              </div>
-              <h1 className="text-2xl font-heading font-black text-white">{profile.displayName}</h1>
-              <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-1">
-                <p className="text-xs font-mono text-emerald-400">Komunitas Wilayah {profile.regionName}</p>
-                <span className="text-white/30">•</span>
-                <p className="text-xs font-mono text-[#D4AF37] font-semibold">
-                  Fokus: {profile.mainGameName || profile.attributes?.primary_game || "Multi-Game"}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {groupLink && (
-              <a
-                href={groupLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="px-3.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-mono flex items-center gap-1.5 hover:bg-emerald-500/30 transition-colors"
-              >
-                <MessageCircle className="w-3.5 h-3.5" />
-                <span>Grup Komunitas</span>
-              </a>
-            )}
-            <SharedProfileActions profile={profile} isOwner={profile.isOwner} />
-          </div>
-        </div>
-      </div>
-
-      {/* 2. BARIS ANGKA BESAR KOMUNITAS */}
-      <div className="grid grid-cols-3 gap-3">
-        <div className="p-4 rounded-2xl bg-[#12151F] border border-white/[0.06] text-center">
-          <div className="text-2xl font-heading font-black text-emerald-400">{estimatedMembers}+</div>
-          <div className="text-[10px] font-mono text-white/40 uppercase mt-0.5">Anggota Aktif</div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[#12151F] border border-white/[0.06] text-center">
-          <div className="text-2xl font-heading font-black text-white">{foundedYear}</div>
-          <div className="text-[10px] font-mono text-white/40 uppercase mt-0.5">Tahun Berdiri</div>
-        </div>
-
-        <div className="p-4 rounded-2xl bg-[#12151F] border border-white/[0.06] text-center">
-          <div className="text-2xl font-heading font-black text-[#D4AF37] capitalize">{activityFrequency}</div>
-          <div className="text-[10px] font-mono text-white/40 uppercase mt-0.5">Frekuensi Giat</div>
-        </div>
-      </div>
-
-      {/* 3. TABS: TENTANG | EKOSISTEM | GALERI (MAKS 8) */}
-      <div className="flex items-center gap-2 border-b border-white/[0.08] overflow-x-auto">
-        {[
-          { id: "about", label: "Tentang Komunitas" },
-          {
-            id: "ecosystem",
-            label: `Ekosistem (${Object.values(profile.groupedRelations || {}).flat().length || profile.relations?.length || 0})`,
-          },
-          { id: "gallery", label: `Galeri Foto (${gallery.length}/8)` },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id as any)}
-            className={`px-4 py-2.5 text-xs font-heading font-black tracking-wider uppercase transition-all relative shrink-0 ${
-              activeTab === tab.id ? "text-emerald-400" : "text-white/50 hover:text-white"
-            }`}
-          >
-            <span>{tab.label}</span>
-            {activeTab === tab.id && <span className="absolute bottom-0 inset-x-0 h-0.5 bg-emerald-400" />}
-          </button>
-        ))}
-      </div>
-
-      {/* 4. ISI TAB */}
-      <div>
-        {activeTab === "about" && (
-          <div className="p-6 rounded-2xl bg-[#12151F] border border-white/[0.06] flex flex-col gap-4 text-xs text-white/70">
-            <div>
-              <span className="font-semibold text-white block mb-1">Deskripsi Komunitas:</span>
-              <p className="leading-relaxed">
-                {profile.bio || "Komunitas esport penggerak kegiatan mabar, turnamen mingguan, dan wadah silaturahmi pelaku esport di Sumatera Barat."}
+              <h1 className="font-heading text-3xl sm:text-4xl font-bold uppercase text-white tracking-tight">
+                {profile.displayName}
+              </h1>
+              <p className="text-xs font-mono text-[#C8CEEA] mt-1">
+                Wilayah {profile.regionName} • Fokus:{" "}
+                <strong className="text-white">
+                  {profile.mainGameName || attributes.primary_game || "Multi-Game"}
+                </strong>
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-white/[0.08]">
-              <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.04]">
-                <span className="text-[10px] font-mono text-white/40 block uppercase">Game Fokus Utama</span>
-                <span className="font-semibold text-white text-xs mt-0.5 block">
-                  {profile.mainGameName || profile.attributes?.primary_game || "Multi-Platform"}
-                </span>
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#242456]">
+              <div className="flex flex-wrap items-center gap-2">
+                <ConnectEntityButton targetProfile={profile} isOwner={profile.isOwner} />
+                {groupLink && (
+                  <a
+                    href={groupLink}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#14143A] border border-[#242456] hover:bg-[#1D1D4A] text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4 text-[#2BB673]" />
+                    <span>Grup Komunitas</span>
+                  </a>
+                )}
               </div>
-              <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.04]">
-                <span className="text-[10px] font-mono text-white/40 block uppercase">Cakupan Wilayah</span>
-                <span className="font-semibold text-white text-xs mt-0.5 block">
-                  {profile.attributes?.coverage_area || profile.regionName || "-"}
-                </span>
-              </div>
-              <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.04]">
-                <span className="text-[10px] font-mono text-white/40 block uppercase">Ketua / Koordinator</span>
-                <span className="font-semibold text-white text-xs mt-0.5 block">
-                  {profile.attributes?.manager_name || "-"}
-                </span>
-              </div>
+              <SharedProfileActions profile={profile} isOwner={profile.isOwner} />
             </div>
           </div>
-        )}
 
-        {activeTab === "ecosystem" && (
-          <ProfileEcosystemSection profile={profile} isOwner={profile.isOwner} />
-        )}
-
-        {activeTab === "gallery" && (
-          <div>
-            {gallery.length > 0 ? (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {gallery.map((photo) => (
-                  <div
-                    key={photo.id}
-                    onClick={() => setSelectedPhoto(photo.url)}
-                    className="relative aspect-video rounded-xl overflow-hidden border border-white/10 cursor-pointer group"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={photo.url} alt={photo.caption || "Galeri"} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
-                    {photo.caption && (
-                      <div className="absolute inset-x-0 bottom-0 p-1.5 bg-black/70 text-[9px] text-white truncate">
-                        {photo.caption}
-                      </div>
-                    )}
-                  </div>
-                ))}
+          <div className="grid grid-cols-3 gap-3">
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-center">
+              <div className="font-heading text-3xl font-bold text-white">{memberCount}</div>
+              <div className="text-xs font-mono text-[#8E97B4] mt-1">Anggota Terhubung</div>
+            </div>
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-center">
+              <div className="font-heading text-3xl font-bold text-white">{foundedYear}</div>
+              <div className="text-xs font-mono text-[#8E97B4] mt-1">Tahun Berdiri</div>
+            </div>
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-center">
+              <div className="font-heading text-2xl font-bold text-[#D4AF37] capitalize">
+                {activityFrequency}
               </div>
-            ) : (
-              <div className="py-8 text-center text-xs text-white/40 bg-white/[0.02] rounded-2xl border border-white/[0.04]">
-                Belum ada foto kegiatan di galeri.
+              <div className="text-xs font-mono text-[#8E97B4] mt-1">Agenda Rutin</div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 border-b border-[#242456] overflow-x-auto">
+            {(
+              [
+                { id: "ecosystem", label: `Ekosistem (${allRelations.length})` },
+                { id: "about", label: "Tentang Komunitas" },
+                { id: "gallery", label: `Galeri (${gallery.length})` },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`min-h-[44px] px-4 py-2 text-xs font-bold uppercase tracking-wider border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === tab.id
+                    ? "border-[#D91147] text-white"
+                    : "border-transparent text-[#8E97B4] hover:text-white"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div>
+            {activeTab === "ecosystem" && (
+              <ProfileEcosystemSection profile={profile} isOwner={profile.isOwner} />
+            )}
+
+            {activeTab === "about" && (
+              <div className="p-6 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col gap-4 text-sm text-[#C8CEEA]">
+                <p className="leading-relaxed">
+                  {profile.bio ||
+                    "Komunitas esport penggerak kegiatan mabar, turnamen lokal, dan pembinaan ekosistem Sumatera Barat."}
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-3 border-t border-[#242456] text-xs">
+                  <div className="p-3 rounded-xl bg-[#14143A] border border-[#242456]">
+                    <span className="font-mono text-[#8E97B4] block">Game Fokus</span>
+                    <span className="font-bold text-white mt-0.5 block">
+                      {profile.mainGameName || attributes.primary_game || "Multi-Platform"}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#14143A] border border-[#242456]">
+                    <span className="font-mono text-[#8E97B4] block">Cakupan Wilayah</span>
+                    <span className="font-bold text-white mt-0.5 block">
+                      {attributes.coverage_area || profile.regionName}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-[#14143A] border border-[#242456]">
+                    <span className="font-mono text-[#8E97B4] block">Koordinator</span>
+                    <span className="font-bold text-white mt-0.5 block">
+                      {attributes.manager_name || "-"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === "gallery" && (
+              <div>
+                {gallery.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    {gallery.map((photo) => (
+                      <button
+                        key={photo.id}
+                        type="button"
+                        onClick={() => setSelectedPhoto(photo.url)}
+                        className="relative aspect-video rounded-xl overflow-hidden border border-[#242456] cursor-pointer"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={photo.url}
+                          alt={photo.caption || "Galeri komunitas"}
+                          className="w-full h-full object-cover"
+                        />
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-8 rounded-2xl bg-[#0C0C26] border border-[#242456] text-center text-xs text-[#8E97B4]">
+                    Belum ada dokumentasi foto kegiatan di galeri.
+                  </div>
+                )}
               </div>
             )}
           </div>
-        )}
+        </div>
       </div>
 
-      {/* LIGHTBOX MODAL */}
       {selectedPhoto && (
         <div
           onClick={() => setSelectedPhoto(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/90 backdrop-blur-md cursor-pointer"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05051A]/90 cursor-pointer"
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={selectedPhoto} alt="Enlarged" className="max-w-full max-h-[85vh] rounded-2xl shadow-2xl object-contain" />
+          <img
+            src={selectedPhoto}
+            alt="Dokumentasi"
+            className="max-w-full max-h-[85vh] rounded-2xl object-contain"
+          />
         </div>
       )}
     </div>

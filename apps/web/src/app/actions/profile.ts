@@ -1,10 +1,15 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import type { EntityType, RarityTier } from "@/lib/supabase/database.types";
 import { calculateCompletenessScore, calculateRarityTier } from "@/lib/entities";
 import { OFFICIAL_GAMES } from "@/data/games";
+import { REGIONS } from "@esport-sumbar/contracts";
+import {
+  PERSONAL_ENTITY_TYPES,
+  getProfileManagerRole,
+} from "@/lib/services/managed-profiles";
 
 export interface CreateProfileInput {
   entityType: EntityType;
@@ -74,7 +79,11 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       }
     }
 
-    // 0. Penegakan Aturan V3: Periksa Peran Admin & 1 Akun 1 Profil
+    // 0. Penegakan Aturan V3:
+    // - Admin platform dilarang memiliki profil entitas
+    // - Maksimal 1 Profil Pribadi (player/coach) per akun
+    // - Akun tetap boleh membuat profil Organisasi (team, community, venue, campus, school) dengan hak Co-Manager
+    const isPersonalEntity = PERSONAL_ENTITY_TYPES.includes(input.entityType);
     if (accountId && !accountId.startsWith("00000000")) {
       const { data: accountData } = await supabase
         .from("accounts")
@@ -89,19 +98,36 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
         };
       }
 
-      const { data: existingProfile } = await supabase
-        .from("profiles")
-        .select("id, esport_id")
-        .eq("account_id", accountId)
-        .maybeSingle();
+      if (isPersonalEntity) {
+        const { data: existingPersonal } = await supabase
+          .from("profiles")
+          .select("id, esport_id, entity_type")
+          .eq("account_id", accountId)
+          .in("entity_type", ["player", "coach"])
+          .eq("is_published", true)
+          .maybeSingle();
 
-      if (existingProfile) {
-        return {
-          success: false,
-          error: "Sesuai aturan ketat 1 akun 1 profil (V3), akun Anda telah memiliki profil terdaftar.",
-          profileId: existingProfile.id,
-          esportId: existingProfile.esport_id,
-        };
+        if (existingPersonal) {
+          return {
+            success: false,
+            error:
+              "Akun Anda sudah memiliki profil pribadi (Atlet/Pelatih). Untuk mendaftarkan Tim, Komunitas, Venue, Kampus, atau Sekolah, pilih tipe entitas organisasi.",
+            profileId: existingPersonal.id,
+            esportId: existingPersonal.esport_id,
+          };
+        }
+      }
+
+      // Bersihkan draf belum terbit lama dengan entity_type sama agar tidak memicu konflik unik
+      try {
+        await supabase
+          .from("profiles")
+          .delete()
+          .eq("account_id", accountId)
+          .eq("entity_type", input.entityType)
+          .eq("is_published", false);
+      } catch {
+        // Non-blocking
       }
     }
 
@@ -330,7 +356,29 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       .single();
 
     if (profileError) {
+      if ((profileError as any).code === "23505" && !isPersonalEntity) {
+        return {
+          success: false,
+          error:
+            "Basis data masih membatasi 1 profil per akun. Jalankan migrasi SQL terbaru (20261222000002_w2_ecosystem_bidirectional_and_comanager.sql) agar satu akun dapat mengelola profil organisasi.",
+        };
+      }
       return { success: false, error: profileError.message };
+    }
+
+    // 5b. Daftarkan pembuat sebagai owner di tabel profile_managers (graceful sebelum migrasi)
+    try {
+      const admin = createAdminClient();
+      await (admin as any).from("profile_managers").upsert(
+        {
+          profile_id: profileRecord.id,
+          account_id: accountId,
+          role: "owner",
+        },
+        { onConflict: "profile_id,account_id" }
+      );
+    } catch {
+      // Ignored if profile_managers not yet migrated
     }
 
     // 6. Simpan data pribadi & kontak ke profile_private (Perlindungan Data Pribadi)
@@ -381,8 +429,11 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       // Ignored if table not ready
     }
 
+    revalidatePath("/");
     revalidatePath("/me/cards");
+    revalidatePath("/me/ecosystem");
     revalidatePath("/explore");
+    revalidatePath(`/${input.entityType}/${profileRecord.slug}`);
     return {
       success: true,
       message: "Profil dan Kartu Digital ESPORT ID berhasil diterbitkan!",
@@ -408,31 +459,43 @@ export async function updatePrivacySettingsAction(
       return { success: false, error: "Akses ditolak: Anda harus masuk ke akun Anda." };
     }
 
-    // Verifikasi Kepemilikan Profil (Mencegah IDOR)
-    const { data: profileData, error: profileFetchError } = await supabase
-      .from("profiles")
-      .select("account_id")
-      .eq("id", profileId)
-      .single();
-
-    if (profileData && profileData.account_id !== authData.user.id) {
-      return { success: false, error: "Akses ditolak: Anda bukan pemilik profil ini." };
+    // Verifikasi Kepemilikan atau Hak Co-Manager (Mencegah IDOR)
+    const managerRole = await getProfileManagerRole(authData.user.id, profileId);
+    if (!managerRole) {
+      return { success: false, error: "Akses ditolak: Anda bukan pemilik atau pengurus profil ini." };
     }
 
-    const { error } = await supabase
+    const admin = createAdminClient();
+    const { data: targetMeta } = await admin
+      .from("profiles")
+      .select("entity_type, slug, attributes")
+      .eq("id", profileId)
+      .maybeSingle();
+
+    const mergedAttrs = {
+      ...((targetMeta?.attributes as Record<string, unknown>) || {}),
+      hide_contact: visibility.hide_contact ?? !(visibility.email || visibility.phone),
+      hide_exact_location: visibility.hide_exact_location ?? true,
+      allow_search_indexing: visibility.allow_search_indexing ?? true,
+    };
+
+    const { error } = await admin
       .from("profiles")
       .update({
         visibility_jsonb: visibility as any,
+        attributes: mergedAttrs as any,
         updated_at: new Date().toISOString(),
       })
-      .eq("id", profileId)
-      .eq("account_id", authData.user.id); // Guard klausa akun pemilik
+      .eq("id", profileId);
 
     if (error) {
       return { success: false, error: error.message };
     }
 
     revalidatePath("/me/privacy");
+    if (targetMeta?.entity_type && targetMeta?.slug) {
+      revalidatePath(`/${targetMeta.entity_type}/${targetMeta.slug}`);
+    }
     return { success: true, message: "Pengaturan privasi data berhasil diperbarui." };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : "Gagal memperbarui pengaturan privasi";
@@ -527,19 +590,21 @@ export async function updateProfileAction(
       return { success: false, error: "Akses ditolak: Anda harus masuk ke akun Anda." };
     }
 
-    // 1. Ambil data profil lama untuk memvalidasi kepemilikan dan field kunci
-    const { data: existing, error: fetchErr } = await supabase
+    // 1. Validasi kepemilikan atau hak Co-Manager
+    const managerRole = await getProfileManagerRole(userId, profileId);
+    if (!managerRole) {
+      return { success: false, error: "Akses ditolak: Anda bukan pemilik atau pengurus profil ini." };
+    }
+
+    const admin = createAdminClient();
+    const { data: existing, error: fetchErr } = await admin
       .from("profiles")
-      .select("id, account_id, display_name, ign, verification_status, attributes")
+      .select("id, account_id, entity_type, slug, region_id, display_name, ign, verification_status, attributes")
       .eq("id", profileId)
       .single();
 
     if (fetchErr || !existing) {
       return { success: false, error: "Profil tidak ditemukan." };
-    }
-
-    if (existing.account_id !== userId) {
-      return { success: false, error: "Akses ditolak: Anda bukan pemilik profil ini." };
     }
 
     // 2. Cek apakah field identitas kunci diubah saat sudah verified
@@ -677,11 +742,26 @@ export async function updateProfileAction(
       profileUpdates.main_game_id = updatedGameId;
     }
 
-    const { error: updateErr } = await supabase
+    // Resolusi perubahan domisili region_id dari region_code
+    if (rawMeta.region_code) {
+      const rCode = String(rawMeta.region_code).trim().toUpperCase();
+      const matchedRegion = REGIONS.find((r) => r.code.toUpperCase() === rCode);
+      if (matchedRegion) {
+        const { data: dbRegion } = await admin
+          .from("regions")
+          .select("id")
+          .eq("code", matchedRegion.code)
+          .maybeSingle();
+        if (dbRegion?.id) {
+          profileUpdates.region_id = dbRegion.id;
+        }
+      }
+    }
+
+    const { error: updateErr } = await admin
       .from("profiles")
       .update(profileUpdates as any)
-      .eq("id", profileId)
-      .eq("account_id", userId);
+      .eq("id", profileId);
 
     if (updateErr) {
       return { success: false, error: updateErr.message };
@@ -689,10 +769,10 @@ export async function updateProfileAction(
 
     // 5. Update tabel profile_private
     try {
-      await supabase.from("profile_private").upsert(
+      await admin.from("profile_private").upsert(
         {
           profile_id: profileId,
-          account_id: userId,
+          account_id: existing.account_id,
           full_name: (rawMeta.full_name as string) || input.displayName.trim(),
           whatsapp_e164: (rawMeta.whatsapp as string) || (rawMeta.phone as string) || null,
           contact_email: (rawMeta.email as string) || null,
@@ -712,8 +792,11 @@ export async function updateProfileAction(
       // Ignored if table not migrated yet
     }
 
-    revalidatePath(`/profile/${profileId}`);
+    revalidatePath("/");
+    revalidatePath(`/profile/${existing.slug}`);
+    revalidatePath(`/${existing.entity_type}/${existing.slug}`);
     revalidatePath("/me/cards");
+    revalidatePath("/me/ecosystem");
     revalidatePath("/explore");
 
     return {

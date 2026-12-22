@@ -2,8 +2,6 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { motion, useMotionValue, useSpring, useTransform } from "framer-motion";
 import {
   Mail,
   Lock,
@@ -12,23 +10,15 @@ import {
   Check,
   AlertCircle,
   ShieldCheck,
-  ArrowLeft,
   Loader2,
-  Sparkles,
-  Trophy,
-  Gamepad2,
   Users,
-  Compass,
   CreditCard,
+  X,
 } from "lucide-react";
 import { signInAction, signUpAction, resetPasswordAction } from "@/app/actions/auth";
 import { createClient } from "@/lib/supabase/client";
-import { GlassSurface } from "@/components/glass/GlassSurface";
-import { GlassCard } from "@/components/glass/GlassCard";
-import { GlassButton } from "@/components/glass/GlassButton";
-import { GlassBadge } from "@/components/glass/GlassBadge";
 import { EsportCard } from "@/components/card/EsportCard";
-import { BrandWatermark } from "@/components/brand";
+import { BrandLogo } from "@/components/brand";
 
 interface UnifiedAuthViewProps {
   initialMode?: "login" | "register";
@@ -36,18 +26,25 @@ interface UnifiedAuthViewProps {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function getSafeRedirectPath(fallback: string): string {
+  if (typeof window === "undefined") return fallback;
+  const params = new URLSearchParams(window.location.search);
+  const raw = params.get("redirectTo") || params.get("redirect") || "";
+  if (raw.startsWith("/") && !raw.startsWith("//")) {
+    return raw;
+  }
+  return fallback;
+}
+
 export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps) {
-  const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">(initialMode);
 
-  // Form State
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [agreeTerms, setAgreeTerms] = useState(true);
-  const [rememberMe, setRememberMe] = useState(true);
+  // UU PDP Compliance: Consent checkbox MUST be unchecked by default!
+  const [agreeTerms, setAgreeTerms] = useState(false);
 
-  // Status
   const [isLoading, setIsLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [authSuccess, setAuthSuccess] = useState<string | null>(null);
@@ -56,7 +53,6 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
   const [resetEmail, setResetEmail] = useState("");
   const [resetSuccessMessage, setResetSuccessMessage] = useState<string | null>(null);
 
-  // Auto redirect if already signed in & URL error detection
   useEffect(() => {
     if (typeof window !== "undefined") {
       const hash = window.location.hash.startsWith("#") ? window.location.hash.substring(1) : "";
@@ -66,17 +62,18 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
       const queryError = searchParams.get("error");
 
       if (errorDesc) {
-        const decoded = decodeURIComponent(errorDesc.replace(/\+/g, " "));
-        setAuthError(decoded);
+        setAuthError(decodeURIComponent(errorDesc.replace(/\+/g, " ")));
       } else if (queryError === "auth_callback_failed") {
         setAuthError("Gagal menyelesaikan otentikasi. Silakan periksa kredensial atau coba lagi.");
       }
     }
 
     const supabase = createClient();
+    const redirectTarget = getSafeRedirectPath("/me/ecosystem");
+
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session?.user) {
-        window.location.href = "/dashboard";
+        window.location.href = redirectTarget;
       }
     });
 
@@ -84,7 +81,7 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
       if (session?.user && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) {
-        window.location.href = "/dashboard";
+        window.location.href = redirectTarget;
       }
     });
 
@@ -93,7 +90,6 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
     };
   }, []);
 
-  // Field validation status
   const isEmailValid = EMAIL_REGEX.test(email.trim());
   const hasUpperCase = /[A-Z]/.test(password);
   const hasNumber = /[0-9]/.test(password);
@@ -102,33 +98,6 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
   const isEmailTouched = email.length > 0;
   const isPasswordTouched = password.length > 0;
 
-  // 3D Tilt Card Motion Values for Desktop Side Panel
-  const mouseX = useMotionValue(0);
-  const mouseY = useMotionValue(0);
-
-  const rotateX = useSpring(useTransform(mouseY, [-200, 200], [10, -10]), {
-    stiffness: 150,
-    damping: 20,
-  });
-  const rotateY = useSpring(useTransform(mouseX, [-200, 200], [-10, 10]), {
-    stiffness: 150,
-    damping: 20,
-  });
-
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left - rect.width / 2;
-    const y = e.clientY - rect.top - rect.height / 2;
-    mouseX.set(x);
-    mouseY.set(y);
-  };
-
-  const handleMouseLeave = () => {
-    mouseX.set(0);
-    mouseY.set(0);
-  };
-
-  // Reset Password Handler (No email leak)
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!EMAIL_REGEX.test(resetEmail.trim())) {
@@ -143,19 +112,18 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
     setIsLoading(false);
     if (res.success) {
       setResetSuccessMessage(
-        res.message || "Jika email terdaftar, tautan pemulihan kata sandi telah dikirim ke email Anda."
+        res.message || "Jika email terdaftar, tautan pemulihan kata sandi telah dikirim."
       );
     } else {
       setAuthError(res.error || "Gagal memproses permintaan reset kata sandi.");
     }
   };
 
-  // Form Submit Handler
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
     if (!isEmailValid) {
-      setAuthError("Format email tidak valid.");
+      setAuthError("Format alamat email tidak valid.");
       return;
     }
 
@@ -163,13 +131,13 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
       setAuthError(
         mode === "register"
           ? "Kata sandi minimal 8 karakter, mengandung huruf kapital dan angka."
-          : "Kata sandi wajib diisi."
+          : "Kata sandi wajib diisi minimal 8 karakter."
       );
       return;
     }
 
     if (mode === "register" && !agreeTerms) {
-      setAuthError("Kamu wajib menyetujui Ketentuan Layanan.");
+      setAuthError("Anda wajib mencentang persetujuan Ketentuan Layanan dan Kebijakan Privasi UU PDP.");
       return;
     }
 
@@ -186,12 +154,10 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
         if (res.success) {
           if (res.needsConfirmation) {
             setNeedsEmailConfirmation(true);
-            setAuthSuccess(res.message || "Tautan konfirmasi telah dikirim ke email Anda.");
+            setAuthSuccess(res.message || "Tautan aktivasi telah dikirim ke email Anda.");
           } else {
             setAuthSuccess("Pendaftaran berhasil! Mengalihkan ke pembuatan kartu...");
-            setTimeout(() => {
-              window.location.href = "/onboarding";
-            }, 1200);
+            window.location.href = "/onboarding";
           }
         } else {
           setAuthError(res.error || "Pendaftaran gagal. Silakan coba kembali.");
@@ -199,149 +165,94 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
       } else {
         const res = await signInAction(formData);
         if (res.success) {
-          setAuthSuccess("Autentikasi berhasil! Mengalihkan...");
-          setTimeout(() => {
-            window.location.href = "/me";
-          }, 1000);
+          setAuthSuccess("Berhasil masuk! Mengalihkan...");
+          window.location.href = getSafeRedirectPath("/me/ecosystem");
         } else {
           setAuthError(res.error || "Email atau kata sandi tidak cocok.");
         }
       }
     } catch {
-      setAuthError("Terjadi kesalahan jaringan. Silakan periksa koneksi Anda.");
+      setAuthError("Terjadi kesalahan jaringan. Periksa koneksi internet Anda.");
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Official archetype preview card (Zero fake people, official brand template)
   const showcaseCard = {
-    id: "archetype-player",
     type: "player" as const,
     rarity: "elite" as const,
     verification: "verified" as const,
     data: {
-      displayName: "Atlet Esport Sumbar",
-      ign: "ATLET_SUMBAR",
+      slug: "contoh-kartu",
+      displayName: "Format Resmi ESPORT ID",
+      ign: "CONTOH KARTU",
       role: "Atlet Terdaftar",
-      game: "Esport Sumbar",
+      game: "Mobile Legends: Bang Bang",
       region: { name: "Sumatera Barat", code: "SB" },
-      esportId: "ESB-SB-PL-100001",
+      esportId: "ESB-SB-PL-000001",
       badgeNumber: "ESP-SB-VER-2026-0001",
       avatarUrl: undefined,
     },
   };
 
   return (
-    <div className="relative min-h-screen w-full flex items-center justify-center py-10 px-4 sm:px-6 lg:px-8 select-none">
-      {/* Background Ambience */}
-      <BrandWatermark opacity={0.03} size={640} position="center" />
-
-      {/* Main Container: Single Responsive Shell (Mobile full width card, Desktop 2-column) */}
-      <div className="relative z-10 w-full max-w-md lg:max-w-5xl mx-auto flex flex-col lg:flex-row items-stretch gap-6 lg:gap-8">
-        {/* ========================================================= */}
-        {/* DESKTOP SHOWCASE PANEL (Visible on lg+, hidden on mobile)  */}
-        {/* ========================================================= */}
-        <div className="hidden lg:flex flex-1 flex-col justify-between p-8 rounded-3xl bg-slate-900/40 border border-white/10 backdrop-blur-xl relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-72 h-72 bg-[#D4AF37]/10 rounded-full blur-3xl pointer-events-none" />
-
-          {/* Top Brand Identity */}
+    <div className="min-h-screen w-full bg-[#05051A] text-[#F5F7FF] flex items-center justify-center py-10 px-4 sm:px-6 lg:px-8">
+      <div className="w-full max-w-md lg:max-w-5xl mx-auto flex flex-col lg:flex-row items-stretch gap-6 lg:gap-8">
+        {/* Desktop Editorial Showcase Panel */}
+        <div className="hidden lg:flex flex-1 flex-col justify-between p-8 rounded-2xl bg-[#0C0C26] border border-[#242456]">
           <div className="flex items-center justify-between">
-            <Link href="/" className="flex items-center gap-2 group">
-              <div className="flex h-5 w-1.5 shrink-0 rounded-full overflow-hidden">
-                <span className="h-1/3 w-full bg-[#C8102E]" />
-                <span className="h-1/3 w-full bg-[#D4AF37]" />
-                <span className="h-1/3 w-full bg-black" />
-              </div>
-              <span className="font-heading font-black text-sm tracking-wider text-white group-hover:text-[#D4AF37] transition-colors">
-                ESPORT SUMBAR
-              </span>
-            </Link>
-            <GlassBadge variant="subtle" size="sm">
-              <Sparkles className="w-3 h-3 text-[#D4AF37]" />
-              <span>EDISI 2026</span>
-            </GlassBadge>
+            <BrandLogo variant="lockup" size="md" withLink={true} />
+            <span className="px-2.5 py-1 rounded-lg bg-[#14143A] border border-[#242456] text-xs font-mono text-[#D4AF37]">
+              Edisi 2026
+            </span>
           </div>
 
-          {/* Interactive 3D Card Stage */}
-          <div
-            className="my-auto py-8 flex flex-col items-center justify-center perspective-[1000px]"
-            onMouseMove={handleMouseMove}
-            onMouseLeave={handleMouseLeave}
-          >
-            <motion.div
-              style={{
-                rotateX,
-                rotateY,
-                transformStyle: "preserve-3d",
-              }}
-              className="relative transition-transform duration-100 ease-out cursor-grab active:cursor-grabbing"
-            >
-              <div className="p-3 rounded-3xl bg-white/[0.03] border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.6)] backdrop-blur-sm">
-                <EsportCard
-                  type={showcaseCard.type}
-                  rarity={showcaseCard.rarity}
-                  verification={showcaseCard.verification}
-                  data={showcaseCard.data}
-                  size="md"
-                  interactive={false}
-                />
-              </div>
-            </motion.div>
-            <p className="text-[11px] font-mono text-white/40 mt-4 tracking-wider uppercase">
-              Kartu Atlet Digital Ranah Minang
+          <div className="my-auto py-8 flex flex-col items-center justify-center">
+            <EsportCard
+              type={showcaseCard.type}
+              rarity={showcaseCard.rarity}
+              verification={showcaseCard.verification}
+              data={showcaseCard.data}
+              size="md"
+              interactive={true}
+            />
+            <p className="text-xs font-mono text-[#8E97B4] mt-4 uppercase tracking-wider">
+              Contoh Format Kartu Digital 5:7
             </p>
           </div>
 
-          {/* Bottom 3 Ecosystem Pillars */}
-          <div className="grid grid-cols-3 gap-3 pt-4 border-t border-white/10">
-            <div className="flex flex-col items-center text-center p-2 rounded-xl bg-white/[0.02]">
-              <CreditCard className="w-4 h-4 text-[#D4AF37] mb-1" />
-              <span className="text-[10px] font-heading font-bold text-white">1 Akun 1 Bidang</span>
-              <span className="text-[9px] text-white/50">Identitas Tunggal</span>
+          <div className="grid grid-cols-3 gap-3 pt-5 border-t border-[#242456]">
+            <div className="p-3 rounded-xl bg-[#14143A] border border-[#242456] text-center">
+              <CreditCard className="w-4 h-4 text-[#FF4D79] mx-auto mb-1.5" />
+              <span className="text-xs font-bold text-white block">1 Akun Fleksibel</span>
+              <span className="text-xs text-[#8E97B4] block">Pribadi + Co-Manager</span>
             </div>
-            <div className="flex flex-col items-center text-center p-2 rounded-xl bg-white/[0.02]">
-              <ShieldCheck className="w-4 h-4 text-emerald-400 mb-1" />
-              <span className="text-[10px] font-heading font-bold text-white">Verifikasi Satu Tahap</span>
-              <span className="text-[9px] text-white/50">Kurasi Mandiri</span>
+            <div className="p-3 rounded-xl bg-[#14143A] border border-[#242456] text-center">
+              <ShieldCheck className="w-4 h-4 text-[#D4AF37] mx-auto mb-1.5" />
+              <span className="text-xs font-bold text-white block">Verifikasi Resmi</span>
+              <span className="text-xs text-[#8E97B4] block">1 Pintu Independen</span>
             </div>
-            <div className="flex flex-col items-center text-center p-2 rounded-xl bg-white/[0.02]">
-              <Users className="w-4 h-4 text-cyan-400 mb-1" />
-              <span className="text-[10px] font-heading font-bold text-white">7 Bidang Entitas</span>
-              <span className="text-[9px] text-white/50">Ekosistem Terhubung</span>
+            <div className="p-3 rounded-xl bg-[#14143A] border border-[#242456] text-center">
+              <Users className="w-4 h-4 text-[#2BB673] mx-auto mb-1.5" />
+              <span className="text-xs font-bold text-white block">7 Entitas</span>
+              <span className="text-xs text-[#8E97B4] block">Koneksi 2 Arah</span>
             </div>
           </div>
         </div>
 
-        {/* ========================================================= */}
-        {/* AUTH FORM CARD (Responsive on all viewports)              */}
-        {/* ========================================================= */}
+        {/* Auth Form Card */}
         <div className="flex-1 w-full flex flex-col justify-center">
-          <GlassSurface
-            variant="elevated"
-            elevation="glass"
-            radius="3xl"
-            className="p-6 sm:p-8 flex flex-col gap-6"
-          >
-            {/* Mobile Brand Bar */}
-            <div className="flex lg:hidden items-center justify-between pb-3 border-b border-white/10">
-              <Link href="/" className="flex items-center gap-2">
-                <div className="flex h-5 w-1.5 shrink-0 rounded-full overflow-hidden">
-                  <span className="h-1/3 w-full bg-[#C8102E]" />
-                  <span className="h-1/3 w-full bg-[#D4AF37]" />
-                  <span className="h-1/3 w-full bg-black" />
-                </div>
-                <span className="font-heading font-black text-sm tracking-wider text-white">
-                  ESPORT SUMBAR
-                </span>
-              </Link>
-              <GlassBadge variant="subtle" size="sm">
-                Kartu Digital
-              </GlassBadge>
+          <div className="p-6 sm:p-8 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col gap-5">
+            {/* Mobile Brand Header */}
+            <div className="flex lg:hidden items-center justify-between pb-4 border-b border-[#242456]">
+              <BrandLogo variant="lockup" size="sm" withLink={true} />
+              <span className="px-2.5 py-1 rounded-lg bg-[#14143A] border border-[#242456] text-xs font-mono text-[#C8CEEA]">
+                ESPORT ID
+              </span>
             </div>
 
-            {/* Mode Switcher Segmented Tabs */}
-            <div className="grid grid-cols-2 p-1 rounded-2xl bg-white/[0.04] border border-white/10 text-xs font-heading font-bold">
+            {/* Mode Switcher */}
+            <div className="grid grid-cols-2 p-1 rounded-xl bg-[#05051A] border border-[#242456] text-xs font-bold">
               <button
                 type="button"
                 onClick={() => {
@@ -349,10 +260,10 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
                   setAuthError(null);
                   setAuthSuccess(null);
                 }}
-                className={`py-2.5 rounded-xl transition-all ${
+                className={`min-h-[40px] rounded-lg transition-colors cursor-pointer ${
                   mode === "login"
-                    ? "bg-[#D4AF37] text-black shadow-lg font-black"
-                    : "text-white/60 hover:text-white"
+                    ? "bg-[#D91147] text-white"
+                    : "text-[#8E97B4] hover:text-white"
                 }`}
               >
                 Masuk
@@ -364,88 +275,79 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
                   setAuthError(null);
                   setAuthSuccess(null);
                 }}
-                className={`py-2.5 rounded-xl transition-all ${
+                className={`min-h-[40px] rounded-lg transition-colors cursor-pointer ${
                   mode === "register"
-                    ? "bg-[#D4AF37] text-black shadow-lg font-black"
-                    : "text-white/60 hover:text-white"
+                    ? "bg-[#D91147] text-white"
+                    : "text-[#8E97B4] hover:text-white"
                 }`}
               >
                 Daftar Akun
               </button>
             </div>
 
-            {/* Header Text */}
             <div>
-              <h1 className="text-xl sm:text-2xl font-heading font-black text-white uppercase tracking-tight">
-                {mode === "login" ? "Selamat Datang Kembali" : "Penerbitan Kartu Digital"}
+              <h1 className="font-heading text-2xl sm:text-3xl font-bold text-white uppercase tracking-tight">
+                {mode === "login" ? "Masuk ke Akun Anda" : "Daftar Akun ESPORT ID"}
               </h1>
-              <p className="text-xs text-white/60 mt-1 leading-relaxed">
+              <p className="text-xs text-[#8E97B4] mt-1 leading-relaxed">
                 {mode === "login"
-                  ? "Masuk ke area kartu digital Anda untuk mengakses status verifikasi dan ekosistem."
-                  : "Daftarkan akun Anda satu kali untuk menerbitkan kartu digital dan terhubung ke 7 bidang ekosistem."}
+                  ? "Kelola kartu identitas digital, verifikasi, dan koneksi 7 entitas Anda."
+                  : "Satu akun untuk kartu pribadi (Atlet/Pelatih) sekaligus pengelolaan profil organisasi."}
               </p>
             </div>
 
-            {/* Email Confirmation Alert */}
             {needsEmailConfirmation && (
-              <div className="p-4 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs flex flex-col gap-2">
-                <div className="flex items-center gap-2 font-bold">
-                  <Mail className="w-4 h-4 text-amber-400" />
+              <div className="p-4 rounded-xl bg-[#1D1A12] border border-[#D4AF37]/40 text-xs flex flex-col gap-1.5">
+                <div className="flex items-center gap-2 font-bold text-[#D4AF37]">
+                  <Mail className="w-4 h-4 shrink-0" />
                   <span>Periksa Kotak Masuk Email Anda</span>
                 </div>
-                <p className="text-white/80 leading-relaxed text-[11px]">
-                  Tautan aktivasi telah dikirimkan ke <strong>{email}</strong>. Silakan klik tautan
-                  tersebut untuk memulai proses onboarding profil.
+                <p className="text-[#C8CEEA] leading-relaxed">
+                  Tautan aktivasi telah dikirim ke <strong className="text-white">{email}</strong>.
+                  Klik tautan tersebut untuk melanjutkan pembuatan profil.
                 </p>
               </div>
             )}
 
-            {/* Error Callout */}
             {authError && (
-              <div className="p-3.5 rounded-xl bg-red-500/15 border border-red-500/30 text-red-200 text-xs flex items-center gap-2.5 animate-shake">
-                <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
-                <span className="leading-snug">{authError}</span>
+              <div className="p-3.5 rounded-xl bg-[#F04438]/10 border border-[#F04438]/40 text-[#F87171] text-xs flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{authError}</span>
               </div>
             )}
 
-            {/* Success Callout */}
             {authSuccess && !needsEmailConfirmation && (
-              <div className="p-3.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-xs flex items-center gap-2.5">
-                <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span className="leading-snug">{authSuccess}</span>
+              <div className="p-3.5 rounded-xl bg-[#2BB673]/10 border border-[#2BB673]/40 text-[#2BB673] text-xs flex items-start gap-2.5">
+                <Check className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{authSuccess}</span>
               </div>
             )}
 
-            {/* Main Form */}
             <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-              {/* Email Input */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-heading font-bold text-white/80 block">
+              <div>
+                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
                   Alamat Email
                 </label>
                 <div className="relative">
-                  <Mail className="w-4 h-4 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Mail className="w-4 h-4 text-[#8E97B4] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="nama@domain.com"
+                    placeholder="nama@email.com"
                     required
-                    className={`w-full pl-10 pr-4 py-2.5 rounded-xl bg-white/[0.04] border text-xs text-white placeholder-white/30 focus:outline-none focus:ring-1 transition-all ${
+                    className={`w-full min-h-[44px] pl-10 pr-4 rounded-xl bg-[#14143A] border text-sm text-white placeholder:text-[#8E97B4] focus:outline-none ${
                       isEmailTouched && !isEmailValid
-                        ? "border-red-500/50 focus:ring-red-500/40"
-                        : "border-white/10 focus:border-[#D4AF37]/60 focus:ring-[#D4AF37]/30"
+                        ? "border-[#F04438]"
+                        : "border-[#242456] focus:border-[#D91147]"
                     }`}
                   />
                 </div>
               </div>
 
-              {/* Password Input */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-heading font-bold text-white/80">
-                    Kata Sandi
-                  </label>
+              <div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-semibold text-[#C8CEEA]">Kata Sandi</label>
                   {mode === "login" && (
                     <button
                       type="button"
@@ -454,193 +356,177 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
                         setResetSuccessMessage(null);
                         setAuthError(null);
                       }}
-                      className="text-[11px] text-[#D4AF37] hover:underline"
+                      className="text-xs font-semibold text-[#FF4D79] hover:text-white cursor-pointer"
                     >
                       Lupa Sandi?
                     </button>
                   )}
                 </div>
                 <div className="relative">
-                  <Lock className="w-4 h-4 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Lock className="w-4 h-4 text-[#8E97B4] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="Minimal 8 karakter"
                     required
-                    className={`w-full pl-10 pr-10 py-2.5 rounded-xl bg-white/[0.04] border text-xs text-white placeholder-white/30 focus:outline-none focus:ring-1 transition-all ${
+                    className={`w-full min-h-[44px] pl-10 pr-11 rounded-xl bg-[#14143A] border text-sm text-white placeholder:text-[#8E97B4] focus:outline-none ${
                       isPasswordTouched && !isPasswordValid && mode === "register"
-                        ? "border-red-500/50 focus:ring-red-500/40"
-                        : "border-white/10 focus:border-[#D4AF37]/60 focus:ring-[#D4AF37]/30"
+                        ? "border-[#F04438]"
+                        : "border-[#242456] focus:border-[#D91147]"
                     }`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/40 hover:text-white"
+                    aria-label={showPassword ? "Sembunyikan sandi" : "Tampilkan sandi"}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#8E97B4] hover:text-white cursor-pointer"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
                 {mode === "register" && (
-                  <div className="grid grid-cols-3 gap-1.5 pt-1 text-[10px] text-white/50">
-                    <span className={hasMinLength ? "text-emerald-400" : ""}>• Min. 8 karakter</span>
-                    <span className={hasUpperCase ? "text-emerald-400" : ""}>• Huruf kapital</span>
-                    <span className={hasNumber ? "text-emerald-400" : ""}>• Mengandung angka</span>
+                  <div className="flex flex-wrap gap-3 pt-2 text-xs text-[#8E97B4]">
+                    <span className={hasMinLength ? "text-[#2BB673]" : ""}>• Min. 8 karakter</span>
+                    <span className={hasUpperCase ? "text-[#2BB673]" : ""}>• Huruf kapital</span>
+                    <span className={hasNumber ? "text-[#2BB673]" : ""}>• Angka</span>
                   </div>
                 )}
               </div>
 
-              {/* Terms Checkbox for Registration */}
               {mode === "register" && (
                 <label className="flex items-start gap-2.5 pt-1 cursor-pointer">
                   <input
                     type="checkbox"
                     checked={agreeTerms}
                     onChange={(e) => setAgreeTerms(e.target.checked)}
-                    className="mt-0.5 rounded bg-white/10 border-white/20 text-[#D4AF37] focus:ring-0"
+                    className="mt-1 w-4 h-4 rounded accent-[#D91147] cursor-pointer"
                   />
-                  <span className="text-[11px] text-white/70 leading-relaxed">
+                  <span className="text-xs text-[#C8CEEA] leading-relaxed">
                     Saya menyetujui{" "}
-                    <Link href="/terms" className="text-[#D4AF37] underline" target="_blank">
-                      Ketentuan Layanan
+                    <Link href="/terms" className="text-[#FF4D79] underline" target="_blank">
+                      Syarat &amp; Ketentuan
                     </Link>{" "}
-                    dan{" "}
-                    <Link href="/privacy" className="text-[#D4AF37] underline" target="_blank">
-                      Tata Kelola Privasi Data
+                    serta{" "}
+                    <Link href="/privacy" className="text-[#FF4D79] underline" target="_blank">
+                      Kebijakan Privasi (UU PDP No. 27/2022)
                     </Link>{" "}
                     ESPORT SUMBAR.
                   </span>
                 </label>
               )}
 
-              {/* Submit Button */}
-              <GlassButton
+              <button
                 type="submit"
-                variant="primary"
-                size="md"
-                className="w-full mt-2 font-black tracking-wide uppercase"
                 disabled={isLoading}
+                className="w-full min-h-[46px] mt-1 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] disabled:opacity-50 text-white text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 {isLoading ? (
-                  <span className="flex items-center gap-2">
+                  <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Memproses...</span>
-                  </span>
+                  </>
                 ) : mode === "login" ? (
-                  "Masuk ke Kartu"
+                  "Masuk"
                 ) : (
-                  "Buat Akun Sekarang"
+                  "Daftar Akun Sekarang"
                 )}
-              </GlassButton>
+              </button>
             </form>
 
-            {/* Alternative Action / Toggle */}
-            <div className="pt-2 text-center text-xs text-white/50 border-t border-white/10">
+            <div className="pt-3 text-center text-xs text-[#8E97B4] border-t border-[#242456]">
               {mode === "login" ? (
                 <span>
-                  Belum memiliki akun?{" "}
+                  Belum punya akun?{" "}
                   <button
                     type="button"
                     onClick={() => {
                       setMode("register");
                       setAuthError(null);
                     }}
-                    className="text-[#D4AF37] font-bold hover:underline"
+                    className="text-[#FF4D79] font-bold hover:underline cursor-pointer"
                   >
-                    Daftar Akun Baru
+                    Daftar Sekarang
                   </button>
                 </span>
               ) : (
                 <span>
-                  Sudah memiliki akun?{" "}
+                  Sudah punya akun?{" "}
                   <button
                     type="button"
                     onClick={() => {
                       setMode("login");
                       setAuthError(null);
                     }}
-                    className="text-[#D4AF37] font-bold hover:underline"
+                    className="text-[#FF4D79] font-bold hover:underline cursor-pointer"
                   >
                     Masuk ke Akun
                   </button>
                 </span>
               )}
             </div>
-          </GlassSurface>
+          </div>
         </div>
       </div>
 
-      {/* ========================================================= */}
-      {/* RESET PASSWORD MODAL OVERLAY                              */}
-      {/* ========================================================= */}
+      {/* Reset Password Modal */}
       {isResetPasswordOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="w-full max-w-md">
-            <GlassCard variant="elevated" elevation="floating" radius="3xl" className="p-6 flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-[#D4AF37]/15 border border-[#D4AF37]/30 flex items-center justify-center text-[#D4AF37]">
-                    <Lock className="w-4 h-4" />
-                  </div>
-                  <h3 className="font-heading font-black text-sm text-white uppercase">
-                    Pemulihan Kata Sandi
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsResetPasswordOpen(false)}
-                  className="w-7 h-7 rounded-lg text-white/50 hover:text-white hover:bg-white/10 flex items-center justify-center"
-                >
-                  ✕
-                </button>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05051A]/85"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-[#0C0C26] border border-[#242456] p-6 flex flex-col gap-4 shadow-2xl">
+            <div className="flex items-center justify-between">
+              <h3 className="font-heading text-lg font-bold uppercase text-white">
+                Pemulihan Kata Sandi
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsResetPasswordOpen(false)}
+                aria-label="Tutup dialog"
+                className="w-8 h-8 rounded-lg flex items-center justify-center text-[#8E97B4] hover:text-white hover:bg-[#14143A] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-[#8E97B4] leading-relaxed">
+              Masukkan email terdaftar Anda untuk menerima tautan pemulihan kata sandi.
+            </p>
+
+            {resetSuccessMessage ? (
+              <div className="p-4 rounded-xl bg-[#2BB673]/10 border border-[#2BB673]/30 text-[#2BB673] text-xs">
+                {resetSuccessMessage}
               </div>
-
-              <p className="text-xs text-white/70 leading-relaxed">
-                Masukkan email Anda. Kami akan mengirimkan tautan untuk mengatur ulang kata sandi Anda tanpa membocorkan status akun secara publik.
-              </p>
-
-              {resetSuccessMessage ? (
-                <div className="p-4 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-200 text-xs">
-                  {resetSuccessMessage}
+            ) : (
+              <form onSubmit={handleResetPassword} className="flex flex-col gap-4">
+                <input
+                  type="email"
+                  value={resetEmail}
+                  onChange={(e) => setResetEmail(e.target.value)}
+                  placeholder="nama@email.com"
+                  required
+                  className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#14143A] border border-[#242456] text-sm text-white placeholder:text-[#8E97B4] focus:outline-none focus:border-[#D91147]"
+                />
+                <div className="flex justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setIsResetPasswordOpen(false)}
+                    className="min-h-[42px] px-4 rounded-xl bg-[#14143A] border border-[#242456] text-xs font-semibold text-[#C8CEEA] cursor-pointer"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="min-h-[42px] px-5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] disabled:opacity-50 text-xs font-bold text-white cursor-pointer"
+                  >
+                    {isLoading ? "Mengirim..." : "Kirim Tautan"}
+                  </button>
                 </div>
-              ) : (
-                <form onSubmit={handleResetPassword} className="space-y-4">
-                  <div className="space-y-1">
-                    <label className="text-xs font-heading font-bold text-white/80">
-                      Email Terdaftar
-                    </label>
-                    <input
-                      type="email"
-                      value={resetEmail}
-                      onChange={(e) => setResetEmail(e.target.value)}
-                      placeholder="nama@domain.com"
-                      required
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs text-white placeholder-white/30 focus:outline-none focus:border-[#D4AF37]/60"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 pt-2">
-                    <GlassButton
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setIsResetPasswordOpen(false)}
-                    >
-                      Batal
-                    </GlassButton>
-                    <GlassButton
-                      type="submit"
-                      variant="primary"
-                      size="sm"
-                      disabled={isLoading}
-                    >
-                      {isLoading ? "Mengirim..." : "Kirim Tautan"}
-                    </GlassButton>
-                  </div>
-                </form>
-              )}
-            </GlassCard>
+              </form>
+            )}
           </div>
         </div>
       )}

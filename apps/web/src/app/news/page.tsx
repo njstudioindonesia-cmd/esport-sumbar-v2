@@ -63,6 +63,7 @@ export default function NewsIndexPage() {
                 day: "numeric",
                 month: "short",
                 year: "numeric",
+                timeZone: "Asia/Jakarta",
               }),
               readTime: "3 min baca",
               imageUrl: a.coverImageUrl || "/images/news-placeholder.jpg",
@@ -110,7 +111,7 @@ export default function NewsIndexPage() {
     { id: "Turnamen Daerah", label: "Turnamen Daerah" },
     { id: "Prestasi & Atlet", label: "Prestasi & Atlet" },
     { id: "Komunitas & Klub", label: "Komunitas & Klub" },
-    { id: "Tata Kelola PBESI", label: "Tata Kelola PBESI" },
+    { id: "Ekosistem & Verifikasi", label: "Ekosistem & Verifikasi" },
   ];
 
   const regions = [
@@ -139,10 +140,10 @@ export default function NewsIndexPage() {
   const listItems = headline ? filteredNews.filter((n) => n.id !== headline.id) : [];
 
   return (
-    <div className="min-h-screen bg-[#07080C] text-white flex flex-col select-none">
+    <div className="min-h-screen bg-[#05051A] text-white flex flex-col">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-6 lg:px-12 py-10">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 pb-24 lg:pb-14">
         {/* Header bar */}
         <div className="flex flex-col gap-1.5 mb-8">
           <div className="flex items-center gap-2 text-xs font-mono tracking-widest text-brand-pink uppercase">

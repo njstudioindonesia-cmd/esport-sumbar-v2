@@ -20,6 +20,13 @@ export interface SystemStorageMetrics {
   proofBucketFileCount: number;
   formattedProofSize: string;
   buckets: StorageBucketInfo[];
+  dbPingMs: number;
+  tableCounts: {
+    profiles: number;
+    relations: number;
+    articles: number;
+    auditLogs: number;
+  };
 }
 
 export async function getSystemStorageAction(): Promise<{
@@ -42,12 +49,27 @@ export async function getSystemStorageAction(): Promise<{
           proofBucketFileCount: 0,
           formattedProofSize: "0 Bytes (0 berkas)",
           buckets: [],
+          dbPingMs: 0,
+          tableCounts: { profiles: 0, relations: 0, articles: 0, auditLogs: 0 },
         },
         error: auth.error,
       };
     }
 
     const admin = createAdminClient();
+    const pingStart = Date.now();
+    const [
+      { count: profilesCount },
+      { count: relationsCount },
+      { count: articlesCount },
+      { count: auditLogsCount },
+    ] = await Promise.all([
+      admin.from("profiles").select("*", { count: "exact", head: true }),
+      admin.from("entity_relations").select("*", { count: "exact", head: true }),
+      admin.from("articles").select("*", { count: "exact", head: true }),
+      admin.from("audit_logs").select("*", { count: "exact", head: true }),
+    ]);
+    const dbPingMs = Math.max(1, Date.now() - pingStart);
     const { data: buckets, error: bErr } = await admin.storage.listBuckets();
     if (bErr || !buckets) {
       throw new Error(bErr?.message || "Gagal membaca bucket storage Supabase");
@@ -116,6 +138,13 @@ export async function getSystemStorageAction(): Promise<{
         proofBucketFileCount: proofCount,
         formattedProofSize: `${formattedProof} (${proofCount} berkas)`,
         buckets: bucketInfos,
+        dbPingMs,
+        tableCounts: {
+          profiles: profilesCount || 0,
+          relations: relationsCount || 0,
+          articles: articlesCount || 0,
+          auditLogs: auditLogsCount || 0,
+        },
       },
     };
   } catch (err: unknown) {
@@ -132,6 +161,8 @@ export async function getSystemStorageAction(): Promise<{
         proofBucketFileCount: 0,
         formattedProofSize: "0 Bytes (0 berkas)",
         buckets: [],
+        dbPingMs: 0,
+        tableCounts: { profiles: 0, relations: 0, articles: 0, auditLogs: 0 },
       },
       error: errorMsg,
     };

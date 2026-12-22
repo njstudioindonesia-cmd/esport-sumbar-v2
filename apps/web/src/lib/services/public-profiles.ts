@@ -1,7 +1,12 @@
 import { createPublicServerClient } from "@/lib/supabase/server";
 import type { EntityType, RarityTier, VerificationStatus } from "@/lib/supabase/database.types";
 import { FLAGS } from "@/lib/config/flags";
-import { getPublicProfileRelations, type ActiveRelationItem } from "@/lib/services/relations";
+import {
+  getPublicProfileRelations,
+  getBulkActiveRelationsMap,
+  type ActiveRelationItem,
+} from "@/lib/services/relations";
+import { getProfileManagerRole } from "@/lib/services/managed-profiles";
 import { searchDirectory } from "@/lib/services/directory";
 
 export interface UnifiedProfileDetail {
@@ -157,12 +162,27 @@ export async function getPublicProfileBySlug(
         },
       }));
 
-      // 3. Ambil prestasi
-      const { data: achievementsData } = await supabase
-        .from("achievements")
-        .select("id, title, event_name, placement, year, level, is_verified")
-        .eq("profile_id", profileRecord.id)
-        .order("year", { ascending: false });
+      // 3. Ambil prestasi (mendukung skema kolom event_date / validation_status V3)
+      let mappedAchievements: NonNullable<UnifiedProfileDetail["achievements"]> = [];
+      try {
+        const { data: achievementsData } = await supabase
+          .from("achievements")
+          .select("id, title, event_name, placement, event_date, level, validation_status")
+          .eq("profile_id", profileRecord.id)
+          .order("event_date", { ascending: false });
+
+        mappedAchievements = (achievementsData || []).map((a: any) => ({
+          id: a.id,
+          title: a.title,
+          eventName: a.event_name || a.title,
+          placement: a.placement || "Peserta",
+          year: a.event_date ? new Date(a.event_date).getFullYear() : new Date().getFullYear(),
+          level: (a.level || "province") as "district" | "province" | "national" | "international",
+          isVerified: a.validation_status === "validated",
+        }));
+      } catch {
+        mappedAchievements = [];
+      }
 
       // 4. Ambil galeri media
       const { data: galleryData } = await supabase
@@ -171,6 +191,17 @@ export async function getPublicProfileBySlug(
         .eq("profile_id", profileRecord.id)
         .eq("kind", "gallery")
         .order("sort_order", { ascending: true });
+
+      // 5. Cek kepemilikan atau hak Co-Manager
+      let isOwner = false;
+      if (currentUserId) {
+        if (currentUserId === profileRecord.account_id) {
+          isOwner = true;
+        } else {
+          const mgrRole = await getProfileManagerRole(currentUserId, profileRecord.id);
+          isOwner = Boolean(mgrRole);
+        }
+      }
 
       return {
         id: profileRecord.id,
@@ -204,14 +235,14 @@ export async function getPublicProfileBySlug(
         updatedAt: profileRecord.updated_at,
         relations: mappedRelations,
         groupedRelations,
-        achievements: (achievementsData as any) || [],
+        achievements: mappedAchievements,
         gallery: (galleryData || []).map((g: any) => ({
           id: g.id,
           url: g.path,
           caption: g.caption,
           sortOrder: g.sort_order,
         })),
-        isOwner: currentUserId === profileRecord.account_id,
+        isOwner,
       };
     }
   } catch (err) {
@@ -371,37 +402,71 @@ export async function getPublicProfilesList(
       }
 
       if (data.length > 0) {
-        const mapped = data.map((p: any) => ({
-          id: p.id,
-          accountId: p.account_id,
-          entityType: p.entity_type as EntityType,
-          esportId: p.esport_id,
-          slug: p.slug,
-          displayName: p.display_name,
-          ign: p.ign,
-          regionId: p.region_id,
-          regionName: p.region_name || "Sumatera Barat",
-          regionCode: p.region_code || "SB",
-          regionType: p.region_type || undefined,
-          mainGameId: p.main_game_id,
-          mainGameName: p.main_game_name || "Esport",
-          mainGameShort: p.main_game_short || "ESP",
-          roleName: p.role_name,
-          avatarUrl: p.avatar_url,
-          coverUrl: (p.attributes as any)?.cover_url || p.cover_path,
-          bio: p.bio,
-          attributes: (p.attributes as Record<string, any>) || {},
-          visibility: (p.visibility_jsonb as Record<string, boolean>) || {},
-          verificationStatus: (p.verification_status as VerificationStatus) || "unverified",
-          verifiedAt: p.verified_at,
-          verificationExpiresAt: p.verification_expires_at,
-          verifiedBadgeNo: p.verified_badge_no,
-          rarityTier: (p.rarity_tier as RarityTier) || "rookie",
-          completenessScore: p.completeness_score || 50,
-          isDemo: p.is_demo ?? false,
-          createdAt: p.created_at,
-          updatedAt: p.updated_at,
-        }));
+        const profileIds = data.map((p: any) => p.id).filter(Boolean);
+        let bulkRelationsMap = new Map<string, ActiveRelationItem[]>();
+        try {
+          bulkRelationsMap = await getBulkActiveRelationsMap(profileIds);
+        } catch {
+          bulkRelationsMap = new Map();
+        }
+
+        const mapped = data.map((p: any) => {
+          const flatRelations = bulkRelationsMap.get(p.id) || [];
+          const groupedRelations: Record<string, ActiveRelationItem[]> = {};
+          flatRelations.forEach((rel) => {
+            if (!groupedRelations[rel.relationType]) {
+              groupedRelations[rel.relationType] = [];
+            }
+            groupedRelations[rel.relationType].push(rel);
+          });
+          return {
+            id: p.id,
+            accountId: p.account_id,
+            entityType: p.entity_type as EntityType,
+            esportId: p.esport_id,
+            slug: p.slug,
+            displayName: p.display_name,
+            ign: p.ign,
+            regionId: p.region_id,
+            regionName: p.region_name || "Sumatera Barat",
+            regionCode: p.region_code || "SB",
+            regionType: p.region_type || undefined,
+            mainGameId: p.main_game_id,
+            mainGameName: p.main_game_name || "Esport",
+            mainGameShort: p.main_game_short || "ESP",
+            roleName: p.role_name,
+            avatarUrl: p.avatar_url,
+            coverUrl: (p.attributes as any)?.cover_url || p.cover_path,
+            bio: p.bio,
+            attributes: (p.attributes as Record<string, any>) || {},
+            visibility: (p.visibility_jsonb as Record<string, boolean>) || {},
+            verificationStatus: (p.verification_status as VerificationStatus) || "unverified",
+            verifiedAt: p.verified_at,
+            verificationExpiresAt: p.verification_expires_at,
+            verifiedBadgeNo: p.verified_badge_no,
+            rarityTier: (p.rarity_tier as RarityTier) || "rookie",
+            completenessScore: p.completeness_score || 50,
+            isDemo: p.is_demo ?? false,
+            createdAt: p.created_at,
+            updatedAt: p.updated_at,
+            groupedRelations,
+            relations: flatRelations.map((item) => ({
+              id: item.id,
+              roleInRelation: item.relationType,
+              status: item.status,
+              targetProfile: {
+                id: item.otherProfile.id,
+                displayName: item.otherProfile.displayName,
+                ign: item.otherProfile.ign,
+                avatarUrl: item.otherProfile.avatarUrl,
+                slug: item.otherProfile.slug,
+                entityType: item.otherProfile.entityType as EntityType,
+                rarityTier: (item.otherProfile.rarityTier as RarityTier) || "rookie",
+                verificationStatus: (item.otherProfile.verificationStatus as VerificationStatus) || "unverified",
+              },
+            })),
+          };
+        });
 
         const totalCount = count || mapped.length;
         return {

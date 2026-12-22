@@ -55,14 +55,14 @@ describe("Bagian 7: Profil Terpadu (W1 Architecture - Tanpa Dashboard Terpisah)"
       />
     );
 
-    // Verifikasi identitas pemilik
-    expect(html).toContain("Ini Profil &amp; Kartu Anda");
-    expect(html).toContain("PEMILIK RESMI");
+    // Verifikasi identitas pemilik / pengurus
+    expect(html).toContain("Panel Pengelolaan Profil &amp; Kartu");
+    expect(html).toContain("PEMILIK / PENGURUS");
 
     // Verifikasi seluruh tombol aksi in-place
-    expect(html).toContain("Edit Data &amp; Foto");
+    expect(html).toContain("Edit Profil");
     expect(html).toContain("Verifikasi &amp; Lencana");
-    expect(html).toContain("Kemitraan Ekosistem");
+    expect(html).toContain("Pusat Ekosistem &amp; Roster");
     expect(html).toContain("Privasi Data");
     expect(html).toContain("Bagikan Kartu");
     expect(html).toContain("Pratinjau Publik");
@@ -77,9 +77,9 @@ describe("Bagian 7: Profil Terpadu (W1 Architecture - Tanpa Dashboard Terpisah)"
       />
     );
 
-    expect(html).toContain("Sedang melihat pratinjau publik (seperti tamu)");
-    expect(html).toContain("Kembali ke Mode Pemilik");
-    expect(html).not.toContain("Edit Data &amp; Foto");
+    expect(html).toContain("Mode pratinjau publik aktif");
+    expect(html).toContain("Kembali ke Mode Pengurus");
+    expect(html).not.toContain("Edit Profil");
   });
 
   it("NotificationPanel merender tombol lonceng aksesibel dengan notifikasi terintegrasi", () => {

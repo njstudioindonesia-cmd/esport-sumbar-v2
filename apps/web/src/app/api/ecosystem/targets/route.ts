@@ -1,21 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createPublicServerClient } from "@/lib/supabase/server";
+import { normalizeProfileSnippet } from "@/lib/services/relations";
 
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const targetType = searchParams.get("type");
     const gameId = searchParams.get("game_id");
-    const q = searchParams.get("q") || "";
+    const excludeProfileId = searchParams.get("exclude");
+    const q = (searchParams.get("q") || "").trim();
 
     if (!targetType) {
-      return NextResponse.json({ error: "Parameter type target entitas diperlukan" }, { status: 400 });
+      return NextResponse.json(
+        { error: "Parameter type target entitas diperlukan" },
+        { status: 400 }
+      );
     }
 
-    const supabase = await createClient();
+    const supabase = createPublicServerClient();
     let query = supabase
-      .from("profiles")
-      .select("id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, verification_status")
+      .from("public_profiles")
+      .select(
+        "id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status"
+      )
       .eq("entity_type", targetType as any)
       .neq("verification_status", "suspended")
       .order("display_name", { ascending: true })
@@ -25,8 +32,13 @@ export async function GET(request: NextRequest) {
       query = query.eq("main_game_id", gameId);
     }
 
-    if (q.trim()) {
-      query = query.ilike("display_name", `%${q.trim()}%`);
+    if (excludeProfileId) {
+      query = query.neq("id", excludeProfileId);
+    }
+
+    if (q) {
+      const safe = q.replace(/[%_(),]/g, "");
+      query = query.or(`display_name.ilike.%${safe}%,ign.ilike.%${safe}%,esport_id.ilike.%${safe}%`);
     }
 
     const { data: targets, error } = await query;
@@ -35,8 +47,15 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ targets: targets || [] });
+    const normalized = (targets || [])
+      .map((row: any) => normalizeProfileSnippet(row))
+      .filter(Boolean);
+
+    return NextResponse.json({ targets: normalized });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Gagal mengambil target relasi" }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || "Gagal mengambil daftar profil tujuan" },
+      { status: 500 }
+    );
   }
 }

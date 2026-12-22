@@ -1,0 +1,214 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
+import {
+  getProfileManagerRole,
+  ORGANIZATION_ENTITY_TYPES,
+} from "@/lib/services/managed-profiles";
+import type { EntityType } from "@/lib/supabase/database.types";
+
+export interface ProfileManagerItem {
+  id: string;
+  accountId: string;
+  email: string;
+  displayName: string;
+  role: "owner" | "manager";
+  createdAt: string;
+}
+
+export async function getProfileManagersAction(profileId: string): Promise<{
+  success: boolean;
+  managers: ProfileManagerItem[];
+  error?: string;
+}> {
+  try {
+    const supabase = await createClient();
+    const { data: authData } = await supabase.auth.getUser();
+    if (!authData?.user) return { success: false, managers: [], error: "Unauthorized" };
+
+    const callerRole = await getProfileManagerRole(authData.user.id, profileId);
+    if (!callerRole) {
+      return { success: false, managers: [], error: "Akses ditolak." };
+    }
+
+    const admin = createAdminClient();
+    const managers: ProfileManagerItem[] = [];
+
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("id, account_id, created_at")
+      .eq("id", profileId)
+      .maybeSingle();
+
+    try {
+      const { data: rows, error } = await (admin as any)
+        .from("profile_managers")
+        .select("id, account_id, role, created_at")
+        .eq("profile_id", profileId)
+        .order("created_at", { ascending: true });
+
+      if (!error && Array.isArray(rows) && rows.length > 0) {
+        const accountIds = rows.map((r: any) => r.account_id);
+        const [{ data: accs }, { data: profs }] = await Promise.all([
+          admin.from("accounts").select("id, email").in("id", accountIds),
+          admin.from("profiles").select("account_id, display_name, ign").in("account_id", accountIds),
+        ]);
+
+        const emailMap = new Map((accs || []).map((a: any) => [a.id, a.email]));
+        const nameMap = new Map(
+          (profs || []).map((p: any) => [p.account_id, p.ign || p.display_name])
+        );
+
+        rows.forEach((r: any) => {
+          managers.push({
+            id: r.id,
+            accountId: r.account_id,
+            email: emailMap.get(r.account_id) || "-",
+            displayName: nameMap.get(r.account_id) || emailMap.get(r.account_id) || "Pengurus",
+            role: r.role === "owner" ? "owner" : "manager",
+            createdAt: r.created_at,
+          });
+        });
+      } else if (profile?.account_id) {
+        const { data: ownerAcc } = await admin
+          .from("accounts")
+          .select("id, email")
+          .eq("id", profile.account_id)
+          .maybeSingle();
+        managers.push({
+          id: `owner-${profile.account_id}`,
+          accountId: profile.account_id,
+          email: ownerAcc?.email || "-",
+          displayName: ownerAcc?.email?.split("@")[0] || "Pemilik Utama",
+          role: "owner",
+          createdAt: profile.created_at,
+        });
+      }
+    } catch {
+      if (profile?.account_id) {
+        const { data: ownerAcc } = await admin
+          .from("accounts")
+          .select("id, email")
+          .eq("id", profile.account_id)
+          .maybeSingle();
+        managers.push({
+          id: `owner-${profile.account_id}`,
+          accountId: profile.account_id,
+          email: ownerAcc?.email || "-",
+          displayName: ownerAcc?.email?.split("@")[0] || "Pemilik Utama",
+          role: "owner",
+          createdAt: profile.created_at,
+        });
+      }
+    }
+
+    return { success: true, managers };
+  } catch (err: any) {
+    return { success: false, managers: [], error: err.message };
+  }
+}
+
+export async function addCoManagerAction(
+  profileId: string,
+  targetEmail: string
+): Promise<{ success: boolean; message?: string; error?: string }> {
+  try {
+    const supabase = await createClient();
+    const { data: authData } = await supabase.auth.getUser();
+    if (!authData?.user) return { success: false, error: "Anda harus masuk ke akun." };
+
+    const callerRole = await getProfileManagerRole(authData.user.id, profileId);
+    if (callerRole !== "owner") {
+      return {
+        success: false,
+        error: "Hanya Pemilik Utama organisasi yang dapat menunjuk Co-Manager.",
+      };
+    }
+
+    const admin = createAdminClient();
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("id, entity_type, display_name, slug")
+      .eq("id", profileId)
+      .single();
+
+    if (!profile || !ORGANIZATION_ENTITY_TYPES.includes(profile.entity_type as EntityType)) {
+      return {
+        success: false,
+        error: "Fitur Co-Manager hanya berlaku untuk profil organisasi (Tim, Komunitas, Venue, Kampus, Sekolah).",
+      };
+    }
+
+    const cleanEmail = targetEmail.trim().toLowerCase();
+    const { data: targetAcc } = await admin
+      .from("accounts")
+      .select("id, email")
+      .ilike("email", cleanEmail)
+      .maybeSingle();
+
+    if (!targetAcc) {
+      return {
+        success: false,
+        error: `Akun dengan email "${cleanEmail}" belum terdaftar di ESPORT SUMBAR.`,
+      };
+    }
+
+    const { error: insertErr } = await (admin as any).from("profile_managers").insert({
+      profile_id: profileId,
+      account_id: targetAcc.id,
+      role: "manager",
+      granted_by: authData.user.id,
+    });
+
+    if (insertErr) {
+      if (insertErr.code === "23505") {
+        return { success: false, error: "Akun tersebut sudah terdaftar sebagai pengurus profil ini." };
+      }
+      return {
+        success: false,
+        error: `Gagal menambahkan Co-Manager (pastikan migrasi SQL Gelombang 2 telah dijalankan): ${insertErr.message}`,
+      };
+    }
+
+    revalidatePath("/me/ecosystem");
+    revalidatePath(`/${profile.entity_type}/${profile.slug}`);
+    return {
+      success: true,
+      message: `${targetAcc.email} berhasil ditunjuk sebagai Co-Manager untuk ${profile.display_name}.`,
+    };
+  } catch (err: any) {
+    return { success: false, error: err.message || "Gagal menambahkan Co-Manager." };
+  }
+}
+
+export async function removeCoManagerAction(
+  profileId: string,
+  targetAccountId: string
+): Promise<{ success: boolean; message?: string; error?: string }> {
+  try {
+    const supabase = await createClient();
+    const { data: authData } = await supabase.auth.getUser();
+    if (!authData?.user) return { success: false, error: "Anda harus masuk ke akun." };
+
+    const callerRole = await getProfileManagerRole(authData.user.id, profileId);
+    if (callerRole !== "owner") {
+      return { success: false, error: "Hanya Pemilik Utama yang dapat mencabut hak Co-Manager." };
+    }
+
+    const admin = createAdminClient();
+    const { error } = await (admin as any)
+      .from("profile_managers")
+      .delete()
+      .eq("profile_id", profileId)
+      .eq("account_id", targetAccountId)
+      .eq("role", "manager");
+
+    if (error) return { success: false, error: error.message };
+
+    revalidatePath("/me/ecosystem");
+    return { success: true, message: "Hak akses Co-Manager telah dicabut." };
+  } catch (err: any) {
+    return { success: false, error: err.message || "Gagal mencabut Co-Manager." };
+  }
+}

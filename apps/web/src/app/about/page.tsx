@@ -100,7 +100,7 @@ export default function AboutPage() {
                   Identitas Digital
                 </h3>
                 <p className="text-xs text-white/60 leading-relaxed">
-                  Penerbitan kartu digital kartu atlet (ESPORT ID) dengan tingkat kelangkaan (rarity) dan nomor registrasi terdaftar untuk validasi turnamen.
+                  Penerbitan kartu digital resmi (ESPORT ID) dengan tingkat kelangkaan (rarity) dan nomor registrasi terdaftar untuk validasi turnamen.
                 </p>
               </GlassCard>
 

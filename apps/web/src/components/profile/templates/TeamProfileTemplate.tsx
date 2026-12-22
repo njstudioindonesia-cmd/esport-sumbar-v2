@@ -1,234 +1,187 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
-import {
-  Users,
-  ShieldCheck,
-  Shield,
-  Trophy,
-  Calendar,
-  MapPin,
-  Gamepad2,
-  UserPlus,
-  Sparkles,
-  ExternalLink,
-  ChevronRight,
-} from "lucide-react";
+import { Trophy } from "lucide-react";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import { SharedProfileActions, VerificationStatusBadge } from "./SharedProfileHeader";
-import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { ProfileEcosystemSection } from "@/components/profile/ProfileEcosystemSection";
+import { ConnectEntityButton } from "@/components/ecosystem/ConnectEntityButton";
+import { EsportCard } from "@/components/card/EsportCard";
+import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 
 export function TeamProfileTemplate({ profile }: { profile: UnifiedProfileDetail }) {
   const [activeTab, setActiveTab] = useState<"roster" | "achievements" | "about">("roster");
-  const [joinModalOpen, setJoinModalOpen] = useState(false);
-  const [joinSuccess, setJoinSuccess] = useState(false);
 
-  const { attributes, achievements = [], relations = [] } = profile;
-  const isRecruiting = attributes.is_recruiting ?? false;
-  const teamTag = attributes.team_tag || "TM";
-  const foundedYear = attributes.founded_year || 2023;
+  const { attributes, achievements = [] } = profile;
+  const isRecruiting = Boolean(attributes.is_recruiting);
+  const teamTag = attributes.team_tag || "TIM";
+  const foundedYear = attributes.founded_year || null;
   const homebase = attributes.homebase || profile.regionName;
+  const card = mapProfileToCardVariantItem(profile);
 
-  // Anggota roster aktif
-  const rosterMembers = profile.groupedRelations?.anggota || relations.filter((r) => r.status === "active" || r.status === "approved");
+  const rosterMembers = (profile.groupedRelations?.anggota || []).filter(
+    (r) => r.otherProfile.entityType === "player"
+  );
   const rosterCount = rosterMembers.length;
   const maxQuota = 7;
 
   return (
     <div className="w-full flex flex-col gap-8">
-      {/* 1. HEADER TIM: LOGO BESAR + TAG + DIVISI + REKRUTMEN */}
-      <div className="p-6 lg:p-8 rounded-3xl bg-gradient-to-r from-[#17130F] via-[#10131B] to-[#0A0C13] border border-amber-500/20 shadow-2xl flex flex-col md:flex-row items-center md:items-start justify-between gap-6">
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 text-center sm:text-left">
-          {/* Logo Persegi Tim 1:1 */}
-          <div className="w-24 h-24 rounded-2xl overflow-hidden border-2 border-amber-500/40 shadow-xl bg-[#0F1118] shrink-0">
-            {profile.avatarUrl ? (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img src={profile.avatarUrl} alt={profile.displayName} className="w-full h-full object-cover" />
-            ) : (
-              <InitialsAvatar name={profile.displayName} entityType="team" size="full" />
-            )}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Left: Official 5:7 Interactive Team EsportCard */}
+        <div className="lg:col-span-4 flex flex-col items-center">
+          <div className="p-4 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col items-center">
+            <EsportCard
+              type={card.type}
+              rarity={card.rarity}
+              verification={card.verification}
+              data={card.data}
+              size="md"
+              interactive={true}
+            />
           </div>
+        </div>
 
-          <div>
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mb-1.5">
-              <span className="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono text-xs font-bold">
+        {/* Right: Team Header, Real Bidirectional Connect CTA & Tabs */}
+        <div className="lg:col-span-8 flex flex-col gap-6">
+          <div className="p-6 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col gap-5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2.5 py-1 rounded-lg bg-[#14143A] border border-[#242456] text-xs font-mono font-bold text-[#FF4D79]">
                 [{teamTag}]
               </span>
-              <span className="text-xs font-mono text-white/50">{profile.esportId}</span>
-              <VerificationStatusBadge status={profile.verificationStatus} badgeNo={profile.verifiedBadgeNo} />
-            </div>
-
-            <h1 className="text-2xl font-heading font-black text-white tracking-wide">
-              {profile.displayName}
-            </h1>
-
-            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 mt-2 text-xs font-mono text-white/60">
-              <span className="text-[#4C7DFF] font-semibold">{attributes.game_division || profile.mainGameName}</span>
-              <span>•</span>
-              <span>Homebase: {homebase}</span>
-              <span>•</span>
-              <span>Est. {foundedYear}</span>
-            </div>
-          </div>
-        </div>
-
-        {/* Tindakan Tim & Status Rekrutmen */}
-        <div className="flex flex-col sm:flex-row md:flex-col items-center md:items-end gap-3 shrink-0">
-          <SharedProfileActions profile={profile} isOwner={profile.isOwner} />
-
-          {/* Penanda Status Rekrutmen */}
-          <div className="flex items-center gap-2 mt-1">
-            <span
-              className={`px-3 py-1 rounded-full text-[10px] font-mono font-bold border ${
-                isRecruiting
-                  ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
-                  : "bg-white/[0.04] border-white/10 text-white/40"
-              }`}
-            >
-              {isRecruiting ? "REKRUTMEN TERBUKA" : "ROSTER TERKUNCI"}
-            </span>
-
-            {isRecruiting && (
-              <button
-                type="button"
-                onClick={() => setJoinModalOpen(true)}
-                className="px-3.5 py-1 rounded-xl bg-[#D4AF37] hover:bg-[#E5C158] text-[#07080C] text-[11px] font-heading font-bold shadow-md transition-all"
+              <span className="text-xs font-mono text-[#8E97B4]">{profile.esportId}</span>
+              <VerificationStatusBadge
+                status={profile.verificationStatus}
+                badgeNo={profile.verifiedBadgeNo}
+              />
+              <span
+                className={`px-2.5 py-1 rounded-full text-xs font-mono font-semibold border ${
+                  isRecruiting
+                    ? "bg-[#2BB673]/10 border-[#2BB673]/30 text-[#2BB673]"
+                    : "bg-[#14143A] border-[#242456] text-[#8E97B4]"
+                }`}
               >
-                Ajukan Gabung
-              </button>
-            )}
+                {isRecruiting ? "Rekrutmen Terbuka" : "Roster Aktif"}
+              </span>
+            </div>
+
+            <div>
+              <h1 className="font-heading text-3xl sm:text-4xl font-bold uppercase text-white tracking-tight">
+                {profile.displayName}
+              </h1>
+              <div className="flex flex-wrap items-center gap-2 mt-1 text-xs font-mono text-[#C8CEEA]">
+                <span className="text-[#FF4D79] font-semibold">
+                  {attributes.game_division || profile.mainGameName}
+                </span>
+                <span className="text-[#8E97B4]">•</span>
+                <span>Homebase: {homebase}</span>
+                {foundedYear && (
+                  <>
+                    <span className="text-[#8E97B4]">•</span>
+                    <span>Berdiri {foundedYear}</span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-[#242456]">
+              <ConnectEntityButton targetProfile={profile} isOwner={profile.isOwner} />
+              <SharedProfileActions profile={profile} isOwner={profile.isOwner} />
+            </div>
           </div>
-        </div>
-      </div>
 
-      {/* 2. NAVIGASI TAB: Roster | Prestasi | Tentang */}
-      <div className="flex items-center gap-2 border-b border-white/[0.08]">
-        {[
-          { id: "roster", label: `Roster Aktif (${rosterCount}/${maxQuota})` },
-          { id: "achievements", label: `Prestasi (${achievements.length})` },
-          { id: "about", label: "Tentang Tim" },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            type="button"
-            onClick={() => setActiveTab(tab.id as any)}
-            className={`px-4 py-2.5 text-xs font-heading font-black tracking-wider uppercase transition-all relative ${
-              activeTab === tab.id ? "text-[#D4AF37]" : "text-white/50 hover:text-white"
-            }`}
-          >
-            <span>{tab.label}</span>
-            {activeTab === tab.id && (
-              <span className="absolute bottom-0 inset-x-0 h-0.5 bg-[#D4AF37]" />
+          {/* Tabs */}
+          <div className="flex items-center gap-1 border-b border-[#242456] overflow-x-auto">
+            {(
+              [
+                { id: "roster", label: `Roster & Ekosistem (${rosterCount}/${maxQuota})` },
+                { id: "achievements", label: `Prestasi (${achievements.length})` },
+                { id: "about", label: "Tentang Tim" },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`min-h-[44px] px-4 py-2 text-xs font-bold uppercase tracking-wider border-b-2 transition-colors whitespace-nowrap cursor-pointer ${
+                  activeTab === tab.id
+                    ? "border-[#D91147] text-white"
+                    : "border-transparent text-[#8E97B4] hover:text-white"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div>
+            {activeTab === "roster" && (
+              <ProfileEcosystemSection profile={profile} isOwner={profile.isOwner} />
             )}
-          </button>
-        ))}
-      </div>
 
-      {/* 3. ISI TAB ROSTER & EKOSISTEM TIM */}
-      {activeTab === "roster" && (
-        <ProfileEcosystemSection profile={profile} isOwner={profile.isOwner} />
-      )}
+            {activeTab === "achievements" && (
+              <div className="flex flex-col gap-3">
+                {achievements.length > 0 ? (
+                  achievements.map((ach) => (
+                    <div
+                      key={ach.id}
+                      className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <Trophy className="w-5 h-5 text-[#D4AF37] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-white truncate">{ach.title}</div>
+                          <div className="text-xs font-mono text-[#8E97B4]">
+                            {ach.eventName} • {ach.year}
+                          </div>
+                        </div>
+                      </div>
+                      <span className="px-2.5 py-1 rounded-lg bg-[#14143A] border border-[#242456] text-xs font-mono uppercase text-[#C8CEEA]">
+                        {ach.level}
+                      </span>
+                    </div>
+                  ))
+                ) : (
+                  <div className="p-8 rounded-2xl bg-[#0C0C26] border border-[#242456] text-center text-xs text-[#8E97B4]">
+                    Belum ada gelar juara tervalidasi.
+                  </div>
+                )}
+              </div>
+            )}
 
-      {/* 4. ISI TAB PRESTASI */}
-      {activeTab === "achievements" && (
-        <div className="flex flex-col gap-2.5">
-          {achievements.length > 0 ? (
-            achievements.map((ach) => (
-              <div key={ach.id} className="p-3.5 rounded-xl bg-[#12151F] border border-white/[0.06] flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <Trophy className="w-4 h-4 text-[#D4AF37] shrink-0" />
+            {activeTab === "about" && (
+              <div className="p-6 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col gap-5 text-sm text-[#C8CEEA]">
+                <p className="leading-relaxed">
+                  {profile.bio ||
+                    "Organisasi esport kompetitif Sumatera Barat yang terdaftar di ekosistem ESPORT SUMBAR."}
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-[#242456] text-xs">
                   <div>
-                    <div className="text-xs font-bold text-white">{ach.title}</div>
-                    <div className="text-[10px] font-mono text-white/40">{ach.eventName} • {ach.year}</div>
+                    <span className="font-mono text-[#8E97B4] block mb-1">Wilayah</span>
+                    <span className="font-bold text-white">{profile.regionName}</span>
+                  </div>
+                  <div>
+                    <span className="font-mono text-[#8E97B4] block mb-1">Tahun Berdiri</span>
+                    <span className="font-bold text-white">{foundedYear || "-"}</span>
+                  </div>
+                  <div>
+                    <span className="font-mono text-[#8E97B4] block mb-1">Divisi Utama</span>
+                    <span className="font-bold text-white">
+                      {attributes.game_division || profile.mainGameName}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-mono text-[#8E97B4] block mb-1">Kuota Roster</span>
+                    <span className="font-bold text-[#D4AF37]">
+                      {rosterCount}/{maxQuota} Atlet
+                    </span>
                   </div>
                 </div>
-                <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-white/[0.06] text-white/60">
-                  {ach.level}
-                </span>
-              </div>
-            ))
-          ) : (
-            <div className="py-8 text-center text-xs text-white/40 bg-white/[0.02] rounded-2xl border border-white/[0.04]">
-              Belum ada gelar juara yang terverifikasi.
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 5. ISI TAB TENTANG */}
-      {activeTab === "about" && (
-        <div className="p-6 rounded-2xl bg-[#12151F] border border-white/[0.06] flex flex-col gap-4 text-xs text-white/70">
-          <div>
-            <span className="font-semibold text-white block mb-1">Profil Tim:</span>
-            <p className="leading-relaxed">
-              {profile.bio || "Organisasi esport kompetitif Sumatera Barat yang berkomitmen membina talenta atlet daerah."}
-            </p>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
-            <div>
-              <span className="text-[10px] font-mono text-white/40 block">Wilayah Wilayah</span>
-              <span className="font-bold text-white">{profile.regionName}</span>
-            </div>
-            <div>
-              <span className="text-[10px] font-mono text-white/40 block">Tahun Berdiri</span>
-              <span className="font-bold text-white">{foundedYear}</span>
-            </div>
-            <div>
-              <span className="text-[10px] font-mono text-white/40 block">Status Keanggotaan</span>
-              <span className="font-bold text-emerald-400">Aktif ESPORT SUMBAR</span>
-            </div>
-            <div>
-              <span className="text-[10px] font-mono text-white/40 block">Divisi Game</span>
-              <span className="font-bold text-[#D4AF37]">{attributes.game_division || profile.mainGameName}</span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL AJUKAN GABUNG TIM */}
-      {joinModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-          <div className="relative w-full max-w-sm bg-[#0E121B] border border-white/15 rounded-3xl p-6 text-center shadow-2xl">
-            <h3 className="text-base font-heading font-black text-white mb-2">
-              Ajukan Bergabung ke {profile.displayName}
-            </h3>
-            <p className="text-xs text-white/60 mb-5">
-              Permintaan bergabung akan dikirim langsung ke Manajer Tim beserta profil profil esport Anda.
-            </p>
-
-            {joinSuccess ? (
-              <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-400">
-                Permintaan bergabung berhasil diajukan!
-              </div>
-            ) : (
-              <div className="flex items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setJoinModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-mono text-white/60"
-                >
-                  Batal
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setJoinSuccess(true);
-                    setTimeout(() => {
-                      setJoinModalOpen(false);
-                      setJoinSuccess(false);
-                    }, 1800);
-                  }}
-                  className="px-5 py-2 rounded-xl bg-[#D4AF37] text-[#07080C] text-xs font-heading font-bold"
-                >
-                  Kirim Pengajuan
-                </button>
               </div>
             )}
           </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

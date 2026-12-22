@@ -72,7 +72,12 @@ const nextConfig: NextConfig = {
       // 301 Pengalihan rute lama ke padanan V3 (Bagian 3.2 & Keputusan D5/P10)
       {
         source: "/partners",
-        destination: "/ecosystem",
+        destination: "/explore",
+        permanent: true,
+      },
+      {
+        source: "/me/team/:id/roster",
+        destination: "/me/ecosystem",
         permanent: true,
       },
       {

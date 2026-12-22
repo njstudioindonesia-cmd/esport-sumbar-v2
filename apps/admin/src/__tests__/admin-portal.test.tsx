@@ -128,10 +128,10 @@ describe("Apps/Admin: Portal Deployment Tests (ADR 002 & Bagian 11)", () => {
 
   it("AdminSystemStatusPage merender pemantauan infrastruktur", () => {
     const html = renderToString(<AdminSystemStatusPage />);
-    expect(html).toContain("Kesehatan Sistem");
-    expect(html).toContain("BFF API Gateway &amp; Routing");
-    expect(html).toContain("Supabase Auth &amp; Session Guard");
-    expect(html).toContain("Audit Trail Cryptographic Ledger");
+    expect(html).toContain("Status Sistem &amp; Telemetri Live");
+    expect(html).toContain("Otentikasi Portal Admin");
+    expect(html).toContain("Ping Supabase DB");
+    expect(html).toContain("Metadata Build Deployment");
   });
 
   it("AdminVerificationPage merender tabel antrean verifikasi", () => {

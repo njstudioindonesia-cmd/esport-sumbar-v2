@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence, useMotionValue, useSpring, useTransform } from "framer-motion";
 import {
   Gamepad2,
@@ -64,12 +64,14 @@ const ENTITY_CHOICES: {
 
 export function DesktopCardWizard() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const isOrgMode = searchParams.get("mode") === "org";
 
   // Wizard Steps (1 - 6): Progress bar tipis emas di paling atas
   const [step, setStep] = useState<number>(1);
 
   // Form State
-  const [entityType, setEntityType] = useState<EntityType>("player");
+  const [entityType, setEntityType] = useState<EntityType>(isOrgMode ? "team" : "player");
   const [birthDate, setBirthDate] = useState<string>("");
   const [guardianName, setGuardianName] = useState<string>("");
   const [guardianContact, setGuardianContact] = useState<string>("");
@@ -142,8 +144,12 @@ export function DesktopCardWizard() {
     }
   }, [birthDate, entityType]);
 
-  // Load existing draft pada saat pertama kali komponen dimuat
+  // Load existing draft pada saat pertama kali komponen dimuat (abaikan draf personal bila mode=org)
   useEffect(() => {
+    if (isOrgMode) {
+      setEntityType("team");
+      return;
+    }
     const draft = loadWizardDraft();
     if (draft && draft.displayName) {
       setEntityType((draft.entityType as EntityType) || "player");
@@ -483,8 +489,15 @@ export function DesktopCardWizard() {
   // Entity Details
   const entityDef = ENTITY_REGISTRY[entityType];
 
+  const visibleEntityChoices = useMemo(() => {
+    if (isOrgMode) {
+      return ENTITY_CHOICES.filter((c) => c.type !== "player" && c.type !== "coach");
+    }
+    return ENTITY_CHOICES;
+  }, [isOrgMode]);
+
   return (
-    <div className="w-full min-h-screen bg-[#07080C] text-white flex flex-col select-none">
+    <div className="w-full min-h-screen bg-[#05051A] text-white flex flex-col select-none">
       {/* ========================================================= */}
       {/* 1. PROGRESS BAR TIPIS EMAS DI PALING ATAS (TANPA "1 DARI 6") */}
       {/* ========================================================= */}
@@ -498,26 +511,26 @@ export function DesktopCardWizard() {
       </div>
 
       {/* TOP BAR / NAVIGATION */}
-      <header className="w-full border-b border-white/[0.06] bg-[#07080C]/90 backdrop-blur-md px-8 py-3.5 flex items-center justify-between z-40">
+      <header className="w-full border-b border-[#242456] bg-[#0C0C26] px-4 sm:px-8 py-3.5 flex items-center justify-between z-40">
         <div className="flex items-center gap-4">
           {step > 1 && !issuedResult ? (
             <button
               onClick={handleBack}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/[0.04] border border-white/[0.08] hover:border-white/20 text-xs font-mono text-white/70 hover:text-white transition-all group"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#14143A] border border-[#242456] hover:bg-[#1D1D4A] text-xs font-mono text-[#C8CEEA] hover:text-white transition-all group cursor-pointer"
             >
               <ArrowLeft className="w-3.5 h-3.5 group-hover:-translate-x-0.5 transition-transform" />
               <span>Kembali</span>
-              <kbd className="hidden sm:inline px-1 py-0.2 bg-white/10 rounded text-[9px] text-white/40">
+              <kbd className="hidden sm:inline px-1 py-0.2 bg-white/10 rounded text-[10px] text-[#8E97B4]">
                 Esc
               </kbd>
             </button>
           ) : (
             <Link
-              href="/me/cards"
-              className="inline-flex items-center gap-2 text-xs font-mono text-white/50 hover:text-white transition-colors"
+              href={isOrgMode ? "/me/ecosystem" : "/"}
+              className="inline-flex items-center gap-2 text-xs font-mono text-[#8E97B4] hover:text-white transition-colors"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Daftar Kartu</span>
+              <span>{isOrgMode ? "Pusat Ekosistem" : "Beranda"}</span>
             </Link>
           )}
 
@@ -651,15 +664,17 @@ export function DesktopCardWizard() {
                       exit={{ opacity: 0, y: -12 }}
                       className="flex flex-col"
                     >
-                      <h2 className="text-2xl font-heading font-black text-white tracking-tight mb-1">
-                        Pilih Bidang
+                      <h2 className="text-2xl font-heading font-bold uppercase text-white tracking-tight mb-1">
+                        {isOrgMode ? "Daftarkan Profil Organisasi" : "Pilih Bidang Entitas"}
                       </h2>
-                      <p className="text-xs text-white/50 mb-6">
-                        Satu akun terikat pada satu identitas bidang.
+                      <p className="text-xs text-[#8E97B4] mb-6">
+                        {isOrgMode
+                          ? "Buat profil organisasi (Tim, Komunitas, Venue, Kampus, atau Sekolah) untuk dikelola melalui akun Anda."
+                          : "Satu akun dapat memiliki 1 profil pribadi (Atlet/Pelatih) sekaligus mengelola profil organisasi."}
                       </p>
 
                       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-                        {ENTITY_CHOICES.map((entity) => {
+                        {visibleEntityChoices.map((entity) => {
                           const isEnabled = isEntityTypeEnabled(entity.type);
                           const isSelected = entityType === entity.type;
                           const Icon = entity.icon;
@@ -1221,7 +1236,7 @@ export function DesktopCardWizard() {
                     type="button"
                     onClick={handleNext}
                     disabled={isFinishing}
-                    className="px-8 py-3 rounded-xl font-heading font-black text-xs tracking-wider uppercase transition-all flex items-center gap-2 shadow-lg active:scale-[0.99] disabled:opacity-50 bg-[#FF1752] hover:bg-[#E01246] text-white shadow-[#FF1752]/25"
+                    className="min-h-[44px] px-7 py-3 rounded-xl font-heading font-bold text-sm tracking-wider uppercase transition-colors flex items-center gap-2 disabled:opacity-50 bg-[#D91147] hover:bg-[#B80D3B] text-white cursor-pointer"
                   >
                     {isFinishing ? (
                       <span>Menerbitkan Kartu...</span>
@@ -1243,159 +1258,93 @@ export function DesktopCardWizard() {
           </div>
 
           {/* ======================================================= */}
-          {/* KOLOM KANAN (5/12): KARTU PRATINJAU LENGKET (STICKY)    */}
+          {/* KOLOM KANAN (5/12): SATU KOMPONEN ESPORTCARD LIVE 5:7   */}
           {/* ======================================================= */}
-          <div className="col-span-12 lg:col-span-5 sticky top-20 flex flex-col items-center">
-            {/* Top pill badge */}
-            <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-white/[0.04] border border-white/[0.08] text-[10px] font-mono text-white/60 mb-5">
-              <span className={`w-1.5 h-1.5 rounded-full ${previewMode === "public" ? "bg-emerald-400" : "bg-[#D4AF37]"} animate-pulse`} />
-              <span>{previewMode === "public" ? "PRATINJAU PUBLIK" : "PRATINJAU REAL-TIME"}</span>
-            </div>
+          <div className="hidden lg:flex lg:col-span-5 sticky top-20 flex-col items-center">
+            <div className="p-5 rounded-2xl bg-[#0C0C26] border border-[#242456] flex flex-col items-center">
+              <div className="w-full flex items-center justify-between gap-2 pb-3 mb-4 border-b border-[#242456] text-xs font-mono text-[#8E97B4]">
+                <span>{previewMode === "public" ? "Pratinjau Publik" : "Pratinjau Real-Time"}</span>
+                <span className="text-[#D4AF37] font-semibold">{completenessScore}%</span>
+              </div>
 
-            {/* 3D TILT TCG CARD CONTAINER */}
-            <div
-              ref={cardRef}
-              onMouseMove={handleCardMouseMove}
-              onMouseLeave={handleCardMouseLeave}
-              className="relative [perspective:1200px]"
-            >
-              {/* Card Ambient Glow Behind */}
-              <div
-                className={`absolute inset-0 w-80 h-115 rounded-3xl blur-3xl pointer-events-none transition-all duration-500 ${
-                  isFinishing || issuedResult
-                    ? "bg-[#D4AF37]/50 scale-125"
-                    : "bg-gradient-to-tr from-[#8C5A3C]/20 via-[#D4AF37]/15 to-transparent"
-                }`}
+              <EsportCard
+                type={entityType as any}
+                rarity={rarityTier}
+                verification="unverified"
+                data={{
+                  slug: issuedResult?.slug || "pratinjau",
+                  esportId: issuedResult?.esportId || `ESB-${selectedRegion.code}-${entityDef.code}-DRAFT`,
+                  displayName: displayName || entityDef.label,
+                  teamName: entityType === "team" ? displayName || "Nama Tim" : undefined,
+                  ign: attributes.ign || undefined,
+                  region: {
+                    name: selectedRegion.name,
+                    code: selectedRegion.code,
+                  },
+                  game: entityType === "venue" ? attributes.venue_type || "Arena" : activeGame.name,
+                  role: attributes.role || undefined,
+                  avatarUrl:
+                    avatarUrl && (previewMode === "owner" || !isUnder18 || privacy.fotoPublik)
+                      ? avatarUrl
+                      : undefined,
+                  venue:
+                    entityType === "venue"
+                      ? { venueType: attributes.venue_type || "Gaming Arena", capacityUnits: Number(attributes.capacity_units || 0) }
+                      : undefined,
+                  campus:
+                    entityType === "campus"
+                      ? { campusName: attributes.campus_name || displayName, clubName: attributes.ukm_name || displayName }
+                      : undefined,
+                  school:
+                    entityType === "school"
+                      ? { schoolName: attributes.school_name || displayName, educationLevel: attributes.education_level || "SMA" }
+                      : undefined,
+                }}
+                size="md"
+                interactive={true}
               />
 
-              {/* Animated Tilting Card Frame */}
-              <motion.div
-                style={{
-                  rotateX,
-                  rotateY,
-                  transformStyle: "preserve-3d",
-                }}
-                className={`relative w-[320px] h-[470px] rounded-[24px] bg-gradient-to-b from-[#1C1F2B] via-[#12151E] to-[#0A0C13] border-2 border-[#8C5A3C] shadow-[0_20px_50px_rgba(0,0,0,0.8),0_0_20px_rgba(140,90,60,0.25)] p-4 flex flex-col justify-between overflow-hidden transition-all duration-300 ${
-                  isFinishing || issuedResult
-                    ? "ring-4 ring-[#D4AF37] shadow-[0_0_60px_rgba(212,175,55,0.7)] scale-[1.03]"
-                    : ""
-                }`}
-              >
-                {/* Shining Light Sweep */}
-                {(isFinishing || issuedResult) && (
-                  <motion.div
-                    initial={{ x: "-150%" }}
-                    animate={{ x: "200%" }}
-                    transition={{ duration: 1.1, ease: "easeInOut" }}
-                    className="absolute inset-0 bg-gradient-to-r from-transparent via-[#D4AF37]/50 to-transparent skew-x-12 z-40 pointer-events-none"
-                  />
-                )}
-
-                {/* Top Card Row: Rarity Tier Badge + Unverified Status */}
-                <div className="w-full flex items-center justify-between z-10">
-                  <span className="px-2.5 py-0.5 rounded-full bg-[#8C5A3C]/30 border border-[#8C5A3C]/70 text-[9px] font-mono font-bold text-[#E6B89C] uppercase tracking-wider">
-                    {rarityTier.toUpperCase()}
-                  </span>
-                  <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/10 text-[9px] font-mono text-white/50">
-                    <Shield className="w-3 h-3 text-white/40" />
-                    <span>UNVERIFIED</span>
-                  </div>
-                </div>
-
-                {/* Avatar / Photo Real-Time dengan Fallback Inisial */}
-                <div className="relative w-full flex-1 my-3 flex flex-col items-center justify-center">
-                  <div className="relative w-28 h-36 rounded-2xl overflow-hidden border border-white/10 shadow-xl bg-[#0F1118]">
-                    {/* Jika atlet di bawah 18 tahun dan foto tidak diizinkan publik, tampilkan inisial pada mode pratinjau publik */}
-                    {avatarUrl && (previewMode === "owner" || !isUnder18 || privacy.fotoPublik) ? (
-                      <>
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={avatarUrl}
-                          alt={displayName}
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent" />
-                      </>
-                    ) : (
-                      <InitialsAvatar
-                        name={displayName}
-                        entityType={entityType}
-                        size="full"
-                        isMinorProtected={isUnder18 && !privacy.fotoPublik}
-                      />
-                    )}
-
-                    {/* Brand Micro Mark */}
-                    <div className="absolute bottom-1 right-1.5 w-1.5 h-1.5 rounded-full bg-brand-pink shadow-[0_0_6px_#FF1752]" />
-                  </div>
-
-                  {/* Live Display Name & IGN */}
-                  <div className="text-center mt-2.5">
-                    <div className="text-base font-heading font-black tracking-wide text-white truncate max-w-[220px]">
-                      {displayName || entityDef.label}
-                    </div>
-                    <div className="text-xs font-mono font-bold text-[#D4AF37]">
-                      {attributes.ign ? `@${attributes.ign}` : `@${entityDef.code}`}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bottom Card Strip: Game + Role + Region */}
-                <div className="w-full pt-2.5 border-t border-white/[0.08] flex items-center justify-between text-[10px] font-mono text-white/70 z-10">
-                  <div className="truncate max-w-[140px] text-brand-pink font-semibold">
-                    {entityType === "venue"
-                      ? `${(attributes.venue_type || "Arena").toUpperCase()} • Venue`
-                      : entityType === "community"
-                      ? `${activeGame.shortName} • Komunitas`
-                      : entityType === "campus"
-                      ? `${activeGame.shortName} • UKM Kampus`
-                      : entityType === "school"
-                      ? `${activeGame.shortName} • Ekskul Sekolah`
-                      : entityType === "team"
-                      ? `${activeGame.shortName} • Divisi Tim`
-                      : `${activeGame.shortName} • ${attributes.role || entityDef.singularLabel}`}
-                  </div>
-                  <div className="px-2 py-0.5 rounded bg-white/[0.06] text-[#D4AF37] font-bold">
-                    {selectedRegion.code}
-                  </div>
-                </div>
-              </motion.div>
+              <span className="mt-4 text-xs font-mono text-[#8E97B4]">
+                Identitas digital {entityDef.singularLabel.toLowerCase()} ESPORT SUMBAR
+              </span>
             </div>
-
-            <span className="mt-4 text-[11px] font-mono text-white/40 tracking-wider">
-              Identitas digital {entityDef.singularLabel.toLowerCase()} ESPORT SUMBAR™
-            </span>
           </div>
         </div>
       </main>
 
-      {/* MODAL KONFIRMASI PEMILIHAN BIDANG (1 AKUN = 1 BIDANG) */}
+      {/* MODAL KONFIRMASI PEMILIHAN BIDANG */}
       {showEntityConfirmModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="w-full max-w-md p-6 rounded-3xl bg-[#0D1017] border border-white/10 shadow-2xl flex flex-col gap-4 animate-in fade-in zoom-in-95">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05051A]/85">
+          <div className="w-full max-w-md p-6 rounded-2xl bg-[#0C0C26] border border-[#242456] shadow-2xl flex flex-col gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[#FF1752]/15 border border-[#FF1752]/30 flex items-center justify-center text-[#FF1752]">
+              <div className="w-10 h-10 rounded-xl bg-[#14143A] border border-[#242456] flex items-center justify-center text-[#FF4D79]">
                 <ShieldCheck className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-heading font-black text-sm text-white uppercase">
-                  Konfirmasi Bidang
+                <h3 className="font-heading font-bold text-base text-white uppercase">
+                  Konfirmasi Jenis Profil
                 </h3>
-                <p className="text-[11px] font-mono text-[#FF4D77]">
-                  1 Akun = 1 Bidang
+                <p className="text-xs font-mono text-[#FF4D79]">
+                  {entityType === "player" || entityType === "coach"
+                    ? "Profil Pribadi + Hak Co-Manager Organisasi"
+                    : "Profil Organisasi (Mendukung Co-Manager)"}
                 </p>
               </div>
             </div>
 
-            <p className="text-xs text-white/70 leading-relaxed">
-              Pilihan bidang <strong className="text-white">{entityDef.singularLabel}</strong> bersifat permanen untuk akun Anda dan tidak dapat diubah setelah kartu diterbitkan.
+            <p className="text-xs text-[#C8CEEA] leading-relaxed">
+              Anda akan menerbitkan kartu resmi kategori{" "}
+              <strong className="text-white">{entityDef.singularLabel}</strong>.{" "}
+              {entityType === "player" || entityType === "coach"
+                ? "Setiap akun memiliki 1 profil pribadi dan tetap dapat mendaftarkan atau mengelola organisasi (Tim, Komunitas, Venue, Kampus, Sekolah) kapan saja."
+                : "Setelah terbit, Anda dapat mengundang Co-Manager lain untuk membantu pengelolaan profil organisasi ini."}
             </p>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setShowEntityConfirmModal(false)}
-                className="px-4 py-2 rounded-xl text-xs font-mono text-white/60 hover:text-white"
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#14143A] border border-[#242456] text-xs font-semibold text-[#C8CEEA] hover:text-white cursor-pointer"
               >
                 Ganti Pilihan
               </button>
@@ -1405,9 +1354,9 @@ export function DesktopCardWizard() {
                   setShowEntityConfirmModal(false);
                   setStep(2);
                 }}
-                className="px-5 py-2.5 rounded-xl bg-[#FF1752] hover:bg-[#E01246] text-white font-heading font-black text-xs uppercase shadow-lg shadow-[#FF1752]/20"
+                className="min-h-[42px] px-5 py-2 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white font-bold text-xs uppercase cursor-pointer"
               >
-                Konfirmasi
+                Lanjutkan
               </button>
             </div>
           </div>

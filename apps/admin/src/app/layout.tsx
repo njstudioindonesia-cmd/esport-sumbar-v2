@@ -3,16 +3,16 @@ import { Barlow_Condensed, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 
 const barlowCondensed = Barlow_Condensed({
-  weight: ["400", "500", "600", "700", "800", "900"],
+  weight: ["600", "700", "800"],
   subsets: ["latin"],
-  variable: "--font-heading",
+  variable: "--font-barlow-condensed",
   display: "swap",
 });
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   weight: ["400", "500", "600", "700", "800"],
   subsets: ["latin"],
-  variable: "--font-sans",
+  variable: "--font-plus-jakarta-sans",
   display: "swap",
 });
 
@@ -20,6 +20,7 @@ export const viewport: Viewport = {
   themeColor: "#05051A",
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export const metadata: Metadata = {

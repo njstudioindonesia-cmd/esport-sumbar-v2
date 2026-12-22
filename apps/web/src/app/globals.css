@@ -2,129 +2,183 @@
 
 :root {
   /* ==========================================================================
-     ESPORT SUMBAR V3 DESIGN TOKENS (Arah B - Matte Glass)
-     Satu sumber kebenaran warna resmi dari berkas logo.
+     ESPORT SUMBAR V3 DESIGN TOKENS (DESIGN.md - Editorial Sports Dark Matte)
      ========================================================================== */
-
-  /* Tonal Surfaces */
   --bg-base: #05051A;
+  --ink-base: #05051A;
   --surface-1: #0C0C26;
   --surface-2: #14143A;
   --surface-3: #1D1D4A;
 
-  /* Dividers & Borders */
   --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-focus: rgba(255, 255, 255, 0.20);
+  --border-interactive: #6A7396;
+  --border-focus: #FF4D79;
   --border-bold: rgba(255, 255, 255, 0.30);
 
-  /* Clean Monochrome Text Hierarchy (WCAG AA Compliant) */
+  /* WCAG AA/AAA Verified Monochrome Text */
   --text-primary: #FFFFFF;
-  --text-secondary: rgba(255, 255, 255, 0.64);
-  --text-muted: rgba(255, 255, 255, 0.40);
+  --text-secondary: #B8C0D8;
+  --text-muted: #8E97B4;
 
-  /* Single Brand Pink Accent (from official Mark V-S) */
-  --brand-pink: #FF1752;
-  --brand-pink-hover: #E01246;
-  --brand-pink-subtle: rgba(255, 23, 82, 0.12);
-  --brand-pink-border: rgba(255, 23, 82, 0.35);
+  /* Single Brand Crimson-Pink Accent (WCAG AA >= 5.10:1) */
+  --brand-accent: #D91147;
+  --brand-accent-hover: #B80D3B;
+  --brand-accent-text: #FF4D79;
+  --brand-accent-subtle: rgba(217, 17, 71, 0.16);
+  --brand-mark: #FF1752;
 
-  /* Status Gold (Strictly reserved for Verified badge and Elite tier) */
+  /* Compatibility Aliases */
+  --brand-pink: var(--brand-accent);
+  --brand-pink-hover: var(--brand-accent-hover);
+  --brand-pink-subtle: var(--brand-accent-subtle);
+  --brand-pink-border: rgba(217, 17, 71, 0.40);
+  --glass-bg-base: var(--surface-1);
+
+  /* Locked Institutional Gold (Verified Badge & Elite Card Frame ONLY) */
   --verified-gold: #D4AF37;
   --verified-gold-subtle: rgba(212, 175, 55, 0.12);
-  --verified-gold-border: rgba(212, 175, 55, 0.40);
+  --verified-gold-border: rgba(212, 175, 55, 0.45);
 
-  /* Functional Semantics (Separated from Brand Pink) */
+  /* Functional Semantics */
   --status-regional: #2BB673;
   --status-verified: #D4AF37;
   --status-pending: #F2A33A;
-  --status-error: #F04438;
-  --status-suspended: #6B7280;
+  --status-error: #D92D20;
+  --status-suspended: #8E97B4;
 
-  /* Semantic Aliases */
   --success: #2BB673;
   --warning: #F2A33A;
-  --danger: #F04438;
+  --danger: #D92D20;
+  --danger-fill: #D92D20;
+  --danger-text: #FF6B63;
 
-  /* Compatibility Mappings */
   --background: var(--bg-base);
   --surface: var(--surface-1);
   --surface-elevated: var(--surface-2);
   --border: var(--border-subtle);
   --foreground: var(--text-primary);
-  --status-rejected: var(--status-error);
-  --accent-gold: var(--status-verified);
+  --status-rejected: var(--danger);
+  --accent-gold: var(--verified-gold);
 
-  /* Consistent Radius */
+  /* Consistent Radius Hierarchy */
+  --radius-control: 8px;
   --radius-sm: 8px;
+  --radius-tile: 12px;
   --radius-md: 16px;
-  --radius-lg: 24px;
   --radius-card: 20px;
-  --radius-panel: 24px;
-  --radius-pill: 9999px;
   --radius-tcg: 20px;
+  --radius-lg: 24px;
+  --radius-panel: 24px;
+  --radius-modal: 24px;
+  --radius-pill: 9999px;
 
-  /* Matte Glass (Strictly for scroll header and popover modals) */
+  /* Matte Glass Dose Cap (ONLY scrolled sticky header & modal scrim) */
   --glass-blur-nav: 16px;
-  --glass-scrim: rgba(5, 5, 26, 0.80);
+  --glass-scrim: rgba(5, 5, 26, 0.86);
 
-  /* Motion Timing Tokens (200ms - 300ms easeOut) */
+  /* Motion Timing */
   --motion-instant: 100ms;
-  --motion-fast: 180ms;
+  --motion-fast: 160ms;
   --motion-base: 240ms;
   --motion-slow: 320ms;
+  --motion-flip: 360ms;
   --motion-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-@theme {
+@theme inline {
+  --color-base: var(--bg-base);
   --color-background: var(--background);
   --color-surface: var(--surface);
   --color-surface-elevated: var(--surface-elevated);
   --color-surface-1: var(--surface-1);
   --color-surface-2: var(--surface-2);
   --color-surface-3: var(--surface-3);
+
+  --color-accent: var(--brand-accent);
+  --color-accent-hover: var(--brand-accent-hover);
+  --color-accent-text: var(--brand-accent-text);
+  --color-accent-subtle: var(--brand-accent-subtle);
+  --color-brand-mark: var(--brand-mark);
   --color-brand-pink: var(--brand-pink);
   --color-brand-pink-hover: var(--brand-pink-hover);
   --color-brand-pink-subtle: var(--brand-pink-subtle);
+
   --color-border: var(--border);
   --color-border-subtle: var(--border-subtle);
+  --color-border-interactive: var(--border-interactive);
   --color-border-focus: var(--border-focus);
-  --color-foreground: var(--foreground);
-  --color-text-muted: var(--text-muted);
-  --color-text-secondary: var(--text-secondary);
 
+  --color-foreground: var(--foreground);
+  --color-ink-primary: var(--text-primary);
+  --color-ink-secondary: var(--text-secondary);
+  --color-ink-muted: var(--text-muted);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-muted: var(--text-muted);
+
+  --color-gold: var(--verified-gold);
   --color-status-regional: var(--status-regional);
   --color-status-verified: var(--status-verified);
   --color-status-pending: var(--status-pending);
-  --color-status-rejected: var(--status-error);
-  --color-status-error: var(--status-error);
+  --color-status-rejected: var(--danger);
+  --color-status-error: var(--danger);
   --color-status-suspended: var(--status-suspended);
-  --color-gold: var(--status-verified);
 
-  /* Semantics */
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-danger: var(--danger);
+  --color-danger-fill: var(--danger-fill);
+  --color-danger-text: var(--danger-text);
 
-  /* Official Typography Pairing */
-  --font-heading: var(--font-heading), "Barlow Condensed", sans-serif;
-  --font-display: var(--font-display), "Barlow Condensed", sans-serif;
-  --font-sans: var(--font-sans), "Plus Jakarta Sans", sans-serif;
+  /* Official Typography Pairing (Non-cyclic Tailwind v4 @theme inline) */
+  --font-display: var(--font-barlow-condensed), "Barlow Condensed", sans-serif;
+  --font-heading: var(--font-barlow-condensed), "Barlow Condensed", sans-serif;
+  --font-sans: var(--font-plus-jakarta-sans), "Plus Jakarta Sans", sans-serif;
 }
 
-body {
-  background-color: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-sans), sans-serif;
-  min-height: 100vh;
-  overflow-x: hidden;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  html {
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+  }
+
+  body {
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    overflow-x: clip;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+  }
 }
 
-/* Accessible focus visible outlines for keyboard navigation (WCAG AA) */
-:focus-visible {
-  outline: 2px solid var(--brand-pink);
-  outline-offset: 2px;
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
 }
 
 /* 3D Card Perspective and Transform Helpers */
@@ -148,13 +202,13 @@ body {
   -webkit-transform: rotateY(180deg);
 }
 
-/* Natural Material Surfaces & Shadows (No cheap glowing neon) */
+/* Matte Elevation Shadows (Reserved ONLY for EsportCard & Popovers/Modals) */
 .shadow-card {
-  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.6);
+  box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.58);
 }
 
 .shadow-panel {
-  box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 16px 40px -8px rgba(0, 0, 0, 0.68);
 }
 
 /* Diagonal Texture for Physical Card Materials */
@@ -168,26 +222,26 @@ body {
   );
 }
 
-/* Primary Brand Button (Pink) */
+/* Primary Brand Button (WCAG AA 5.10:1) */
 .btn-brand-primary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  background-color: var(--brand-pink);
+  background-color: var(--brand-accent);
   color: #ffffff;
   font-family: var(--font-sans);
   font-weight: 700;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   padding: 0.625rem 1.25rem;
   min-height: 44px;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.15s ease;
   cursor: pointer;
-  border: none;
+  border: 1px solid transparent;
 }
 
 .btn-brand-primary:hover {
-  background-color: var(--brand-pink-hover);
+  background-color: var(--brand-accent-hover);
 }
 
 .btn-brand-primary:active {
@@ -195,31 +249,31 @@ body {
 }
 
 .btn-brand-primary:disabled {
-  opacity: 0.4;
+  opacity: 0.45;
   cursor: not-allowed;
   pointer-events: none;
 }
 
-/* Secondary Matte Brand Button */
+/* Secondary Matte Button */
 .btn-brand-secondary {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
   background-color: var(--surface-2);
-  border: 1px solid var(--border-subtle);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: #ffffff;
   font-family: var(--font-sans);
   font-weight: 600;
   padding: 0.625rem 1.25rem;
   min-height: 44px;
-  border-radius: var(--radius-sm);
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  border-radius: var(--radius-control);
+  transition: background-color 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
   cursor: pointer;
 }
 
 .btn-brand-secondary:hover {
-  border-color: var(--border-focus);
+  border-color: var(--border-interactive);
   background-color: var(--surface-3);
 }
 
@@ -227,35 +281,27 @@ body {
   transform: translateY(1px);
 }
 
-/* Mobile tap target >= 44px */
-@media (max-width: 640px) {
-  button,
-  a[role="button"],
-  input[type="submit"],
-  input[type="button"],
-  select {
-    min-height: 44px;
-  }
-}
-
 /* Hide scrollbar utility */
-.no-scrollbar::-webkit-scrollbar {
+.no-scrollbar::-webkit-scrollbar,
+.scrollbar-none::-webkit-scrollbar {
   display: none;
 }
-.no-scrollbar {
+.no-scrollbar,
+.scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
 
 /* iOS Safe Area */
 .pb-safe {
-  padding-bottom: max(env(safe-area-inset-bottom, 16px), 16px);
+  padding-bottom: max(env(safe-area-inset-bottom, 12px), 12px);
 }
 .pt-safe {
-  padding-top: max(env(safe-area-inset-top, 16px), 16px);
+  padding-top: max(env(safe-area-inset-top, 12px), 12px);
 }
 
-/* Matte Glass Surfaces (Strictly for scroll header and popover overlays) */
+/* Matte Glass Surfaces (Dose Cap: ONLY sticky scrolled header & modal backdrop) */
+.surface-header-scrolled,
 .glass-nav {
   background: var(--glass-scrim);
   backdrop-filter: blur(var(--glass-blur-nav));
@@ -263,11 +309,24 @@ body {
   border-bottom: 1px solid var(--border-subtle);
 }
 
+.surface-modal-backdrop,
 .glass-modal {
-  background: rgba(5, 5, 26, 0.88);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: rgba(5, 5, 26, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+/* Solid Matte Surface Utilities (replaces broken legacy Era 2 glass classes cleanly) */
+.glass-surface,
+.glass-thin {
+  background-color: var(--surface-1);
   border: 1px solid var(--border-subtle);
+}
+
+.glass-thick,
+.glass-tinted {
+  background-color: var(--surface-2);
+  border: 1px solid rgba(255, 255, 255, 0.12);
 }
 
 /* Reduced motion preference */

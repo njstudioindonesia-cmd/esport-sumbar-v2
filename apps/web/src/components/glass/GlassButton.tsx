@@ -34,38 +34,34 @@ export const GlassButton = forwardRef<HTMLButtonElement, GlassButtonProps>(
     const isInteractive = !disabled && !isLoading;
 
     const baseClasses =
-      "relative inline-flex items-center justify-center font-medium select-none transition-colors " +
-      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-pink-500 focus-visible:ring-offset-2 focus-visible:ring-offset-[#03031A] " +
-      "disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none";
+      "relative inline-flex items-center justify-center font-semibold transition-colors cursor-pointer " +
+      "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF4D79] focus-visible:ring-offset-2 focus-visible:ring-offset-[#05051A] " +
+      "disabled:opacity-45 disabled:cursor-not-allowed disabled:pointer-events-none";
 
     const variantClasses = {
       primary:
-        "bg-gradient-to-r from-[#FF1752] to-[#FF4D77] text-white font-semibold shadow-lg shadow-pink-500/25 " +
-        "hover:from-[#E01246] hover:to-[#FF3866] border border-white/20",
+        "bg-[#D91147] hover:bg-[#B80D3B] active:bg-[#9E0B33] text-white font-bold border border-transparent",
       secondary:
-        "bg-white/[0.08] hover:bg-white/[0.14] active:bg-white/[0.18] text-white border border-white/15 " +
-        "backdrop-blur-md shadow-sm",
+        "bg-[#14143A] hover:bg-[#1D1D4A] active:bg-[#25255C] text-white border border-white/[0.12] hover:border-[#6A7396]",
       ghost:
-        "bg-transparent hover:bg-white/[0.08] active:bg-white/[0.12] text-slate-300 hover:text-white border border-transparent",
+        "bg-transparent hover:bg-white/[0.06] active:bg-white/[0.10] text-[#B8C0D8] hover:text-white border border-transparent font-medium",
       danger:
-        "bg-rose-500/15 hover:bg-rose-500/25 active:bg-rose-500/30 text-rose-300 hover:text-rose-200 border border-rose-500/35 " +
-        "backdrop-blur-md shadow-sm",
+        "bg-[#D92D20] hover:bg-[#B42318] active:bg-[#912018] text-white font-bold border border-transparent",
       tinted:
-        "bg-pink-500/15 hover:bg-pink-500/25 active:bg-pink-500/30 text-pink-300 hover:text-pink-200 border border-pink-500/35 " +
-        "backdrop-blur-md shadow-sm",
+        "bg-[#D91147]/16 hover:bg-[#D91147]/25 text-white border border-[#D91147]/45",
     };
 
     const sizeClasses = {
-      sm: "h-9 min-h-[36px] px-3 text-xs rounded-xl gap-1.5",
-      md: "h-11 min-h-[44px] px-4 text-sm rounded-2xl gap-2", // Min 44px for WCAG 2.1 touch target
-      lg: "h-13 min-h-[52px] px-6 text-base rounded-2xl gap-2.5",
-      icon: "h-11 w-11 min-h-[44px] min-w-[44px] p-0 rounded-2xl",
+      sm: "h-9 min-h-[36px] px-3.5 text-xs rounded-lg gap-1.5",
+      md: "h-11 min-h-[44px] px-5 text-sm rounded-lg gap-2",
+      lg: "h-12 min-h-[48px] px-6 text-base rounded-lg gap-2.5",
+      icon: "h-11 w-11 min-h-[44px] min-w-[44px] p-0 rounded-lg",
     };
 
     return (
       <motion.button
         ref={ref}
-        whileTap={isInteractive ? { scale: 0.97 } : undefined}
+        whileTap={isInteractive ? { scale: 0.98 } : undefined}
         transition={MOTION_SPRINGS.snappy}
         disabled={disabled || isLoading}
         aria-busy={isLoading}

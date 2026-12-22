@@ -10,13 +10,8 @@ import {
   Flame,
   Award,
   ShieldCheck,
-  ShieldAlert,
   ArrowRight,
-  ExternalLink,
   Lock,
-  Sparkles,
-  MapPin,
-  CheckCircle2,
 } from "lucide-react";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import type { ActiveRelationItem } from "@/lib/services/relations";
@@ -28,16 +23,23 @@ interface ProfileEcosystemSectionProps {
   isOwner?: boolean;
 }
 
+const ENTITY_LABEL: Record<string, string> = {
+  player: "Atlet",
+  coach: "Pelatih",
+  team: "Tim",
+  community: "Komunitas",
+  venue: "Venue",
+  campus: "Kampus",
+  school: "Sekolah",
+};
+
 export function ProfileEcosystemSection({
   profile,
   isOwner = false,
 }: ProfileEcosystemSectionProps) {
   const grouped = profile.groupedRelations || {};
-
-  // Flatten all active relations if groupedRelations is available
   const allActive: ActiveRelationItem[] = Object.values(grouped).flat();
 
-  // Helper to extract relations by otherProfile.entityType and/or relationType
   const filterRelations = (targetEntityType?: EntityType, relationType?: string) => {
     return allActive.filter((item) => {
       const matchEntity = !targetEntityType || item.otherProfile.entityType === targetEntityType;
@@ -67,154 +69,123 @@ export function ProfileEcosystemSection({
     }
   };
 
-  const getEntityBadgeColor = (type: EntityType) => {
-    switch (type) {
-      case "player":
-        return "bg-blue-500/15 border-blue-500/30 text-blue-400";
-      case "team":
-        return "bg-amber-500/15 border-amber-500/30 text-amber-300";
-      case "coach":
-        return "bg-purple-500/15 border-purple-500/30 text-purple-300";
-      case "community":
-        return "bg-rose-500/15 border-rose-500/30 text-rose-300";
-      case "venue":
-        return "bg-fuchsia-500/15 border-fuchsia-500/30 text-fuchsia-300";
-      case "campus":
-        return "bg-cyan-500/15 border-cyan-500/30 text-cyan-300";
-      case "school":
-        return "bg-yellow-500/15 border-yellow-500/30 text-yellow-300";
-      default:
-        return "bg-white/10 border-white/20 text-white/70";
-    }
-  };
-
   const renderRelationCard = (item: ActiveRelationItem, subtitleCustom?: string) => {
     const other = item.otherProfile;
     const url = getProfileUrl(other);
-    const badgeColor = getEntityBadgeColor(other.entityType);
 
     return (
       <Link
         key={item.id}
         href={url}
-        className="p-3.5 rounded-2xl bg-[#12151F] border border-white/[0.08] hover:border-[#D4AF37]/50 transition-all flex items-center justify-between group shadow-sm"
+        className="p-3.5 rounded-xl bg-[#14143A] border border-[#242456] hover:border-[#D91147]/60 transition-colors flex items-center justify-between group"
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-xl overflow-hidden bg-black/40 border border-white/10 shrink-0">
+          <div className="w-11 h-11 rounded-xl overflow-hidden bg-[#05051A] border border-white/10 shrink-0">
             {other.avatarUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={other.avatarUrl}
                 alt={other.displayName}
-                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                className="w-full h-full object-cover"
               />
             ) : (
-              <InitialsAvatar
-                name={other.displayName}
-                entityType={other.entityType}
-                size="full"
-              />
+              <InitialsAvatar name={other.displayName} entityType={other.entityType} size="full" />
             )}
           </div>
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-heading font-black text-xs text-white group-hover:text-[#D4AF37] transition-colors truncate">
+              <span className="font-heading font-bold text-sm text-white group-hover:text-[#FF4D79] transition-colors truncate">
                 {other.displayName}
               </span>
               {other.verificationStatus === "verified" && (
-                <ShieldCheck className="w-3.5 h-3.5 text-blue-400 shrink-0" />
+                <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
               )}
             </div>
-            <div className="text-[10px] font-mono text-white/40 truncate">
+            <div className="text-xs font-mono text-[#8E97B4] truncate">
               {subtitleCustom || (other.ign ? `@${other.ign}` : other.esportId)}
             </div>
-            <span
-              className={`inline-block mt-1 px-1.5 py-0.2 rounded border text-[9px] font-mono uppercase ${badgeColor}`}
-            >
-              {other.entityType} • {item.relationType}
+            <span className="inline-block mt-1 px-2 py-0.5 rounded bg-[#0C0C26] border border-[#242456] text-[11px] font-mono text-[#C8CEEA]">
+              {ENTITY_LABEL[other.entityType] || other.entityType} •{" "}
+              {item.relationType.replace(/_/g, " ")}
             </span>
           </div>
         </div>
 
-        <ArrowRight className="w-4 h-4 text-white/30 group-hover:text-[#D4AF37] group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
+        <ArrowRight className="w-4 h-4 text-[#8E97B4] group-hover:text-white group-hover:translate-x-0.5 transition-all shrink-0 ml-2" />
       </Link>
     );
   };
+
+  const manageHref = `/me/ecosystem?profile=${profile.id}`;
 
   // 1. ATLET (PLAYER)
   if (profile.entityType === "player") {
     const teams = filterRelations("team");
     const communities = filterRelations("community");
-    const institutions = filterRelations(undefined).filter(
+    const institutions = allActive.filter(
       (r) => r.otherProfile.entityType === "school" || r.otherProfile.entityType === "campus"
     );
 
     return (
       <div className="flex flex-col gap-6">
-        {/* Tim Terdaftar */}
         <div>
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-heading font-black uppercase text-amber-300 flex items-center gap-2">
-              <Users className="w-4 h-4 text-amber-400" />
-              <span>Klub / Tim ({teams.length}/3)</span>
+            <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#FF4D79]" />
+              <span>Klub &amp; Tim ({teams.length}/3)</span>
             </h3>
             {isOwner && (
-              <Link
-                href="/me/memberships"
-                className="text-[10px] font-mono text-[#D4AF37] hover:underline"
-              >
-                + Hubungkan Tim
+              <Link href={manageHref} className="text-xs font-semibold text-[#FF4D79] hover:underline">
+                + Kelola Koneksi Tim
               </Link>
             )}
           </div>
           {teams.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {teams.map((t) => renderRelationCard(t, "Roster Tim"))}
+              {teams.map((t) => renderRelationCard(t, "Roster Aktif"))}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
-              Saat ini berstatus <strong className="text-white">Free Agent</strong> (Belum terdaftar di tim).
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+              Saat ini berstatus <strong className="text-white">Free Agent</strong> (belum terdaftar di
+              roster tim).
             </div>
           )}
         </div>
 
-        {/* Komunitas Afiliasi */}
         <div>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-heading font-black uppercase text-rose-300 flex items-center gap-2">
-              <Flame className="w-4 h-4 text-rose-400" />
-              <span>Komunitas Naungan ({communities.length}/5)</span>
-            </h3>
-          </div>
+          <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+            <Flame className="w-4 h-4 text-[#FF4D79]" />
+            <span>Komunitas Naungan ({communities.length}/5)</span>
+          </h3>
           {communities.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {communities.map((c) => renderRelationCard(c, "Komunitas Asal"))}
+              {communities.map((c) => renderRelationCard(c, "Komunitas Daerah"))}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
-              Belum terhubung dengan komunitas esports regional.
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+              Belum terhubung dengan komunitas esport regional.
             </div>
           )}
         </div>
 
-        {/* Sekolah / Kampus */}
         <div>
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-heading font-black uppercase text-cyan-300 flex items-center gap-2">
-              <GraduationCap className="w-4 h-4 text-cyan-400" />
-              <span>Asal Sekolah / Kampus ({institutions.length}/1)</span>
-            </h3>
-          </div>
+          <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+            <GraduationCap className="w-4 h-4 text-[#FF4D79]" />
+            <span>Sekolah / Kampus ({institutions.length}/1)</span>
+          </h3>
           {institutions.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {institutions.map((inst) =>
-                renderRelationCard(inst, `Institusi Pendidikan (${inst.otherProfile.entityType})`)
+                renderRelationCard(
+                  inst,
+                  inst.otherProfile.entityType === "school" ? "Ekskul Sekolah" : "UKM Kampus"
+                )
               )}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
-              Belum ada data sekolah atau kampus terafiliasi.
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+              Belum ada afiliasi sekolah atau perguruan tinggi.
             </div>
           )}
         </div>
@@ -234,85 +205,78 @@ export function ProfileEcosystemSection({
 
     return (
       <div className="flex flex-col gap-6">
-        {/* Roster Pemain */}
         <div>
           <div className="flex items-center justify-between mb-3">
-            <h3 className="text-xs font-heading font-black uppercase text-amber-300 flex items-center gap-2">
-              <Gamepad2 className="w-4 h-4 text-amber-400" />
-              <span>Roster Pemain Aktif ({rosters.length}/7)</span>
+            <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2">
+              <Gamepad2 className="w-4 h-4 text-[#FF4D79]" />
+              <span>Roster Atlet Aktif ({rosters.length}/7)</span>
             </h3>
             {isOwner && (
-              <Link
-                href="/me/memberships"
-                className="text-[10px] font-mono text-[#D4AF37] hover:underline"
-              >
-                + Tambah Roster
+              <Link href={manageHref} className="text-xs font-semibold text-[#FF4D79] hover:underline">
+                + Undang / Kelola Roster
               </Link>
             )}
           </div>
           {rosters.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {rosters.map((r) => renderRelationCard(r, r.otherProfile.ign || "Athlete"))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {rosters.map((r) => renderRelationCard(r, r.otherProfile.ign ? `@${r.otherProfile.ign}` : "Atlet Roster"))}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
               Belum ada atlet terdaftar di roster tim ini.
             </div>
           )}
         </div>
 
-        {/* Pelatih */}
         <div>
-          <h3 className="text-xs font-heading font-black uppercase text-purple-300 flex items-center gap-2 mb-3">
-            <Award className="w-4 h-4 text-purple-400" />
-            <span>Pelatih / Analis Tim ({coaches.length}/5)</span>
+          <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+            <Award className="w-4 h-4 text-[#FF4D79]" />
+            <span>Pelatih &amp; Analis ({coaches.length}/5)</span>
           </h3>
           {coaches.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {coaches.map((c) => renderRelationCard(c, "Pelatih Tim"))}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
-              Belum ada pelatih terverifikasi yang didaftarkan.
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+              Belum ada pelatih terhubung dengan tim ini.
             </div>
           )}
         </div>
 
-        {/* Komunitas Naungan, Institusi, dan Basecamp */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-          {/* Komunitas Naungan */}
-          <div className="p-4 rounded-2xl bg-[#0D1017] border border-white/[0.06]">
-            <span className="text-[10px] font-mono text-white/40 uppercase block mb-2">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456]">
+            <span className="text-xs font-mono text-[#8E97B4] uppercase block mb-2">
               Komunitas Naungan
             </span>
             {community.length > 0 ? (
-              community.map((c) => renderRelationCard(c))
+              <div className="flex flex-col gap-2">{community.map((c) => renderRelationCard(c))}</div>
             ) : (
-              <span className="text-xs text-white/40 italic">Tim Independen</span>
+              <span className="text-xs text-[#8E97B4]">Tim Independen</span>
             )}
           </div>
 
-          {/* Institusi Diwakili */}
-          <div className="p-4 rounded-2xl bg-[#0D1017] border border-white/[0.06]">
-            <span className="text-[10px] font-mono text-white/40 uppercase block mb-2">
-              Institusi Pendidikan
+          <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456]">
+            <span className="text-xs font-mono text-[#8E97B4] uppercase block mb-2">
+              Institusi Diwakili
             </span>
             {institution.length > 0 ? (
-              institution.map((inst) => renderRelationCard(inst))
+              <div className="flex flex-col gap-2">
+                {institution.map((inst) => renderRelationCard(inst))}
+              </div>
             ) : (
-              <span className="text-xs text-white/40 italic">Klub Non-Akademik</span>
+              <span className="text-xs text-[#8E97B4]">Klub Non-Akademik</span>
             )}
           </div>
 
-          {/* Basecamp Venue */}
-          <div className="p-4 rounded-2xl bg-[#0D1017] border border-white/[0.06]">
-            <span className="text-[10px] font-mono text-white/40 uppercase block mb-2">
+          <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456]">
+            <span className="text-xs font-mono text-[#8E97B4] uppercase block mb-2">
               Basecamp Latihan
             </span>
             {basecamp.length > 0 ? (
-              basecamp.map((b) => renderRelationCard(b))
+              <div className="flex flex-col gap-2">{basecamp.map((b) => renderRelationCard(b))}</div>
             ) : (
-              <span className="text-xs text-white/40 italic">Latihan Daring (Online)</span>
+              <span className="text-xs text-[#8E97B4]">Latihan Daring (Online)</span>
             )}
           </div>
         </div>
@@ -323,7 +287,7 @@ export function ProfileEcosystemSection({
   // 3. PELATIH (COACH)
   if (profile.entityType === "coach") {
     const teams = filterRelations("team", "pelatih");
-    const institutions = filterRelations(undefined).filter(
+    const institutions = allActive.filter(
       (r) =>
         r.otherProfile.entityType === "school" ||
         r.otherProfile.entityType === "campus" ||
@@ -333,33 +297,40 @@ export function ProfileEcosystemSection({
     return (
       <div className="flex flex-col gap-6">
         <div>
-          <h3 className="text-xs font-heading font-black uppercase text-purple-300 flex items-center gap-2 mb-3">
-            <Users className="w-4 h-4 text-purple-400" />
-            <span>Tim / Klub yang Dilatih ({teams.length}/5)</span>
-          </h3>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#FF4D79]" />
+              <span>Tim yang Dilatih ({teams.length}/5)</span>
+            </h3>
+            {isOwner && (
+              <Link href={manageHref} className="text-xs font-semibold text-[#FF4D79] hover:underline">
+                + Hubungkan Tim
+              </Link>
+            )}
+          </div>
           {teams.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {teams.map((t) => renderRelationCard(t, "Klub Binaan"))}
+              {teams.map((t) => renderRelationCard(t, "Tim Binaan"))}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
-              Belum terhubung dengan klub binaan.
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+              Belum terhubung dengan tim binaan aktif.
             </div>
           )}
         </div>
 
         <div>
-          <h3 className="text-xs font-heading font-black uppercase text-cyan-300 flex items-center gap-2 mb-3">
-            <GraduationCap className="w-4 h-4 text-cyan-400" />
-            <span>Afiliasi Pembina Institusi / Komunitas ({institutions.length}/3)</span>
+          <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+            <GraduationCap className="w-4 h-4 text-[#FF4D79]" />
+            <span>Pembinaan Sekolah / Kampus / Komunitas ({institutions.length}/3)</span>
           </h3>
           {institutions.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {institutions.map((i) => renderRelationCard(i, "Pembina / Penasihat"))}
+              {institutions.map((i) => renderRelationCard(i, "Pembina Resmi"))}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
-              Belum ada pembinaan lembaga sekolah atau perguruan tinggi.
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+              Belum ada afiliasi pembinaan lembaga pendidikan.
             </div>
           )}
         </div>
@@ -379,16 +350,23 @@ export function ProfileEcosystemSection({
     return (
       <div className="flex flex-col gap-6">
         <div>
-          <h3 className="text-xs font-heading font-black uppercase text-rose-300 flex items-center gap-2 mb-3">
-            <Users className="w-4 h-4 text-rose-400" />
-            <span>Tim & Klub di Bawah Naungan ({teams.length})</span>
-          </h3>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#FF4D79]" />
+              <span>Tim di Bawah Naungan ({teams.length})</span>
+            </h3>
+            {isOwner && (
+              <Link href={manageHref} className="text-xs font-semibold text-[#FF4D79] hover:underline">
+                + Kelola Naungan
+              </Link>
+            )}
+          </div>
           {teams.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {teams.map((t) => renderRelationCard(t, "Klub Binaan"))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {teams.map((t) => renderRelationCard(t, "Klub Naungan"))}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
               Belum ada tim terdaftar di bawah naungan komunitas ini.
             </div>
           )}
@@ -396,47 +374,52 @@ export function ProfileEcosystemSection({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <h3 className="text-xs font-heading font-black uppercase text-fuchsia-300 flex items-center gap-2 mb-3">
-              <Building2 className="w-4 h-4 text-fuchsia-400" />
-              <span>Markas ({markas.length}/3)</span>
+            <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+              <Building2 className="w-4 h-4 text-[#FF4D79]" />
+              <span>Markas Venue ({markas.length}/3)</span>
             </h3>
             {markas.length > 0 ? (
-              markas.map((m) => renderRelationCard(m, "Sentra Latihan & Kumpul"))
+              <div className="flex flex-col gap-2">
+                {markas.map((m) => renderRelationCard(m, "Markas Komunitas"))}
+              </div>
             ) : (
-              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
+              <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
                 Belum menentukan venue markas.
               </div>
             )}
           </div>
 
           <div>
-            <h3 className="text-xs font-heading font-black uppercase text-yellow-300 flex items-center gap-2 mb-3">
-              <GraduationCap className="w-4 h-4 text-yellow-400" />
-              <span>Kerja Sama Pendidikan ({partners.length}/5)</span>
+            <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+              <GraduationCap className="w-4 h-4 text-[#FF4D79]" />
+              <span>Kemitraan Pendidikan ({partners.length}/5)</span>
             </h3>
             {partners.length > 0 ? (
-              partners.map((p) => renderRelationCard(p, "Mitra Pembinaan Pelajar"))
+              <div className="flex flex-col gap-2">
+                {partners.map((p) => renderRelationCard(p, "Mitra Pendidikan"))}
+              </div>
             ) : (
-              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
+              <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
                 Belum ada kemitraan sekolah atau kampus aktif.
               </div>
             )}
           </div>
         </div>
 
-        {/* Ringkasan Anggota */}
-        <div className="p-4 rounded-2xl bg-[#0D1017] border border-white/[0.06] flex items-center justify-between">
-          <div>
-            <span className="font-heading font-bold text-xs text-white">
-              Total Anggota Atlet Terhubung
-            </span>
-            <p className="text-[11px] text-white/50">
-              Terverifikasi di sistem pendaftaran terpadu ESPORT SUMBAR.
-            </p>
-          </div>
-          <span className="text-lg font-heading font-black text-[#D4AF37]">
-            {members.length} Atlet
-          </span>
+        <div>
+          <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+            <Gamepad2 className="w-4 h-4 text-[#FF4D79]" />
+            <span>Anggota Atlet Terhubung ({members.length})</span>
+          </h3>
+          {members.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {members.slice(0, 12).map((m) => renderRelationCard(m, "Anggota Komunitas"))}
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+              Belum ada atlet yang bergabung ke komunitas ini.
+            </div>
+          )}
         </div>
       </div>
     );
@@ -453,45 +436,56 @@ export function ProfileEcosystemSection({
     return (
       <div className="flex flex-col gap-6">
         <div>
-          <h3 className="text-xs font-heading font-black uppercase text-amber-300 flex items-center gap-2 mb-3">
-            <Users className="w-4 h-4 text-amber-400" />
-            <span>Tim Berbasis di Sini (Basecamp) ({basecamps.length})</span>
-          </h3>
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2">
+              <Users className="w-4 h-4 text-[#FF4D79]" />
+              <span>Tim Residen / Basecamp ({basecamps.length})</span>
+            </h3>
+            {isOwner && (
+              <Link href={manageHref} className="text-xs font-semibold text-[#FF4D79] hover:underline">
+                + Kelola Kemitraan Venue
+              </Link>
+            )}
+          </div>
           {basecamps.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-              {basecamps.map((b) => renderRelationCard(b, "Tim Residen"))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {basecamps.map((b) => renderRelationCard(b, "Tim Basecamp"))}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
-              Belum ada tim yang mendaftarkan venue ini sebagai basecamp.
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+              Belum ada tim yang menetapkan venue ini sebagai basecamp.
             </div>
           )}
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <h3 className="text-xs font-heading font-black uppercase text-rose-300 flex items-center gap-2 mb-3">
-              <Flame className="w-4 h-4 text-rose-400" />
+            <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+              <Flame className="w-4 h-4 text-[#FF4D79]" />
               <span>Markas Komunitas ({communities.length})</span>
             </h3>
             {communities.length > 0 ? (
-              communities.map((c) => renderRelationCard(c, "Komunitas Residen"))
+              <div className="flex flex-col gap-2">
+                {communities.map((c) => renderRelationCard(c, "Komunitas Residen"))}
+              </div>
             ) : (
-              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
-                Belum ada komunitas yang menetapkan venue ini sebagai markas.
+              <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+                Belum ada komunitas yang bermarkas di venue ini.
               </div>
             )}
           </div>
 
           <div>
-            <h3 className="text-xs font-heading font-black uppercase text-yellow-300 flex items-center gap-2 mb-3">
-              <GraduationCap className="w-4 h-4 text-yellow-400" />
-              <span>Mitra Latihan Sekolah & Kampus ({schools.length})</span>
+            <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+              <GraduationCap className="w-4 h-4 text-[#FF4D79]" />
+              <span>Mitra Latihan Sekolah &amp; Kampus ({schools.length})</span>
             </h3>
             {schools.length > 0 ? (
-              schools.map((s) => renderRelationCard(s, "Latihan Ekskul/UKM"))
+              <div className="flex flex-col gap-2">
+                {schools.map((s) => renderRelationCard(s, "Latihan Ekskul / UKM"))}
+              </div>
             ) : (
-              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
+              <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
                 Belum ada jadwal latihan institusi pendidikan terdaftar.
               </div>
             )}
@@ -506,66 +500,92 @@ export function ProfileEcosystemSection({
   const teams = filterRelations("team", "mewakili");
   const coaches = filterRelations("coach", "pembina");
   const venues = filterRelations("venue", "tempat_latihan");
-  const studentMembers = filterRelations("player", isSchool ? "siswa" : "mahasiswa");
+  const studentMembers = filterRelations("player");
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Peringatan PDP Siswa di Bawah 18 Tahun */}
       {isSchool && (
-        <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-start gap-3">
-          <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-          <p className="text-[11px] text-white/70 leading-relaxed">
-            Perlindungan Data Pribadi (UU PDP No. 27/2022): Data identitas siswa di bawah 18 tahun tidak
-            ditampilkan ke publik tanpa persetujuan tertulis wali murid. Anggota binaan aktif:{" "}
-            <strong className="text-white font-mono">{studentMembers.length} Pelajar Terdaftar</strong>.
+        <div className="p-4 rounded-xl bg-[#14143A] border border-[#D4AF37]/30 flex items-start gap-3">
+          <Lock className="w-4 h-4 text-[#D4AF37] shrink-0 mt-0.5" />
+          <p className="text-xs text-[#C8CEEA] leading-relaxed">
+            Perlindungan Data Pribadi (UU PDP No. 27/2022): Identitas pribadi siswa di bawah 18 tahun
+            dilindungi dan hanya ditampilkan dalam bentuk agregat atau persetujuan wali. Pelajar
+            terdaftar:{" "}
+            <strong className="text-white font-mono">{studentMembers.length} Siswa</strong>.
           </p>
         </div>
       )}
 
-      {/* Tim Perwakilan */}
       <div>
-        <h3 className="text-xs font-heading font-black uppercase text-amber-300 flex items-center gap-2 mb-3">
-          <Gamepad2 className="w-4 h-4 text-amber-400" />
-          <span>Tim Perwakilan ({teams.length})</span>
-        </h3>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2">
+            <Gamepad2 className="w-4 h-4 text-[#FF4D79]" />
+            <span>Tim Perwakilan ({teams.length})</span>
+          </h3>
+          {isOwner && (
+            <Link href={manageHref} className="text-xs font-semibold text-[#FF4D79] hover:underline">
+              + Kelola Afiliasi
+            </Link>
+          )}
+        </div>
         {teams.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {teams.map((t) => renderRelationCard(t, "Tim Ekskul / UKM"))}
+            {teams.map((t) => renderRelationCard(t, isSchool ? "Tim Ekskul" : "Tim UKM Kampus"))}
           </div>
         ) : (
-          <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
+          <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
             Belum ada tim kompetisi perwakilan terdaftar.
           </div>
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Guru / Dosen Pembina */}
+      {!isSchool && (
         <div>
-          <h3 className="text-xs font-heading font-black uppercase text-purple-300 flex items-center gap-2 mb-3">
-            <Award className="w-4 h-4 text-purple-400" />
-            <span>Pelatih & Pembina ({coaches.length})</span>
+          <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+            <Users className="w-4 h-4 text-[#FF4D79]" />
+            <span>Anggota Mahasiswa UKM ({studentMembers.length})</span>
+          </h3>
+          {studentMembers.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {studentMembers.slice(0, 12).map((m) => renderRelationCard(m, "Mahasiswa Anggota"))}
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+              Belum ada mahasiswa terhubung ke UKM kampus ini.
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+            <Award className="w-4 h-4 text-[#FF4D79]" />
+            <span>Pelatih &amp; Pembina ({coaches.length})</span>
           </h3>
           {coaches.length > 0 ? (
-            coaches.map((c) => renderRelationCard(c, "Pembina Terverifikasi"))
+            <div className="flex flex-col gap-2">
+              {coaches.map((c) => renderRelationCard(c, "Pembina Resmi"))}
+            </div>
           ) : (
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
-              Belum ada pembina atau pelatih lisensi tertaut.
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+              Belum ada pelatih atau pembina tertaut.
             </div>
           )}
         </div>
 
-        {/* Tempat Latihan Mitra */}
         <div>
-          <h3 className="text-xs font-heading font-black uppercase text-fuchsia-300 flex items-center gap-2 mb-3">
-            <Building2 className="w-4 h-4 text-fuchsia-400" />
-            <span>Fasilitas & Venue Latihan ({venues.length})</span>
+          <h3 className="text-sm font-heading font-bold uppercase tracking-wide text-white flex items-center gap-2 mb-3">
+            <Building2 className="w-4 h-4 text-[#FF4D79]" />
+            <span>Venue Latihan Mitra ({venues.length})</span>
           </h3>
           {venues.length > 0 ? (
-            venues.map((v) => renderRelationCard(v, "Tempat Latihan Rekanan"))
+            <div className="flex flex-col gap-2">
+              {venues.map((v) => renderRelationCard(v, "Tempat Latihan Rekanan"))}
+            </div>
           ) : (
-            <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.05] text-xs text-white/40">
-              Latihan dilakukan di laboratorium sekolah / kampus sendiri.
+            <div className="p-4 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-[#8E97B4]">
+              Latihan dilaksanakan di fasilitas internal institusi.
             </div>
           )}
         </div>

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { ElementType, forwardRef } from "react";
-import { SpecularLayer } from "./SpecularLayer";
 import { calcConcentricRadius } from "./concentricRadius";
 
 export type GlassVariant =
@@ -30,13 +29,16 @@ export interface GlassSurfaceProps extends React.HTMLAttributes<HTMLDivElement> 
   children?: React.ReactNode;
 }
 
+/**
+ * Permukaan Solid Matte Bertingkat sesuai DESIGN.md (menggantikan kaca kabur Era 2).
+ */
 export const GlassSurface = forwardRef<HTMLDivElement, GlassSurfaceProps>(
   (
     {
       variant = "regular",
-      elevation = "raised",
+      elevation = "flat",
       interactive = false,
-      specular = true,
+      specular: _specular = false,
       scrim = false,
       parentRadius,
       radius,
@@ -50,7 +52,6 @@ export const GlassSurface = forwardRef<HTMLDivElement, GlassSurfaceProps>(
     },
     ref
   ) => {
-    // 1. Normalize variant class
     const normalizedVariant =
       variant === "standard"
         ? "regular"
@@ -64,30 +65,21 @@ export const GlassSurface = forwardRef<HTMLDivElement, GlassSurfaceProps>(
 
     const variantClass =
       normalizedVariant === "thin"
-        ? "glass-thin"
-        : normalizedVariant === "thick"
-        ? "glass-thick"
-        : normalizedVariant === "tinted"
-        ? "glass-tinted"
-        : "glass-surface";
+        ? "bg-[#0C0C26] border border-white/[0.08]"
+        : normalizedVariant === "thick" || normalizedVariant === "tinted"
+        ? "bg-[#14143A] border border-white/[0.12]"
+        : "bg-[#0C0C26] border border-white/[0.08]";
 
-    // 2. Normalize elevation class
     const normalizedElevation =
-      elevation === "glass" ? "raised" : elevation === "overlay" ? "floating" : elevation;
+      elevation === "overlay" ? "floating" : elevation === "glass" ? "flat" : elevation;
 
     const elevationClass =
-      normalizedElevation === "floating"
-        ? "shadow-[0_20px_50px_rgba(0,0,20,0.55)] -translate-y-0.5"
-        : normalizedElevation === "raised"
-        ? "shadow-[0_8px_32px_rgba(0,0,20,0.37)]"
-        : "shadow-none";
+      normalizedElevation === "floating" ? "shadow-panel" : "shadow-none";
 
-    // 3. Interactive state classes
     const interactiveClass = interactive
-      ? "cursor-pointer transition-all duration-300 hover:border-white/30 hover:shadow-[0_12px_40px_rgba(255,23,82,0.12)] active:scale-[0.99]"
+      ? "cursor-pointer transition-colors duration-200 hover:bg-[#14143A] hover:border-[#6A7396]"
       : "";
 
-    // 4. Calculate radius
     const effectiveNumRadius = typeof radius === "number" ? radius : parentRadius;
     const calculatedRadius =
       effectiveNumRadius !== undefined
@@ -123,8 +115,7 @@ export const GlassSurface = forwardRef<HTMLDivElement, GlassSurfaceProps>(
         className={`relative ${overflow === "visible" ? "overflow-visible" : "overflow-hidden"} ${variantClass} ${elevationClass} ${interactiveClass} ${radiusClass} ${className}`}
         {...props}
       >
-        {specular && <SpecularLayer />}
-        {scrim && <div className="absolute inset-0 bg-black/25 pointer-events-none" />}
+        {scrim && <div className="absolute inset-0 bg-black/20 pointer-events-none" />}
         <div className="relative z-10 w-full h-full">{children}</div>
       </Component>
     );

@@ -318,6 +318,35 @@ export async function getVerificationQueueAction() {
   }
 }
 
+async function signEvidenceDocuments(adminDb: ReturnType<typeof createAdminClient>, evidenceFiles: any[]) {
+  if (!Array.isArray(evidenceFiles) || evidenceFiles.length === 0) return [];
+  const signedDocs = await Promise.all(
+    evidenceFiles.map(async (f: any, idx: number) => {
+      const rawUrl = typeof f === "string" ? f : f?.path || f?.url || "";
+      let resolvedUrl = rawUrl || "/brand/og-image.png";
+      if (rawUrl && !rawUrl.startsWith("http://") && !rawUrl.startsWith("https://") && !rawUrl.startsWith("/")) {
+        try {
+          const { data: signed } = await adminDb.storage
+            .from("evidence")
+            .createSignedUrl(rawUrl, 60);
+          if (signed?.signedUrl) {
+            resolvedUrl = signed.signedUrl;
+          }
+        } catch {
+          // fallback raw
+        }
+      }
+      return {
+        type: f?.type || "dokumen_bukti",
+        title: f?.title || f?.name || `Dokumen Bukti #${idx + 1}`,
+        url: resolvedUrl,
+        fileSize: f?.size || "Berkas Privat",
+      };
+    })
+  );
+  return signedDocs;
+}
+
 export async function getVerificationDetailAction(id: string) {
   try {
     const auth = await requirePlatformAdmin();
@@ -337,6 +366,11 @@ export async function getVerificationDetailAction(id: string) {
 
     if (request) {
       const prof = (request as any).profiles;
+      const submittedIso = request.submitted_at || request.created_at || new Date().toISOString();
+      const signedDocs = await signEvidenceDocuments(
+        adminDb,
+        Array.isArray(request.evidence_files) ? (request.evidence_files as any[]) : []
+      );
       return {
         success: true,
         currentAdminId,
@@ -353,20 +387,15 @@ export async function getVerificationDetailAction(id: string) {
           region: prof?.regions?.name || "Sumatera Barat",
           regionCode: prof?.regions?.code || "SB",
           status: request.status,
-          submittedDate: request.submitted_at,
+          submittedDate: submittedIso,
+          submittedAtIso: submittedIso,
           notes: request.notes || "",
           evidenceFiles: request.evidence_files || [],
           bio: prof?.bio,
           avatarUrl: prof?.avatar_url,
           rarityTier: prof?.rarity_tier || "rookie",
-          documents: Array.isArray(request.evidence_files) && request.evidence_files.length > 0
-            ? request.evidence_files.map((f: any, idx: number) => ({
-                type: f.type || "dokumen_bukti",
-                title: f.title || f.name || `Dokumen Bukti #${idx + 1}`,
-                url: f.url || "/brand/og-image.png",
-                fileSize: f.size || "1.2 MB",
-              }))
-            : [],
+          attributes: prof?.attributes || {},
+          documents: signedDocs,
         },
       };
     }
@@ -379,6 +408,7 @@ export async function getVerificationDetailAction(id: string) {
       .maybeSingle();
 
     if (profile) {
+      const createdIso = profile.created_at || new Date().toISOString();
       return {
         success: true,
         currentAdminId,
@@ -395,18 +425,20 @@ export async function getVerificationDetailAction(id: string) {
           region: (profile.regions as any)?.name || "Sumatera Barat",
           regionCode: (profile.regions as any)?.code || "SB",
           status: profile.verification_status || "unverified",
-          submittedDate: profile.created_at,
+          submittedDate: createdIso,
+          submittedAtIso: createdIso,
           notes: "Profil terdaftar baru, verifikasi status langsung.",
           evidenceFiles: [],
           bio: profile.bio,
           avatarUrl: profile.avatar_url,
           rarityTier: profile.rarity_tier || "rookie",
+          attributes: profile.attributes || {},
           documents: [
             {
               type: "identitas_resmi",
               title: "Kartu Digital Terdaftar",
               url: profile.avatar_url || "/brand/og-image.png",
-              fileSize: "100% Data Lengkap",
+              fileSize: "Data Profil",
             },
           ],
         },

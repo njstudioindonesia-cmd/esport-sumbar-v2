@@ -1,8 +1,13 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getUserEcosystem, getRelationRules } from "@/lib/services/relations";
+import {
+  getUserEcosystem,
+  getRelationRules,
+  getApplicableRulesForEntity,
+} from "@/lib/services/relations";
+import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const supabase = await createClient();
     const { data: authData, error: authError } = await supabase.auth.getUser();
@@ -11,16 +16,17 @@ export async function GET() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("id, account_id, entity_type, display_name, ign, main_game_id, region_id, rarity_tier, completeness_score, verification_status")
-      .eq("account_id", authData.user.id)
-      .single();
+    const { searchParams } = new URL(request.url);
+    const requestedProfileId = searchParams.get("profile_id");
 
-    if (!profile) {
+    const managedProfiles = await getManagedProfilesForAccount(authData.user.id);
+
+    if (managedProfiles.length === 0) {
       return NextResponse.json({
         profile: null,
+        managedProfiles: [],
         rules: [],
+        allRules: [],
         active: [],
         incomingPending: [],
         outgoingPending: [],
@@ -28,23 +34,35 @@ export async function GET() {
       });
     }
 
-    const [rules, ecosystem] = await Promise.all([
+    const activeProfile =
+      (requestedProfileId
+        ? managedProfiles.find((m) => m.id === requestedProfileId)
+        : null) || managedProfiles[0];
+
+    const [allRules, ecosystem] = await Promise.all([
       getRelationRules(),
-      getUserEcosystem(profile.id),
+      getUserEcosystem(activeProfile.id),
     ]);
 
-    // Filter rules yang berlaku untuk entity_type profil pengguna saat ini
-    const applicableRules = rules.filter((r) => r.sourceEntityType === profile.entity_type);
+    const applicableOptions = getApplicableRulesForEntity(
+      allRules,
+      activeProfile.entityType
+    );
 
     return NextResponse.json({
-      profile,
-      rules: applicableRules,
+      profile: activeProfile,
+      managedProfiles,
+      rules: applicableOptions,
+      allRules,
       active: ecosystem.active,
       incomingPending: ecosystem.incomingPending,
       outgoingPending: ecosystem.outgoingPending,
       history: ecosystem.history,
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || "Gagal memuat ekosistem" }, { status: 500 });
+    return NextResponse.json(
+      { error: err.message || "Gagal memuat pusat ekosistem" },
+      { status: 500 }
+    );
   }
 }

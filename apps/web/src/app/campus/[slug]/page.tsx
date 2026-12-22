@@ -2,6 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicProfileBySlug } from "@/lib/services/public-profiles";
+import { createClient } from "@/lib/supabase/server";
 import { EntityProfileDispatcher } from "@/components/profile/EntityProfileDispatcher";
 
 export const instant = false;
@@ -42,11 +43,13 @@ export default async function CampusProfilePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const profile = await getPublicProfileBySlug(slug);
+  const supabase = await createClient();
+  const { data: authData } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+  const profile = await getPublicProfileBySlug(slug, authData?.user?.id);
 
   if (!profile) {
     return (
-      <div className="min-h-screen bg-[#07080C] text-white flex flex-col items-center justify-center p-6 text-center">
+      <div className="min-h-screen bg-[#05051A] text-white flex flex-col items-center justify-center p-6 text-center">
         <h1 className="text-xl font-heading font-black text-[#D4AF37] mb-2">
           Kampus Tidak Ditemukan
         </h1>

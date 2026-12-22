@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -23,6 +23,7 @@ interface EntityProfileDispatcherProps {
 }
 
 export function EntityProfileDispatcher({ profile }: EntityProfileDispatcherProps) {
+  const router = useRouter();
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [previewAsPublic, setPreviewAsPublic] = useState(false);
   const searchParams = useSearchParams();
@@ -37,37 +38,45 @@ export function EntityProfileDispatcher({ profile }: EntityProfileDispatcherProp
     });
   }, []);
 
-  const isOwner = Boolean(currentUserId && currentUserId === profile.accountId);
+  // Honor server-computed isOwner (includes Co-Managers) + client direct-owner fallback
+  const isOwnerOrManager = Boolean(
+    profile.isOwner || (currentUserId && currentUserId === profile.accountId)
+  );
+  // When "Pratinjau Publik" is toggled on, pass isOwner=false down to templates
+  const effectiveProfile: UnifiedProfileDetail = {
+    ...profile,
+    isOwner: isOwnerOrManager && !previewAsPublic,
+  };
 
   const renderTemplate = () => {
     switch (profile.entityType) {
       case "player":
-        return <PlayerProfileTemplate profile={profile} />;
+        return <PlayerProfileTemplate profile={effectiveProfile} />;
       case "coach":
-        return <CoachProfileTemplate profile={profile} />;
+        return <CoachProfileTemplate profile={effectiveProfile} />;
       case "team":
-        return <TeamProfileTemplate profile={profile} />;
+        return <TeamProfileTemplate profile={effectiveProfile} />;
       case "community":
-        return <CommunityProfileTemplate profile={profile} />;
+        return <CommunityProfileTemplate profile={effectiveProfile} />;
       case "venue":
-        return <VenueProfileTemplate profile={profile} />;
+        return <VenueProfileTemplate profile={effectiveProfile} />;
       case "campus":
-        return <CampusProfileTemplate profile={profile} />;
+        return <CampusProfileTemplate profile={effectiveProfile} />;
       case "school":
-        return <SchoolProfileTemplate profile={profile} />;
+        return <SchoolProfileTemplate profile={effectiveProfile} />;
       default:
-        return <PlayerProfileTemplate profile={profile} />;
+        return <PlayerProfileTemplate profile={effectiveProfile} />;
     }
   };
 
   const getEntityDirectoryLink = () => {
     switch (profile.entityType) {
       case "player":
-        return { href: "/players", label: "Pemain" };
+        return { href: "/players", label: "Atlet" };
       case "coach":
         return { href: "/coaches", label: "Pelatih" };
       case "team":
-        return { href: "/teams", label: "Klub" };
+        return { href: "/teams", label: "Tim" };
       case "community":
         return { href: "/communities", label: "Komunitas" };
       case "venue":
@@ -77,19 +86,22 @@ export function EntityProfileDispatcher({ profile }: EntityProfileDispatcherProp
       case "school":
         return { href: "/schools", label: "Sekolah" };
       default:
-        return { href: "/explore", label: "Direktori" };
+        return { href: "/explore", label: "Jelajah" };
     }
   };
 
   const dir = getEntityDirectoryLink();
 
   return (
-    <div className="min-h-screen bg-[var(--bg-base)] text-[#F3F4F6] flex flex-col font-sans selection:bg-[#FF1752]/30 selection:text-white">
+    <div className="min-h-screen bg-[#05051A] text-[#F5F7FF] flex flex-col font-sans selection:bg-[#D91147]/30 selection:text-white">
       <Navbar />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
-        {/* Responsive Breadcrumb Navigation */}
-        <nav className="flex items-center gap-2 text-xs text-white/50 mb-6 font-mono overflow-x-auto whitespace-nowrap scrollbar-none">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10 pb-24 lg:pb-12">
+        {/* Breadcrumb */}
+        <nav
+          aria-label="Navigasi halaman"
+          className="flex items-center gap-2 text-xs text-[#8E97B4] mb-6 font-mono overflow-x-auto whitespace-nowrap scrollbar-none"
+        >
           <Link href="/" className="hover:text-white transition-colors">
             Beranda
           </Link>
@@ -98,25 +110,28 @@ export function EntityProfileDispatcher({ profile }: EntityProfileDispatcherProp
             {dir.label}
           </Link>
           <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-          <span className="text-[#D4AF37] font-bold truncate max-w-[200px] sm:max-w-none">
+          <span className="text-white font-semibold truncate max-w-[220px] sm:max-w-none">
             {profile.displayName}
           </span>
         </nav>
 
-        {/* Demo Data Banner jika data berstatus demo */}
         {profile.isDemo && <DemoBanner className="mb-6" />}
 
-        {/* Unified Profile Owner Control Bar (W1 Architecture) */}
-        {isOwner && (
+        {isOwnerOrManager && (
           <OwnerControlBar
             profile={profile}
             previewAsPublic={previewAsPublic}
             onTogglePreviewPublic={setPreviewAsPublic}
+            onProfileUpdated={() => router.refresh()}
+            onSelectTab={(tab) => {
+              if (tab === "ecosystem") {
+                router.push(`/me/ecosystem?profile=${profile.id}`);
+              }
+            }}
             initialAction={actionParam}
           />
         )}
 
-        {/* Dynamic Entity Template Content */}
         {renderTemplate()}
       </main>
 

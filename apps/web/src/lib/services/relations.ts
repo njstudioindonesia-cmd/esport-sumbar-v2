@@ -1,4 +1,4 @@
-import { createClient, createAdminClient, createPublicServerClient } from "@/lib/supabase/server";
+import { createAdminClient, createPublicServerClient } from "@/lib/supabase/server";
 import type { EntityType } from "@/lib/supabase/database.types";
 
 export interface RelationRuleItem {
@@ -8,8 +8,39 @@ export interface RelationRuleItem {
   relationType: string;
   requiresApproval: boolean;
   maxActiveLimit: number;
+  targetMaxActiveLimit: number | null;
   gameMatchRequired: boolean;
   isActive: boolean;
+}
+
+export interface ApplicableRelationOption {
+  ruleId: string;
+  relationType: string;
+  mode: "request" | "invite";
+  actingEntityType: EntityType;
+  counterpartyEntityType: EntityType;
+  canonicalSourceType: EntityType;
+  canonicalTargetType: EntityType;
+  maxActiveLimit: number;
+  targetMaxActiveLimit: number | null;
+  gameMatchRequired: boolean;
+  requiresApproval: boolean;
+  actionLabel: string;
+  description: string;
+}
+
+export interface NormalizedProfileSnippet {
+  id: string;
+  displayName: string;
+  ign: string | null;
+  entityType: EntityType;
+  esportId: string;
+  slug: string;
+  avatarUrl: string | null;
+  mainGameId: string | null;
+  regionId: string;
+  rarityTier: string;
+  verificationStatus: string;
 }
 
 export interface ActiveRelationItem {
@@ -20,24 +51,195 @@ export interface ActiveRelationItem {
   startedAt: string | null;
   endedAt: string | null;
   createdAt: string;
-  otherProfile: {
-    id: string;
-    displayName: string;
-    ign: string | null;
-    entityType: EntityType;
-    esportId: string;
-    slug: string;
-    avatarUrl: string | null;
-    mainGameId: string | null;
-    regionId: string;
-    rarityTier: string;
-    verificationStatus: string;
-  };
+  initiatedByProfileId?: string | null;
+  notes?: string | null;
+  rejectionReason?: string | null;
+  otherProfile: NormalizedProfileSnippet;
   direction: "outgoing" | "incoming";
+  isInitiator?: boolean;
+}
+
+export function normalizeProfileSnippet(raw: any): NormalizedProfileSnippet | null {
+  if (!raw || typeof raw !== "object") return null;
+  return {
+    id: raw.id,
+    displayName: raw.displayName ?? raw.display_name ?? "Tanpa Nama",
+    ign: raw.ign ?? null,
+    entityType: (raw.entityType ?? raw.entity_type ?? "player") as EntityType,
+    esportId: raw.esportId ?? raw.esport_id ?? "",
+    slug: raw.slug ?? "",
+    avatarUrl: raw.avatarUrl ?? raw.avatar_url ?? null,
+    mainGameId: raw.mainGameId ?? raw.main_game_id ?? null,
+    regionId: raw.regionId ?? raw.region_id ?? "reg-pdg",
+    rarityTier: raw.rarityTier ?? raw.rarity_tier ?? "rookie",
+    verificationStatus: raw.verificationStatus ?? raw.verification_status ?? "unverified",
+  };
+}
+
+const DEFAULT_TARGET_QUOTAS: Record<string, number> = {
+  "player:team:anggota": 7,
+};
+
+export function getTargetQuotaForRule(
+  sourceType: string,
+  targetType: string,
+  relationType: string,
+  dbValue?: number | null
+): number | null {
+  if (typeof dbValue === "number" && dbValue > 0) return dbValue;
+  return DEFAULT_TARGET_QUOTAS[`${sourceType}:${targetType}:${relationType}`] ?? null;
+}
+
+const ACTION_LABEL_MAP: Record<string, { request: string; invite: string; desc: string }> = {
+  "player:team:anggota": {
+    request: "Ajukan Gabung Tim",
+    invite: "Undang Pemain ke Roster",
+    desc: "Wajib cabang game sama (maks. 3 tim/pemain, 7 roster/tim).",
+  },
+  "player:community:anggota": {
+    request: "Gabung Komunitas",
+    invite: "Undang Anggota Komunitas",
+    desc: "Keanggotaan terbuka dalam wadah komunitas esport daerah.",
+  },
+  "player:school:siswa": {
+    request: "Hubungkan ke Sekolah",
+    invite: "Undang Siswa Ekskul",
+    desc: "Afiliasi pelajar pada ekstrakurikuler esport sekolah.",
+  },
+  "player:campus:mahasiswa": {
+    request: "Hubungkan ke UKM Kampus",
+    invite: "Undang Mahasiswa UKM",
+    desc: "Afiliasi mahasiswa pada UKM esport perguruan tinggi.",
+  },
+  "coach:team:pelatih": {
+    request: "Ajukan Jadi Pelatih Tim",
+    invite: "Undang Pelatih Tim",
+    desc: "Wajib cabang game sama (maks. 5 tim/pelatih).",
+  },
+  "coach:school:pembina": {
+    request: "Ajukan Pembina Sekolah",
+    invite: "Undang Pembina Sekolah",
+    desc: "Pelatih pembina kegiatan ekstrakurikuler sekolah.",
+  },
+  "coach:campus:pembina": {
+    request: "Ajukan Pembina Kampus",
+    invite: "Undang Pembina UKM Kampus",
+    desc: "Pelatih pembina unit kegiatan mahasiswa kampus.",
+  },
+  "coach:community:penasihat": {
+    request: "Ajukan Penasihat Komunitas",
+    invite: "Undang Penasihat Komunitas",
+    desc: "Pendampingan teknis dan taktik bagi komunitas.",
+  },
+  "team:community:naungan": {
+    request: "Ajukan Naungan Komunitas",
+    invite: "Undang Tim di Bawah Naungan",
+    desc: "Tim bertanding di bawah naungan komunitas resmi.",
+  },
+  "team:school:mewakili": {
+    request: "Mewakili Sekolah",
+    invite: "Tetapkan Tim Perwakilan Sekolah",
+    desc: "Tim resmi yang membawa nama sekolah (maks. 1 sekolah).",
+  },
+  "team:campus:mewakili": {
+    request: "Mewakili Kampus",
+    invite: "Tetapkan Tim Perwakilan Kampus",
+    desc: "Tim resmi yang membawa nama UKM kampus (maks. 1 kampus).",
+  },
+  "team:venue:basecamp": {
+    request: "Jadikan Basecamp Tim",
+    invite: "Undang Tim Jadikan Basecamp",
+    desc: "Lokasi latihan resmi (basecamp) bagi tim.",
+  },
+  "community:venue:markas": {
+    request: "Jadikan Markas Komunitas",
+    invite: "Undang Komunitas Jadikan Markas",
+    desc: "Arena kumpul rutin dan kegiatan komunitas.",
+  },
+  "community:school:kerja_sama": {
+    request: "Ajukan Kerja Sama Sekolah",
+    invite: "Undang Kerja Sama Komunitas",
+    desc: "Kemitraan pembinaan atau turnamen antar komunitas dan sekolah.",
+  },
+  "community:campus:kerja_sama": {
+    request: "Ajukan Kerja Sama Kampus",
+    invite: "Undang Kerja Sama Komunitas",
+    desc: "Kemitraan pembinaan atau turnamen antar komunitas dan kampus.",
+  },
+  "school:venue:tempat_latihan": {
+    request: "Hubungkan Tempat Latihan",
+    invite: "Undang Sekolah Mitra Latihan",
+    desc: "Arena latihan mitra resmi untuk ekstrakurikuler sekolah.",
+  },
+  "campus:venue:tempat_latihan": {
+    request: "Hubungkan Tempat Latihan",
+    invite: "Undang Kampus Mitra Latihan",
+    desc: "Arena latihan mitra resmi untuk UKM kampus.",
+  },
+};
+
+export function getApplicableRulesForEntity(
+  rules: RelationRuleItem[],
+  actingEntityType: EntityType,
+  counterpartyFilter?: EntityType
+): ApplicableRelationOption[] {
+  const options: ApplicableRelationOption[] = [];
+
+  for (const r of rules) {
+    if (!r.isActive) continue;
+    const key = `${r.sourceEntityType}:${r.targetEntityType}:${r.relationType}`;
+    const copy = ACTION_LABEL_MAP[key] || {
+      request: `Ajukan ${r.relationType.replace(/_/g, " ")}`,
+      invite: `Undang ${r.relationType.replace(/_/g, " ")}`,
+      desc: "Koneksi ekosistem dua arah terkonfirmasi.",
+    };
+
+    if (r.sourceEntityType === actingEntityType) {
+      if (!counterpartyFilter || r.targetEntityType === counterpartyFilter) {
+        options.push({
+          ruleId: r.id,
+          relationType: r.relationType,
+          mode: "request",
+          actingEntityType,
+          counterpartyEntityType: r.targetEntityType,
+          canonicalSourceType: r.sourceEntityType,
+          canonicalTargetType: r.targetEntityType,
+          maxActiveLimit: r.maxActiveLimit,
+          targetMaxActiveLimit: r.targetMaxActiveLimit,
+          gameMatchRequired: r.gameMatchRequired,
+          requiresApproval: r.requiresApproval,
+          actionLabel: copy.request,
+          description: copy.desc,
+        });
+      }
+    }
+
+    if (r.targetEntityType === actingEntityType) {
+      if (!counterpartyFilter || r.sourceEntityType === counterpartyFilter) {
+        options.push({
+          ruleId: r.id,
+          relationType: r.relationType,
+          mode: "invite",
+          actingEntityType,
+          counterpartyEntityType: r.sourceEntityType,
+          canonicalSourceType: r.sourceEntityType,
+          canonicalTargetType: r.targetEntityType,
+          maxActiveLimit: r.maxActiveLimit,
+          targetMaxActiveLimit: r.targetMaxActiveLimit,
+          gameMatchRequired: r.gameMatchRequired,
+          requiresApproval: r.requiresApproval,
+          actionLabel: copy.invite,
+          description: copy.desc,
+        });
+      }
+    }
+  }
+
+  return options;
 }
 
 /**
- * Mengambil daftar aturan relasi aktif dari pangkalan data.
+ * Mengambil seluruh aturan relasi aktif dari pangkalan data.
  */
 export async function getRelationRules(): Promise<RelationRuleItem[]> {
   const supabase = createPublicServerClient();
@@ -55,23 +257,30 @@ export async function getRelationRules(): Promise<RelationRuleItem[]> {
     relationType: r.relation_type,
     requiresApproval: r.requires_approval,
     maxActiveLimit: r.max_active_limit,
+    targetMaxActiveLimit: getTargetQuotaForRule(
+      r.source_entity_type,
+      r.target_entity_type,
+      r.relation_type,
+      r.target_max_active_limit
+    ),
     gameMatchRequired: r.game_match_required,
     isActive: r.is_active,
   }));
 }
 
 /**
- * Mengambil hubungan aktif untuk profil publik tertentu, dikelompokkan berdasarkan tipe hubungan.
- * Menjamin zero data privat bocor (hanya kolom publik).
+ * Mengambil hubungan aktif untuk profil publik tertentu (sudah dinormalisasi camelCase).
  */
-export async function getPublicProfileRelations(profileId: string): Promise<Record<string, ActiveRelationItem[]>> {
+export async function getPublicProfileRelations(
+  profileId: string
+): Promise<Record<string, ActiveRelationItem[]>> {
   const supabase = createPublicServerClient();
 
   const [outgoingRes, incomingRes] = await Promise.all([
     supabase
       .from("entity_relations")
       .select(`
-        id, relation_type, game_id, status, started_at, ended_at, created_at,
+        id, relation_type, game_id, status, started_at, ended_at, created_at, metadata_jsonb,
         target_profile:profiles!entity_relations_target_profile_id_fkey(
           id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status
         )
@@ -81,7 +290,7 @@ export async function getPublicProfileRelations(profileId: string): Promise<Reco
     supabase
       .from("entity_relations")
       .select(`
-        id, relation_type, game_id, status, started_at, ended_at, created_at,
+        id, relation_type, game_id, status, started_at, ended_at, created_at, metadata_jsonb,
         source_profile:profiles!entity_relations_source_profile_id_fkey(
           id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status
         )
@@ -93,7 +302,8 @@ export async function getPublicProfileRelations(profileId: string): Promise<Reco
   const grouped: Record<string, ActiveRelationItem[]> = {};
 
   (outgoingRes.data || []).forEach((row: any) => {
-    if (!row.target_profile) return;
+    const normalized = normalizeProfileSnippet(row.target_profile);
+    if (!normalized) return;
     const item: ActiveRelationItem = {
       id: row.id,
       relationType: row.relation_type,
@@ -102,7 +312,8 @@ export async function getPublicProfileRelations(profileId: string): Promise<Reco
       startedAt: row.started_at,
       endedAt: row.ended_at,
       createdAt: row.created_at,
-      otherProfile: row.target_profile,
+      notes: row.metadata_jsonb?.notes ?? null,
+      otherProfile: normalized,
       direction: "outgoing",
     };
     grouped[row.relation_type] = grouped[row.relation_type] || [];
@@ -110,7 +321,8 @@ export async function getPublicProfileRelations(profileId: string): Promise<Reco
   });
 
   (incomingRes.data || []).forEach((row: any) => {
-    if (!row.source_profile) return;
+    const normalized = normalizeProfileSnippet(row.source_profile);
+    if (!normalized) return;
     const item: ActiveRelationItem = {
       id: row.id,
       relationType: row.relation_type,
@@ -119,7 +331,8 @@ export async function getPublicProfileRelations(profileId: string): Promise<Reco
       startedAt: row.started_at,
       endedAt: row.ended_at,
       createdAt: row.created_at,
-      otherProfile: row.source_profile,
+      notes: row.metadata_jsonb?.notes ?? null,
+      otherProfile: normalized,
       direction: "incoming",
     };
     grouped[row.relation_type] = grouped[row.relation_type] || [];
@@ -130,16 +343,93 @@ export async function getPublicProfileRelations(profileId: string): Promise<Reco
 }
 
 /**
- * Mengambil dasbor ekosistem pengguna terautentikasi (masuk, keluar, aktif, riwayat).
+ * Mengambil ringkasan relasi aktif massal untuk sekumpulan profileIds
+ * (dipakai oleh /explore dan Beranda agar EsportCard menampilkan tim & jumlah roster asli).
+ */
+export async function getBulkActiveRelationsMap(
+  profileIds: string[]
+): Promise<Map<string, ActiveRelationItem[]>> {
+  const result = new Map<string, ActiveRelationItem[]>();
+  if (!profileIds || profileIds.length === 0) return result;
+
+  try {
+    const supabase = createPublicServerClient();
+    const [outRes, inRes] = await Promise.all([
+      supabase
+        .from("entity_relations")
+        .select(`
+          id, source_profile_id, target_profile_id, relation_type, game_id, status, started_at, ended_at, created_at,
+          target_profile:profiles!entity_relations_target_profile_id_fkey(
+            id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status
+          )
+        `)
+        .in("source_profile_id", profileIds)
+        .eq("status", "active"),
+      supabase
+        .from("entity_relations")
+        .select(`
+          id, source_profile_id, target_profile_id, relation_type, game_id, status, started_at, ended_at, created_at,
+          source_profile:profiles!entity_relations_source_profile_id_fkey(
+            id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status
+          )
+        `)
+        .in("target_profile_id", profileIds)
+        .eq("status", "active"),
+    ]);
+
+    (outRes.data || []).forEach((row: any) => {
+      const other = normalizeProfileSnippet(row.target_profile);
+      if (!other) return;
+      const list = result.get(row.source_profile_id) || [];
+      list.push({
+        id: row.id,
+        relationType: row.relation_type,
+        gameId: row.game_id,
+        status: row.status,
+        startedAt: row.started_at,
+        endedAt: row.ended_at,
+        createdAt: row.created_at,
+        otherProfile: other,
+        direction: "outgoing",
+      });
+      result.set(row.source_profile_id, list);
+    });
+
+    (inRes.data || []).forEach((row: any) => {
+      const other = normalizeProfileSnippet(row.source_profile);
+      if (!other) return;
+      const list = result.get(row.target_profile_id) || [];
+      list.push({
+        id: row.id,
+        relationType: row.relation_type,
+        gameId: row.game_id,
+        status: row.status,
+        startedAt: row.started_at,
+        endedAt: row.ended_at,
+        createdAt: row.created_at,
+        otherProfile: other,
+        direction: "incoming",
+      });
+      result.set(row.target_profile_id, list);
+    });
+  } catch (err) {
+    console.warn("getBulkActiveRelationsMap warning:", err);
+  }
+
+  return result;
+}
+
+/**
+ * Mengambil seluruh relasi untuk profil yang dikelola pengguna (mendukung Request & Invite dua arah).
  */
 export async function getUserEcosystem(profileId: string) {
-  const supabase = await createClient();
+  const admin = createAdminClient();
 
-  const { data: allRelations, error } = await supabase
+  const { data: allRelations, error } = await admin
     .from("entity_relations")
     .select(`
       id, relation_type, game_id, status, started_at, ended_at, created_at,
-      source_profile_id, target_profile_id, rejection_reason,
+      source_profile_id, target_profile_id, rejection_reason, metadata_jsonb,
       source_profile:profiles!entity_relations_source_profile_id_fkey(
         id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status
       ),
@@ -152,38 +442,49 @@ export async function getUserEcosystem(profileId: string) {
 
   if (error || !allRelations) {
     return {
-      incomingPending: [],
-      outgoingPending: [],
-      active: [],
-      history: [],
+      incomingPending: [] as ActiveRelationItem[],
+      outgoingPending: [] as ActiveRelationItem[],
+      active: [] as ActiveRelationItem[],
+      history: [] as ActiveRelationItem[],
     };
   }
 
-  const incomingPending: any[] = [];
-  const outgoingPending: any[] = [];
-  const active: any[] = [];
-  const history: any[] = [];
+  const incomingPending: ActiveRelationItem[] = [];
+  const outgoingPending: ActiveRelationItem[] = [];
+  const active: ActiveRelationItem[] = [];
+  const history: ActiveRelationItem[] = [];
 
   allRelations.forEach((r: any) => {
     const isSource = r.source_profile_id === profileId;
-    const otherProfile = isSource ? r.target_profile : r.source_profile;
+    const rawOther = isSource ? r.target_profile : r.source_profile;
+    const otherProfile = normalizeProfileSnippet(rawOther);
     if (!otherProfile) return;
 
-    const formatted = {
+    // Deteksi pihak penginisiasi dua arah (kolom baru ATAU metadata_jsonb fallback sebelum migrasi)
+    const initiatorId: string =
+      r.initiated_by_profile_id ||
+      r.metadata_jsonb?.initiated_by_profile_id ||
+      r.source_profile_id;
+    const isInitiator = initiatorId === profileId;
+
+    const formatted: ActiveRelationItem = {
       id: r.id,
       relationType: r.relation_type,
       gameId: r.game_id,
       status: r.status,
-      isSource,
       startedAt: r.started_at,
       endedAt: r.ended_at,
       createdAt: r.created_at,
-      rejectionReason: r.rejection_reason,
+      initiatedByProfileId: initiatorId,
+      notes: r.metadata_jsonb?.notes ?? null,
+      rejectionReason: r.rejection_reason ?? null,
       otherProfile,
+      direction: isInitiator ? "outgoing" : "incoming",
+      isInitiator,
     };
 
     if (r.status === "pending") {
-      if (isSource) {
+      if (isInitiator) {
         outgoingPending.push(formatted);
       } else {
         incomingPending.push(formatted);

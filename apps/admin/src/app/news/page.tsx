@@ -23,6 +23,7 @@ import { AdminNavbar } from "@/components/AdminNavbar";
 import { Footer, QuietSurface } from "@esport-sumbar/ui";
 import { REGIONS_DETAIL } from "@esport-sumbar/contracts";
 import { saveArticleAction, deleteArticleAction, getArticlesAction } from "@/app/actions/news";
+import { uploadNewsCoverAdminAction } from "@/app/actions/modules";
 import { createClient } from "@/lib/supabase/client";
 
 interface NewsItemWithStats {
@@ -58,10 +59,25 @@ export default function AdminNewsPage() {
   const [editExcerpt, setEditExcerpt] = useState("");
   const [editContent, setEditContent] = useState("");
   const [editStatus, setEditStatus] = useState<"published" | "draft" | "archived">("published");
-  const [editImageUrl, setEditImageUrl] = useState(
-    "https://images.unsplash.com/photo-1542751371-adc38448a05e?q=80&w=1200&auto=format&fit=crop"
-  );
+  const [editImageUrl, setEditImageUrl] = useState("/images/news-placeholder.jpg");
+  const [isUploadingCover, setIsUploadingCover] = useState(false);
   const [previewMode, setPreviewMode] = useState(false);
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingCover(true);
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await uploadNewsCoverAdminAction(fd);
+    setIsUploadingCover(false);
+    if (res.success && res.url) {
+      setEditImageUrl(res.url);
+      showToast("Gambar sampul berhasil diunggah ke Supabase Storage.");
+    } else {
+      showToast(res.error || "Gagal mengunggah gambar sampul.");
+    }
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -89,9 +105,9 @@ export default function AdminNewsPage() {
               year: "numeric",
             }),
             readTime: "3 min baca",
-            imageUrl: a.cover_image_url || a.coverImageUrl || "/brand/og-image.png",
+            imageUrl: a.cover_image_url || a.coverImageUrl || "/images/news-placeholder.jpg",
             status: (a.status as any) || "published",
-            views: 120 + i * 35,
+            views: 0,
           }))
         );
       } else {
@@ -209,7 +225,7 @@ export default function AdminNewsPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex">
+    <div className="min-h-screen bg-[#05051A] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
       <main className="flex-1 p-6 md:p-10 flex flex-col gap-6 overflow-y-auto">
@@ -271,7 +287,7 @@ export default function AdminNewsPage() {
               <option value="Turnamen Daerah">Turnamen Daerah</option>
               <option value="Prestasi & Atlet">Prestasi &amp; Atlet</option>
               <option value="Komunitas & Klub">Komunitas &amp; Klub</option>
-              <option value="Tata Kelola PBESI">Tata Kelola PBESI</option>
+              <option value="Ekosistem & Verifikasi">Ekosistem &amp; Verifikasi</option>
             </select>
 
             <select
@@ -387,7 +403,7 @@ export default function AdminNewsPage() {
                     <option value="Turnamen Daerah">Turnamen Daerah</option>
                     <option value="Prestasi & Atlet">Prestasi &amp; Atlet</option>
                     <option value="Komunitas & Klub">Komunitas &amp; Klub</option>
-                    <option value="Tata Kelola PBESI">Tata Kelola PBESI</option>
+                    <option value="Ekosistem & Verifikasi">Ekosistem &amp; Verifikasi</option>
                   </select>
                 </div>
 
@@ -401,6 +417,30 @@ export default function AdminNewsPage() {
                     <option value="published">Tayang (Published)</option>
                     <option value="draft">Draf</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label className="font-mono uppercase text-white/60">
+                  Gambar Sampul (Unggah ke Supabase Storage)
+                </label>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <input
+                    type="text"
+                    value={editImageUrl}
+                    onChange={(e) => setEditImageUrl(e.target.value)}
+                    placeholder="/images/news-placeholder.jpg atau URL Supabase Storage"
+                    className="flex-1 p-3 rounded-xl bg-black/40 border border-white/15 text-white focus:outline-none"
+                  />
+                  <label className="px-4 py-2.5 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-white font-semibold cursor-pointer inline-flex items-center justify-center whitespace-nowrap">
+                    {isUploadingCover ? "Mengunggah..." : "Unggah Foto"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleCoverUpload}
+                      className="hidden"
+                    />
+                  </label>
                 </div>
               </div>
 

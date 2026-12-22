@@ -58,34 +58,35 @@ export default function AdminDashboardPage() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex">
+    <div className="min-h-screen bg-[#05051A] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
-      <main className="flex-1 p-6 md:p-10 flex flex-col gap-8 overflow-y-auto">
+      <main className="flex-1 p-5 sm:p-8 flex flex-col gap-8 overflow-y-auto">
         {/* Page Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.08] pb-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#242456] pb-6">
           <div className="flex flex-col gap-1">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            <h1 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white tracking-tight">
               Ringkasan Operasional Platform
             </h1>
-            <p className="text-xs text-white/50">
-              Sistem Pengurus & Verifikasi Resmi Olahraga Elektronik Sumatera Barat. Terhubung langsung ke Supabase.
+            <p className="text-xs text-[#8E97B4]">
+              Sistem Pengurus &amp; Verifikasi Satu Pintu ESPORT SUMBAR. Terhubung langsung ke Supabase.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 shrink-0">
             <button
+              type="button"
               onClick={loadMetrics}
               disabled={isLoading}
-              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-50"
+              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-[#C8CEEA] hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
               title="Segarkan Data"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
-              Segarkan
+              <span>Segarkan</span>
             </button>
-            <span className="px-3 py-1.5 rounded-lg bg-[#2BB673]/15 border border-[#2BB673]/30 text-[#2BB673] text-xs font-bold flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#2BB673] animate-pulse" />
-              Supabase Terhubung
+            <span className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-[#2BB673]/15 border border-[#2BB673]/30 text-[#2BB673] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-2 h-2 rounded-full bg-[#2BB673]" />
+              <span>Supabase Terhubung</span>
             </span>
           </div>
         </div>
@@ -167,8 +168,8 @@ export default function AdminDashboardPage() {
               <CardHeader>
                 <div className="flex items-center justify-between w-full">
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-[#D4AF37]" />
-                    Antrean Verifikasi & Profil Terbaru
+                    <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+                    Antrean Verifikasi &amp; Profil Terbaru
                   </h3>
                   <Link href="/verification">
                     <Button variant="ghost" size="sm" className="text-xs text-pink-400 hover:text-pink-300">

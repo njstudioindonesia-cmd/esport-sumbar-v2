@@ -149,7 +149,7 @@ export default function PrivacyPolicyPage() {
             </p>
             <div className="flex flex-col gap-1.5 text-xs font-mono text-white/80 pt-2 border-t border-white/5">
               <span>Entitas Pengendali: <strong>ESPORT SUMBAR™</strong></span>
-              <span>Email: <a href="mailto:privacy@esportsumbar.com" className="text-[#FF4D77] underline">privacy@esportsumbar.com</a></span>
+              <span>Email: <a href="mailto:halo@esportsumbar.id" className="text-[#FF4D79] underline">halo@esportsumbar.id</a></span>
               <span>Wilayah Operasional: Sumatera Barat, Indonesia</span>
             </div>
           </section>

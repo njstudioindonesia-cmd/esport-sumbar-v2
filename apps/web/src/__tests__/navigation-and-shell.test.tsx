@@ -42,11 +42,11 @@ describe("Kerangka Aplikasi dan Navigasi V3 (Bagian 6)", () => {
       expect(html).toContain("Tentang");
     });
 
-    it("harus menyertakan pintasan pencarian CommandPalette (⌘K / Ctrl+K)", () => {
+    it("harus menyertakan pintasan pencarian CommandPalette (Ctrl K)", () => {
       const html = renderToString(<Navbar />);
       expect(html).toContain("Cari...");
-      expect(html).toContain("⌘K");
-      expect(html).toContain('aria-label="Cari profil atlet, tim, atau warta (Ctrl+K)"');
+      expect(html).toContain("Ctrl K");
+      expect(html).toContain('aria-label="Cari profil atlet, tim, atau berita (Ctrl+K)"');
     });
 
     it("harus merender tombol Masuk dan Daftar saat pengguna berstatus tamu", () => {
@@ -57,20 +57,19 @@ describe("Kerangka Aplikasi dan Navigasi V3 (Bagian 6)", () => {
   });
 
   describe("2. Footer (Liquid Glass)", () => {
-    it("harus merender tautan direktori 7 bidang dan wilayah", () => {
+    it("harus merender tautan direktori 7 entitas dan wilayah", () => {
       const html = renderToString(<Footer />);
-      expect(html).toContain("Direktori 7 Bidang");
-      expect(html).toContain("Pemain / Atlet");
-      expect(html).toContain("Tim Esports");
+      expect(html).toContain("Direktori 7 Entitas");
+      expect(html).toContain("Atlet / Pemain");
+      expect(html).toContain("Tim Esport");
       expect(html).toContain("19 Wilayah Sumbar");
     });
 
-    it("harus menyertakan pemilih efek visual Liquid Glass (Penuh/Standar/Hemat)", () => {
+    it("tidak menampilkan widget debug FPS atau Liquid Glass publik di Footer", () => {
       const html = renderToString(<Footer />);
-      expect(html).toContain("Efek Visual Liquid Glass");
-      expect(html).toContain("Penuh");
-      expect(html).toContain("Standar");
-      expect(html).toContain("Hemat");
+      expect(html).not.toContain("Efek Visual Liquid Glass");
+      expect(html).toContain("halo@esportsumbar.id");
+      expect(html).toContain("Cek Keaslian ESPORT ID");
     });
 
     it("harus menyertakan tautan regulasi V3 dan legal", () => {

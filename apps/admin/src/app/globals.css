@@ -7,48 +7,70 @@
   --surface-3: #1D1D4A;
 
   --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-focus: rgba(255, 255, 255, 0.20);
+  --border-interactive: #6A7396;
+  --border-focus: #FF4D79;
 
   --text-primary: #FFFFFF;
-  --text-secondary: rgba(255, 255, 255, 0.64);
-  --text-muted: rgba(255, 255, 255, 0.40);
+  --text-secondary: #B8C0D8;
+  --text-muted: #8E97B4;
 
-  --brand-pink: #FF1752;
-  --brand-pink-hover: #E01246;
+  --brand-accent: #D91147;
+  --brand-accent-hover: #B80D3B;
+  --brand-accent-text: #FF4D79;
+  --brand-pink: #D91147;
+  --brand-pink-hover: #B80D3B;
 
   --verified-gold: #D4AF37;
   --success: #2BB673;
   --warning: #F2A33A;
-  --danger: #F04438;
+  --danger: #D92D20;
+  --danger-text: #FF6B63;
 
   --background: var(--bg-base);
   --foreground: var(--text-primary);
 }
 
-body {
-  background-color: var(--bg-base);
-  color: var(--text-primary);
-  font-family: var(--font-sans), sans-serif;
-  min-height: 100vh;
+@theme inline {
+  --color-base: var(--bg-base);
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-accent: var(--brand-accent);
+  --color-accent-hover: var(--brand-accent-hover);
+  --color-accent-text: var(--brand-accent-text);
+  --color-gold: var(--verified-gold);
+  --font-display: var(--font-barlow-condensed), "Barlow Condensed", sans-serif;
+  --font-heading: var(--font-barlow-condensed), "Barlow Condensed", sans-serif;
+  --font-sans: var(--font-plus-jakarta-sans), "Plus Jakarta Sans", sans-serif;
 }
 
-/* Accessible focus ring for keyboard navigation */
-:focus-visible {
-  outline: 2px solid #FF1752;
-  outline-offset: 2px;
-}
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-base);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    min-height: 100vh;
+    overflow-x: clip;
+  }
 
-/* Mobile tap target >= 44px */
-@media (max-width: 640px) {
-  button,
-  a[role="button"],
-  input,
-  select {
-    min-height: 44px;
+  a[href],
+  button:not(:disabled),
+  select:not(:disabled),
+  label[for] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
   }
 }
 
-/* Reduced motion preference (WCAG 2.2.2) */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

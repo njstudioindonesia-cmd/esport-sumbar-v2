@@ -1,55 +1,215 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState, useCallback } from "react";
 import { AdminNavbar } from "@/components/AdminNavbar";
-import { Gamepad2, Plus } from "lucide-react";
-import { DataTable, Button } from "@esport-sumbar/ui";
-import { OFFICIAL_GAMES } from "@esport-sumbar/contracts";
+import { Gamepad2, Plus, Loader2, CheckCircle2, AlertTriangle, X } from "lucide-react";
+import {
+  getGamesAdminAction,
+  createGameAdminAction,
+  toggleGameAdminAction,
+} from "@/app/actions/modules";
+
+interface GameRow {
+  id: string;
+  slug: string;
+  name: string;
+  short_name: string;
+  genre: string | null;
+  platform: string | null;
+  is_active: boolean;
+}
 
 export default function AdminGamesPage() {
-  const COLUMNS = [
-    { key: "id", header: "Kode" },
-    { key: "name", header: "Nama Cabang Game" },
-    { key: "genre", header: "Genre" },
-    { key: "publisher", header: "Penerbit" },
-    {
-      key: "status",
-      header: "Status",
-      render: (item: any) => (
-        <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-[#2BB673]/20 text-[#2BB673]">
-          Aktif
-        </span>
-      ),
-    },
-  ];
+  const [games, setGames] = useState<GameRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [shortName, setShortName] = useState("");
+  const [genre, setGenre] = useState("MOBA");
+  const [platform, setPlatform] = useState("Mobile");
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const loadGames = useCallback(async () => {
+    setLoading(true);
+    const res = await getGamesAdminAction();
+    if (res.success) setGames(res.games as GameRow[]);
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    loadGames();
+  }, [loadGames]);
+
+  const handleAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    setToast(null);
+    const res = await createGameAdminAction({ name, shortName, genre, platform });
+    setSaving(false);
+    if (res.success) {
+      setModalOpen(false);
+      setName("");
+      setShortName("");
+      setToast({ type: "ok", text: "Cabang game baru berhasil ditambahkan ke Supabase." });
+      await loadGames();
+    } else {
+      setToast({ type: "err", text: res.error || "Gagal menambah game." });
+    }
+  };
+
+  const handleToggle = async (g: GameRow) => {
+    const res = await toggleGameAdminAction(g.id, !g.is_active);
+    if (res.success) {
+      setToast({ type: "ok", text: `Status ${g.name} diperbarui.` });
+      await loadGames();
+    } else {
+      setToast({ type: "err", text: res.error || "Gagal memperbarui status game." });
+    }
+  };
 
   return (
-    <div className="min-h-screen bg-[#05051A] text-white flex">
+    <div className="min-h-screen bg-[#05051A] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
-      <main className="flex-1 p-6 md:p-10 flex flex-col gap-6 overflow-y-auto">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.08] pb-6">
-          <div className="flex flex-col gap-1">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
-              <Gamepad2 className="w-7 h-7 text-[#FF1752]" />
-              Katalog Game Resmi
+      <main className="flex-1 p-5 sm:p-8 flex flex-col gap-6 overflow-y-auto">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#242456] pb-5">
+          <div>
+            <h1 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white flex items-center gap-2.5">
+              <Gamepad2 className="w-7 h-7 text-[#FF4D79]" />
+              <span>Katalog Game Resmi (Live)</span>
             </h1>
-            <p className="text-xs text-white/50">
-              Daftar cabang olahraga elektronik resmi yang dipertandingkan di Sumatera Barat.
+            <p className="text-xs text-[#8E97B4] mt-1">
+              Kelola daftar cabang game kompetitif dari tabel public.games.
             </p>
           </div>
-
-          <Button variant="primary" leftIcon={<Plus className="w-4 h-4" />}>
-            Tambah Cabang Game
-          </Button>
+          <button
+            type="button"
+            onClick={() => setModalOpen(true)}
+            className="min-h-[42px] px-4 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer self-start"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Tambah Cabang Game</span>
+          </button>
         </div>
 
-        <DataTable
-          columns={COLUMNS}
-          data={OFFICIAL_GAMES}
-          keyExtractor={(item: any) => item.id}
-        />
+        {toast && (
+          <div
+            className={`p-3.5 rounded-xl border text-xs flex items-center gap-2 ${
+              toast.type === "ok"
+                ? "bg-[#2BB673]/10 border-[#2BB673]/40 text-[#2BB673]"
+                : "bg-[#F04438]/10 border-[#F04438]/40 text-[#F87171]"
+            }`}
+          >
+            {toast.type === "ok" ? <CheckCircle2 className="w-4 h-4" /> : <AlertTriangle className="w-4 h-4" />}
+            <span>{toast.text}</span>
+          </div>
+        )}
+
+        <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-x-auto">
+          {loading ? (
+            <div className="p-12 flex items-center justify-center gap-2 text-xs text-[#8E97B4]">
+              <Loader2 className="w-5 h-5 animate-spin" />
+              <span>Memuat katalog game...</span>
+            </div>
+          ) : (
+            <table className="w-full text-left text-xs min-w-[640px]">
+              <thead className="bg-[#14143A] border-b border-[#242456] text-[#C8CEEA] font-mono uppercase">
+                <tr>
+                  <th className="py-3.5 px-4">ID</th>
+                  <th className="py-3.5 px-4">Nama Cabang Game</th>
+                  <th className="py-3.5 px-4">Singkatan</th>
+                  <th className="py-3.5 px-4">Genre / Platform</th>
+                  <th className="py-3.5 px-4 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#242456]">
+                {games.map((g) => (
+                  <tr key={g.id} className="hover:bg-[#14143A]/40">
+                    <td className="py-3.5 px-4 font-mono text-[#8E97B4]">{g.id}</td>
+                    <td className="py-3.5 px-4 font-bold text-white">{g.name}</td>
+                    <td className="py-3.5 px-4 font-mono text-[#D4AF37]">{g.short_name}</td>
+                    <td className="py-3.5 px-4 text-[#C8CEEA]">
+                      {g.genre || "-"} • {g.platform || "-"}
+                    </td>
+                    <td className="py-3.5 px-4 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleToggle(g)}
+                        className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer ${
+                          g.is_active
+                            ? "bg-[#2BB673]/20 text-[#2BB673] border border-[#2BB673]/40"
+                            : "bg-[#F04438]/15 text-[#F87171] border border-[#F04438]/40"
+                        }`}
+                      >
+                        {g.is_active ? "Aktif" : "Nonaktif"}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
       </main>
+
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#05051A]/85">
+          <div className="w-full max-w-md rounded-2xl bg-[#0C0C26] border border-[#242456] p-6 relative">
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="absolute top-4 right-4 w-8 h-8 rounded-lg flex items-center justify-center text-[#8E97B4] hover:text-white cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <h2 className="font-heading text-xl font-bold uppercase text-white mb-4">
+              Tambah Cabang Game
+            </h2>
+            <form onSubmit={handleAdd} className="flex flex-col gap-3.5">
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Nama Game (contoh: Valorant)"
+                className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+              />
+              <input
+                type="text"
+                required
+                value={shortName}
+                onChange={(e) => setShortName(e.target.value)}
+                placeholder="Singkatan (contoh: VAL)"
+                className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+              />
+              <div className="grid grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  value={genre}
+                  onChange={(e) => setGenre(e.target.value)}
+                  placeholder="Genre (MOBA / FPS)"
+                  className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                />
+                <input
+                  type="text"
+                  value={platform}
+                  onChange={(e) => setPlatform(e.target.value)}
+                  placeholder="Platform (Mobile / PC)"
+                  className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                />
+              </div>
+              <button
+                type="submit"
+                disabled={saving}
+                className="min-h-[44px] mt-2 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold cursor-pointer"
+              >
+                {saving ? "Menyimpan..." : "Simpan Cabang Game"}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

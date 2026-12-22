@@ -65,7 +65,7 @@ describe("Bagian 12: Gerak, Poles, Performa, dan Pengujian Lintas Perangkat (V3)
     it("token warna memenuhi kontras WCAG AA (teks putih di atas kanvas gelap #05051A)", () => {
       expect(colors.ink.base).toBe("#05051A");
       expect(colors.text.primary).toBe("#FFFFFF");
-      expect(colors.brand.pink).toBe("#FF1752");
+      expect(colors.brand.pink).toBe("#D91147");
     });
 
     it("kartu atlet menangani nama sangat panjang secara anggun dengan truncate tanpa merusak geometri", () => {

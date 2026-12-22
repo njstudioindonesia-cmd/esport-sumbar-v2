@@ -34,11 +34,11 @@ vi.mock("@/lib/supabase/client", () => ({
 
 describe("Bagian 8: Autentikasi, Onboarding, dan Area Pengguna Liquid Glass 2026", () => {
   describe("8.1 Autentikasi Tunggal Responsif (UnifiedAuthView)", () => {
-    it("harus merender form login dengan elemen Liquid Glass tanpa percabangan viewport", () => {
+    it("harus merender form login dengan tata letak Editorial Dark Matte tanpa percabangan viewport", () => {
       const html = renderToString(<UnifiedAuthView initialMode="login" />);
       expect(html).toContain("Masuk");
       expect(html).toContain("Daftar Akun");
-      expect(html).toContain("Selamat Datang Kembali");
+      expect(html).toContain("Masuk ke Akun Anda");
       expect(html).toContain("Alamat Email");
       expect(html).toContain("Kata Sandi");
       expect(html).toContain("Lupa Sandi?");
@@ -51,14 +51,14 @@ describe("Bagian 8: Autentikasi, Onboarding, dan Area Pengguna Liquid Glass 2026
       expect(html).not.toMatch(bannedOrgPattern);
     });
 
-    it("harus merender form registrasi dengan syarat ketentuan & pilar ekosistem", () => {
+    it("harus merender form registrasi dengan persetujuan UU PDP default tidak tercentang", () => {
       const html = renderToString(<UnifiedAuthView initialMode="register" />);
-      expect(html).toContain("Penerbitan Kartu Digital");
-      expect(html).toContain("Buat Akun Sekarang");
-      expect(html).toContain("Ketentuan Layanan");
-      expect(html).toContain("Tata Kelola Privasi Data");
-      expect(html).toContain("1 Akun 1 Bidang");
-      expect(html).toContain("Verifikasi Satu Tahap");
+      expect(html).toContain("Daftar Akun ESPORT ID");
+      expect(html).toContain("Daftar Akun Sekarang");
+      expect(html).toContain("Syarat &amp; Ketentuan");
+      expect(html).toContain("Kebijakan Privasi (UU PDP No. 27/2022)");
+      expect(html).toContain("1 Akun Fleksibel");
+      expect(html).not.toContain('type="checkbox" checked');
     });
   });
 

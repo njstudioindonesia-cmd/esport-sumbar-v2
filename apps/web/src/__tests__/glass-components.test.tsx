@@ -26,7 +26,7 @@ describe("Glass Component Library (Bagian 5)", () => {
         <GlassButton variant="primary">Kirim Permohonan</GlassButton>
       );
       expect(html).toContain("Kirim Permohonan");
-      expect(html).toContain("bg-gradient-to-r");
+      expect(html).toContain("bg-[#D91147]");
     });
 
     it("harus menambahkan class disabled dan atribut disabled saat disabled=true", () => {
@@ -53,7 +53,7 @@ describe("Glass Component Library (Bagian 5)", () => {
       const html = renderToString(<GlassStatusBadge status="verified" />);
       expect(html).toContain("Terverifikasi");
       expect(html).toContain("aria-label=\"Status verifikasi: Terverifikasi\"");
-      expect(html).toContain("border-amber-400/50");
+      expect(html).toContain("border-[#D4AF37]");
     });
 
     it("harus membedakan frame Elite dari lencana Terverifikasi sesuai Keputusan D17", () => {
@@ -73,7 +73,7 @@ describe("Glass Component Library (Bagian 5)", () => {
       const pendingHtml = renderToString(<GlassStatusBadge status="pending" />);
       const rejectedHtml = renderToString(<GlassStatusBadge status="rejected" />);
 
-      expect(pendingHtml).toContain("Menunggu Telaah");
+      expect(pendingHtml).toContain("Proses Telaah");
       expect(rejectedHtml).toContain("Ditolak");
     });
   });

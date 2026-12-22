@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { X, Save, Loader2, CheckCircle2, AlertTriangle, User, Gamepad2, MapPin } from "lucide-react";
+import { X, Save, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { Button, Input, Textarea, Select } from "@esport-sumbar/ui";
 import { REGIONS, OFFICIAL_GAMES } from "@esport-sumbar/contracts";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
@@ -20,12 +20,18 @@ export function ProfileEditDrawer({
   profile,
   onSuccess,
 }: ProfileEditDrawerProps) {
+  const isPersonal = profile.entityType === "player" || profile.entityType === "coach";
+  const isVenue = profile.entityType === "venue";
+
   const [displayName, setDisplayName] = useState(profile.displayName || "");
   const [ign, setIgn] = useState(profile.ign || "");
   const [bio, setBio] = useState(profile.bio || "");
   const [roleName, setRoleName] = useState(profile.roleName || "");
   const [game, setGame] = useState(
-    profile.mainGameName || profile.attributes?.primary_game || "Mobile Legends: Bang Bang"
+    profile.mainGameName ||
+      profile.attributes?.game_division ||
+      profile.attributes?.primary_game ||
+      "Mobile Legends: Bang Bang"
   );
   const [regionCode, setRegionCode] = useState(profile.regionCode || "PDG");
   const [avatarUrl, setAvatarUrl] = useState(profile.avatarUrl || "");
@@ -44,26 +50,39 @@ export function ProfileEditDrawer({
     setMessage(null);
 
     try {
+      const nextMetadata: Record<string, unknown> = {
+        ...profile.attributes,
+        region_code: regionCode,
+      };
+
+      if (!isVenue) {
+        nextMetadata.primary_game = game;
+        if (profile.entityType === "team") {
+          nextMetadata.game_division = game;
+        }
+      }
+      if (isPersonal) {
+        nextMetadata.is_looking_for_team = isLookingForTeam;
+      }
+
       const result = await updateProfileAction(profile.id, {
         displayName,
-        ign,
+        ign: isPersonal ? ign : profile.ign || undefined,
         bio,
-        roleName,
+        roleName: isPersonal ? roleName : profile.roleName || undefined,
         avatarUrl: avatarUrl || undefined,
-        metadata: {
-          ...profile.attributes,
-          primary_game: game,
-          region_code: regionCode,
-          is_looking_for_team: isLookingForTeam,
-        },
+        metadata: nextMetadata,
       });
 
       if (result.success) {
-        setMessage({ type: "success", text: "Profil berhasil diperbarui!" });
+        setMessage({
+          type: "success",
+          text: result.message || "Profil berhasil diperbarui!",
+        });
         if (onSuccess) onSuccess();
         setTimeout(() => {
           onClose();
-        }, 1200);
+        }, 900);
       } else {
         setMessage({
           type: "error",
@@ -79,39 +98,33 @@ export function ProfileEditDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-sm transition-opacity"
-        onClick={onClose}
-      />
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true">
+      <div className="fixed inset-0 bg-[#05051A]/80" onClick={onClose} />
 
-      {/* Drawer Surface */}
-      <div className="relative w-full max-w-lg bg-[#0C0C26] border-l border-white/10 h-full overflow-y-auto flex flex-col z-10 shadow-2xl p-6 sm:p-8">
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-white/[0.08] pb-5 mb-6">
-          <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-mono text-[#FF1752] font-bold uppercase tracking-wider">
-              Mode Pemilik
+      <div className="relative w-full max-w-lg bg-[#0C0C26] border-l border-[#242456] h-full overflow-y-auto flex flex-col z-10 shadow-2xl p-6 sm:p-7">
+        <div className="flex items-center justify-between border-b border-[#242456] pb-4 mb-5">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs font-mono text-[#FF4D79] font-semibold uppercase tracking-wider">
+              Panel Pengelolaan
             </span>
-            <h2 className="text-xl font-extrabold text-white">Edit Profil Saya</h2>
+            <h2 className="font-heading text-2xl font-bold uppercase text-white">Edit Profil</h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-white/60 hover:text-white transition-colors cursor-pointer"
+            aria-label="Tutup panel edit"
+            className="w-10 h-10 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-[#C8CEEA] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Message notification */}
         {message && (
           <div
-            className={`p-3.5 rounded-xl text-xs flex items-center gap-2 mb-6 ${
+            className={`p-3.5 rounded-xl border text-xs flex items-center gap-2 mb-5 ${
               message.type === "success"
-                ? "bg-[#2BB673]/15 border border-[#2BB673]/30 text-[#2BB673]"
-                : "bg-[#F04438]/15 border border-[#F04438]/30 text-[#F04438]"
+                ? "bg-[#2BB673]/10 border-[#2BB673]/30 text-[#2BB673]"
+                : "bg-[#F04438]/10 border-[#F04438]/30 text-[#F87171]"
             }`}
           >
             {message.type === "success" ? (
@@ -123,51 +136,52 @@ export function ProfileEditDrawer({
           </div>
         )}
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5 flex-1">
-          {/* Display Name */}
-          <div className="flex flex-col gap-2">
-            <label className="text-xs font-bold text-white/80">Nama Lengkap / Identitas</label>
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4 flex-1">
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-[#C8CEEA]">
+              {isPersonal ? "Nama Lengkap / Identitas" : "Nama Resmi Organisasi / Entitas"}
+            </label>
             <Input
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
-              placeholder="Nama lengkap resmi..."
+              placeholder="Nama resmi..."
               required
             />
           </div>
 
-          {/* IGN */}
-          <div className="flex flex-col gap-2">
-            <label className="text-xs font-bold text-white/80">In-Game Name (IGN) / Alias</label>
-            <Input
-              value={ign}
-              onChange={(e) => setIgn(e.target.value)}
-              placeholder="Nickname resmi..."
-            />
-          </div>
+          {isPersonal && (
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-[#C8CEEA]">
+                In-Game Name (IGN) / Alias
+              </label>
+              <Input
+                value={ign}
+                onChange={(e) => setIgn(e.target.value)}
+                placeholder="Nickname resmi di game..."
+              />
+            </div>
+          )}
 
-          {/* Game Selection */}
-          <div className="flex flex-col gap-2">
-            <label className="text-xs font-bold text-white/80">Cabang Game Utama</label>
-            <Select
-              value={game}
-              onChange={(e) => setGame(e.target.value)}
-            >
-              {OFFICIAL_GAMES.map((g) => (
-                <option key={g.id} value={g.name} className="bg-[#0C0C26] text-white">
-                  {g.name} ({g.genre})
-                </option>
-              ))}
-            </Select>
-          </div>
+          {!isVenue && (
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-[#C8CEEA]">
+                {profile.entityType === "team" ? "Divisi Game Utama" : "Cabang Game Utama"}
+              </label>
+              <Select value={game} onChange={(e) => setGame(e.target.value)}>
+                {OFFICIAL_GAMES.map((g) => (
+                  <option key={g.id} value={g.name} className="bg-[#0C0C26] text-white">
+                    {g.name} ({g.genre})
+                  </option>
+                ))}
+              </Select>
+            </div>
+          )}
 
-          {/* Region Selection */}
-          <div className="flex flex-col gap-2">
-            <label className="text-xs font-bold text-white/80">Kota / Kabupaten Domisili</label>
-            <Select
-              value={regionCode}
-              onChange={(e) => setRegionCode(e.target.value)}
-            >
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-[#C8CEEA]">
+              Kota / Kabupaten Domisili (Sumatera Barat)
+            </label>
+            <Select value={regionCode} onChange={(e) => setRegionCode(e.target.value)}>
               {REGIONS.map((r) => (
                 <option key={r.code} value={r.code} className="bg-[#0C0C26] text-white">
                   {r.name} ({r.code})
@@ -176,19 +190,21 @@ export function ProfileEditDrawer({
             </Select>
           </div>
 
-          {/* Peran / Role */}
-          <div className="flex flex-col gap-2">
-            <label className="text-xs font-bold text-white/80">Peran / Posisi dalam Tim</label>
-            <Input
-              value={roleName}
-              onChange={(e) => setRoleName(e.target.value)}
-              placeholder="Contoh: Midlaner / Rusher / IGL..."
-            />
-          </div>
+          {isPersonal && (
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-semibold text-[#C8CEEA]">
+                Peran / Posisi Spesialis
+              </label>
+              <Input
+                value={roleName}
+                onChange={(e) => setRoleName(e.target.value)}
+                placeholder="Contoh: Midlaner, Rusher, IGL, Pelatih Strategi..."
+              />
+            </div>
+          )}
 
-          {/* Avatar URL */}
-          <div className="flex flex-col gap-2">
-            <label className="text-xs font-bold text-white/80">URL Foto Profil / Kartu</label>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-[#C8CEEA]">URL Foto Profil / Logo</label>
             <Input
               value={avatarUrl}
               onChange={(e) => setAvatarUrl(e.target.value)}
@@ -196,42 +212,43 @@ export function ProfileEditDrawer({
             />
           </div>
 
-          {/* Bio */}
-          <div className="flex flex-col gap-2">
-            <label className="text-xs font-bold text-white/80">Bio / Profil Singkat</label>
+          <div className="flex flex-col gap-1.5">
+            <label className="text-xs font-semibold text-[#C8CEEA]">Bio Singkat</label>
             <Textarea
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               rows={3}
-              placeholder="Ceritakan pengalaman dan fokus esport Anda..."
+              placeholder="Ceritakan pengalaman, prestasi, atau profil singkat..."
             />
           </div>
 
-          {/* Looking for Team Toggle */}
-          <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.08] flex items-center justify-between">
-            <div className="flex flex-col">
-              <span className="text-xs font-bold text-white">Status Mencari Tim</span>
-              <span className="text-[11px] text-white/50">
-                Tampilkan lencana &quot;Looking for Team&quot; di profil publik
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIsLookingForTeam(!isLookingForTeam)}
-              className={`w-11 h-6 rounded-full transition-colors relative cursor-pointer ${
-                isLookingForTeam ? "bg-[#FF1752]" : "bg-white/20"
-              }`}
-            >
-              <span
-                className={`w-4 h-4 rounded-full bg-white absolute top-1 transition-transform ${
-                  isLookingForTeam ? "left-6" : "left-1"
+          {isPersonal && (
+            <div className="p-4 rounded-xl bg-[#14143A] border border-[#242456] flex items-center justify-between gap-4">
+              <div className="flex flex-col">
+                <span className="text-xs font-bold text-white">Status Terbuka untuk Tim</span>
+                <span className="text-xs text-[#8E97B4]">
+                  Tampilkan tanda Looking for Team di halaman profil publik.
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={isLookingForTeam}
+                onClick={() => setIsLookingForTeam(!isLookingForTeam)}
+                className={`w-12 h-7 rounded-full transition-colors relative cursor-pointer shrink-0 ${
+                  isLookingForTeam ? "bg-[#D91147]" : "bg-white/20"
                 }`}
-              />
-            </button>
-          </div>
+              >
+                <span
+                  className={`w-5 h-5 rounded-full bg-white absolute top-1 transition-all ${
+                    isLookingForTeam ? "left-6" : "left-1"
+                  }`}
+                />
+              </button>
+            </div>
+          )}
 
-          {/* Footer Submit */}
-          <div className="pt-6 border-t border-white/[0.08] mt-auto flex items-center gap-3">
+          <div className="pt-5 border-t border-[#242456] mt-auto flex items-center gap-3">
             <Button
               type="button"
               variant="secondary"
@@ -241,12 +258,7 @@ export function ProfileEditDrawer({
             >
               Batal
             </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={isSaving}
-              className="flex-1"
-            >
+            <Button type="submit" variant="primary" disabled={isSaving} className="flex-1">
               {isSaving ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
