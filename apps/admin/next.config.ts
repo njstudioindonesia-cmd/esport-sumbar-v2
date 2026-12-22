@@ -36,6 +36,15 @@ const nextConfig: NextConfig = {
             key: "Referrer-Policy",
             value: "strict-origin-when-cross-origin",
           },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=()",
+          },
+          {
+            key: "Content-Security-Policy",
+            value:
+              "default-src 'self'; img-src 'self' data: blob: https://*.supabase.co; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+          },
         ],
       },
     ];
@@ -75,6 +84,10 @@ const nextConfig: NextConfig = {
       {
         source: "/venue/:path*",
         destination: `${webOrigin}/venue/:path*`,
+      },
+      {
+        source: "/organizer/:path*",
+        destination: `${webOrigin}/organizer/:path*`,
       },
       {
         source: "/profile/:path*",

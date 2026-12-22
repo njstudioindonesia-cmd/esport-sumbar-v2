@@ -2,6 +2,7 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicProfileBySlug } from "@/lib/services/public-profiles";
+import { getPublicVenueZones } from "@/lib/services/venue-booking";
 import { createClient } from "@/lib/supabase/server";
 import { EntityProfileDispatcher } from "@/components/profile/EntityProfileDispatcher";
 
@@ -66,5 +67,14 @@ export default async function VenueProfilePage({
     );
   }
 
-  return <EntityProfileDispatcher profile={profile} />;
+  const venueZones = await getPublicVenueZones(profile.id).catch(() => []);
+  const enrichedProfile = {
+    ...profile,
+    attributes: {
+      ...(profile.attributes || {}),
+      __venueZones: venueZones,
+    },
+  };
+
+  return <EntityProfileDispatcher profile={enrichedProfile} />;
 }

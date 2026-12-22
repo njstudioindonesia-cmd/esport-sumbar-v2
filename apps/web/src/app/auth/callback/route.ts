@@ -1,21 +1,17 @@
 import { createServerClient } from "@supabase/ssr";
 import { type NextRequest, NextResponse } from "next/server";
 import type { Database } from "@/lib/supabase/database.types";
+import { sanitizeInternalPath } from "@/lib/security/hardening";
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url);
   const code = searchParams.get("code");
-  let next = searchParams.get("next") ?? "/dashboard";
-
-  // Hindari open-redirect ke domain eksternal berbahaya
-  if (!next.startsWith("/")) {
-    next = "/dashboard";
-  }
+  const next = sanitizeInternalPath(searchParams.get("next"), "/me");
 
   if (code) {
-    const forwardedHost = request.headers.get("x-forwarded-host");
     const isLocalEnv = process.env.NODE_ENV === "development";
-    const host = !isLocalEnv && forwardedHost ? `https://${forwardedHost}` : origin;
+    const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "");
+    const host = !isLocalEnv && configuredSiteUrl ? configuredSiteUrl : origin;
 
     // Simpan semua cookie perubahan dari Supabase Auth
     const cookiesToSetList: { name: string; value: string; options: any }[] = [];
@@ -64,8 +60,8 @@ export async function GET(request: NextRequest) {
           .select("*", { count: "exact", head: true })
           .eq("account_id", data.user.id);
 
-        if ((!count || count === 0) && next === "/dashboard") {
-          targetPath = "/me/profile/new";
+        if ((!count || count === 0) && (next === "/me" || next === "/dashboard")) {
+          targetPath = "/onboarding";
         }
       } catch (e) {
         console.warn("Profile count check in callback:", e);

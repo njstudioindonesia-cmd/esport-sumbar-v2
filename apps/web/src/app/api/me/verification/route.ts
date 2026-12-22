@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import {
+  isValidUuid,
+  checkSlidingRateLimit,
+  extractClientIp,
+} from "@/lib/security/hardening";
 
 
 export async function GET(request: NextRequest) {
@@ -119,9 +124,38 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { profileId, regionId, notes, evidenceFiles } = body;
 
-    if (!profileId) {
-      return NextResponse.json({ error: "Profile ID required" }, { status: 400 });
+    if (!isValidUuid(profileId)) {
+      return NextResponse.json({ error: "Profile ID tidak valid." }, { status: 400 });
     }
+
+    const rate = checkSlidingRateLimit(
+      `verify:${authData.user.id}:${extractClientIp(request.headers)}`,
+      5,
+      10 * 60 * 1000
+    );
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "Terlalu banyak pengajuan verifikasi. Coba lagi beberapa menit lagi." },
+        { status: 429 }
+      );
+    }
+
+    // Strictly validate evidence file paths belong to caller's own folder (prevents cross-user signing IDOR & javascript: URI injection)
+    const rawFiles = Array.isArray(evidenceFiles) ? evidenceFiles.slice(0, 8) : [];
+    const safeEvidenceFiles = rawFiles
+      .map((item: any) => {
+        const rawPath = typeof item?.path === "string" ? item.path.trim() : typeof item?.url === "string" ? item.url.trim() : "";
+        if (!rawPath || rawPath.includes("..") || rawPath.includes("\\")) return null;
+        const allowedPrefix = `${authData.user.id}/`;
+        if (!rawPath.startsWith(allowedPrefix)) return null;
+        if (!/\.(jpg|jpeg|png|webp|pdf)$/i.test(rawPath)) return null;
+        return {
+          name: typeof item?.name === "string" ? item.name.slice(0, 120) : "Berkas Bukti",
+          path: rawPath,
+          size: typeof item?.size === "string" ? item.size.slice(0, 32) : "",
+        };
+      })
+      .filter(Boolean);
 
     // Verifikasi bahwa user adalah pemilik profil & cek status kelayakan
     const { data: profile } = await supabase
@@ -157,8 +191,8 @@ export async function POST(request: NextRequest) {
         profile_id: profileId,
         region_id: effectiveRegionId,
         status: "submitted",
-        notes: notes || "",
-        evidence_files: evidenceFiles || [],
+        notes: typeof notes === "string" ? notes.slice(0, 1000) : "",
+        evidence_files: safeEvidenceFiles,
         submitted_at: new Date().toISOString(),
       })
       .select()
@@ -169,13 +203,17 @@ export async function POST(request: NextRequest) {
     }
 
     // Perbarui status profil ke submitted
-    await supabase
+    const { error: profUpdErr } = await supabase
       .from("profiles")
       .update({
         verification_status: "submitted",
         updated_at: new Date().toISOString(),
       })
       .eq("id", profileId);
+
+    if (profUpdErr) {
+      return NextResponse.json({ error: profUpdErr.message }, { status: 500 });
+    }
 
     return NextResponse.json({ success: true, request: inserted });
   } catch (err: any) {

@@ -39,12 +39,22 @@ export async function getProfileByAccountId(accountId: string): Promise<ProfileR
 
   try {
     const admin = createAdminClient();
-    const { data, error } = await (admin.from("profiles") as any)
+    const { data: rows, error } = await (admin.from("profiles") as any)
       .select("*")
       .eq("account_id", accountId)
-      .maybeSingle();
+      .order("created_at", { ascending: true })
+      .limit(20);
 
-    if (error || !data) return null;
+    if (error || !Array.isArray(rows) || rows.length === 0) return null;
+
+    const publishedRows = rows.filter((r: any) => r.is_published !== false);
+    const pool = publishedRows.length > 0 ? publishedRows : rows;
+
+    const data =
+      pool.find((r: any) => r.entity_type === "player" || r.entity_type === "coach") ||
+      pool[0];
+
+    if (!data) return null;
 
     return {
       id: data.id,
@@ -57,7 +67,7 @@ export async function getProfileByAccountId(accountId: string): Promise<ProfileR
       regionId: data.region_id,
       mainGameId: data.main_game_id,
       roleName: data.role_name,
-      avatarUrl: data.avatar_url,
+      avatarUrl: data.avatar_url || data.avatar_path || null,
       bio: data.bio,
       attributes: data.attributes || {},
       verificationStatus: data.verification_status,

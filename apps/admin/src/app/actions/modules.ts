@@ -1,9 +1,100 @@
 "use server";
 
+import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
-import { REGIONS, OFFICIAL_GAMES } from "@esport-sumbar/contracts";
+import { REGIONS } from "@esport-sumbar/contracts";
+import { recordAuditLog, triggerTagRevalidation } from "@esport-sumbar/domain";
+import {
+  detectSafeImageMime,
+  isValidUuid,
+  sanitizeSafeUrl,
+} from "@/lib/security/hardening";
+
+const VALID_GAME_GENRES = [
+  "moba",
+  "battle_royale",
+  "fps",
+  "sports",
+  "fighting",
+  "racing",
+  "strategy",
+  "other",
+] as const;
+type ValidGameGenre = (typeof VALID_GAME_GENRES)[number];
+
+const VALID_GAME_PLATFORMS = [
+  "mobile",
+  "pc",
+  "console",
+  "cross_platform",
+] as const;
+type ValidGamePlatform = (typeof VALID_GAME_PLATFORMS)[number];
+
+const VALID_ACHIEVEMENT_LEVELS = [
+  "kota",
+  "provinsi",
+  "nasional",
+  "internasional",
+  "lainnya",
+] as const;
+export type ValidAchievementLevel = (typeof VALID_ACHIEVEMENT_LEVELS)[number];
+
+function normalizeGameGenre(raw: string | null | undefined): ValidGameGenre {
+  const cleaned = (raw || "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  if ((VALID_GAME_GENRES as readonly string[]).includes(cleaned)) {
+    return cleaned as ValidGameGenre;
+  }
+  if (cleaned.includes("moba")) return "moba";
+  if (cleaned.includes("battle") || cleaned.includes("royale") || cleaned === "br") {
+    return "battle_royale";
+  }
+  if (cleaned.includes("fps") || cleaned.includes("shooter") || cleaned.includes("tactical")) {
+    return "fps";
+  }
+  if (cleaned.includes("sport") || cleaned.includes("football") || cleaned.includes("soccer")) {
+    return "sports";
+  }
+  if (cleaned.includes("fight")) return "fighting";
+  if (cleaned.includes("rac")) return "racing";
+  if (cleaned.includes("strat") || cleaned.includes("chess") || cleaned.includes("card")) {
+    return "strategy";
+  }
+  return "other";
+}
+
+function normalizeGamePlatform(raw: string | null | undefined): ValidGamePlatform {
+  const cleaned = (raw || "").trim().toLowerCase().replace(/[\s/-]+/g, "_");
+  if ((VALID_GAME_PLATFORMS as readonly string[]).includes(cleaned)) {
+    return cleaned as ValidGamePlatform;
+  }
+  if (
+    cleaned.includes("cross") ||
+    (cleaned.includes("mobile") && cleaned.includes("pc"))
+  ) {
+    return "cross_platform";
+  }
+  if (cleaned.includes("console") || cleaned.includes("ps") || cleaned.includes("xbox")) {
+    return "console";
+  }
+  if (cleaned === "pc" || cleaned.includes("desktop") || cleaned.includes("windows")) {
+    return "pc";
+  }
+  return "mobile";
+}
+
+function normalizeAchievementLevel(raw: string | null | undefined): ValidAchievementLevel {
+  const cleaned = (raw || "").trim().toLowerCase();
+  if ((VALID_ACHIEVEMENT_LEVELS as readonly string[]).includes(cleaned)) {
+    return cleaned as ValidAchievementLevel;
+  }
+  if (cleaned === "district" || cleaned === "city" || cleaned === "kabupaten") return "kota";
+  if (cleaned === "province" || cleaned === "regional") return "provinsi";
+  if (cleaned === "national") return "nasional";
+  if (cleaned === "international" || cleaned === "global") return "internasional";
+  return "lainnya";
+}
 
 // ============================================================================
 // 1. RELATION RULES (public.relation_rules)
@@ -48,7 +139,6 @@ export async function updateRelationRuleAdminAction(input: {
     .update(updates)
     .eq("id", input.id);
 
-  // Graceful fallback if target_max_active_limit column not yet migrated
   if (error && updates.target_max_active_limit !== undefined) {
     delete updates.target_max_active_limit;
     const retry = await (admin as any).from("relation_rules").update(updates).eq("id", input.id);
@@ -98,6 +188,9 @@ export async function createGameAdminAction(input: {
     .replace(/^-+|-+$/g, "");
   const id = `game-${slug}`;
 
+  const normalizedGenre = normalizeGameGenre(input.genre);
+  const normalizedPlatform = normalizeGamePlatform(input.platform);
+
   const admin = createAdminClient();
   const { error } = await (admin as any).from("games").upsert(
     {
@@ -105,14 +198,24 @@ export async function createGameAdminAction(input: {
       slug,
       name: cleanName,
       short_name: cleanShort,
-      genre: input.genre.trim() || "Esport",
-      platform: input.platform.trim() || "Mobile / PC",
+      genre: normalizedGenre,
+      platform: normalizedPlatform,
       is_active: true,
     },
     { onConflict: "slug" }
   );
 
   if (error) return { success: false, error: error.message };
+
+  await recordAuditLog(admin as any, {
+    actorId: auth.adminId,
+    actorRole: "platform_admin",
+    action: "game_upserted",
+    entityType: "game",
+    entityId: id,
+    details: { name: cleanName, shortName: cleanShort, genre: normalizedGenre, platform: normalizedPlatform },
+  });
+
   revalidatePath("/games");
   return { success: true };
 }
@@ -169,7 +272,7 @@ export async function getRegionsAdminAction() {
           };
         })
       : REGIONS.map((r) => ({
-          id: r.code,
+          id: r.id,
           code: r.code,
           name: r.name,
           type: r.type,
@@ -211,36 +314,57 @@ export async function createAchievementAdminAction(input: {
   title: string;
   eventName: string;
   placement: string;
-  level: "district" | "province" | "national" | "international";
+  level: ValidAchievementLevel;
   eventDate: string;
 }) {
   const auth = await requirePlatformAdmin();
   if (!auth.ok) return { success: false, error: auth.error };
 
+  if (!isValidUuid(input.profileId)) {
+    return { success: false, error: "ID profil penerima tidak valid." };
+  }
+
+  const normalizedLevel = normalizeAchievementLevel(input.level);
+  const cleanTitle = input.title.trim();
+  const cleanEvent = (input.eventName || cleanTitle).trim();
+  if (!cleanTitle) {
+    return { success: false, error: "Judul prestasi wajib diisi." };
+  }
+
   const admin = createAdminClient();
   const { error } = await (admin as any).from("achievements").insert({
     profile_id: input.profileId,
-    title: input.title.trim(),
-    event_name: input.eventName.trim(),
+    title: cleanTitle,
+    event_name: cleanEvent,
     placement: input.placement.trim() || "Juara 1",
-    level: input.level,
+    level: normalizedLevel,
     event_date: input.eventDate || new Date().toISOString().slice(0, 10),
     validation_status: "validated",
+    validated_by: auth.adminId,
   });
 
   if (error) return { success: false, error: error.message };
 
-  // Upgrade profile rarity tier when official achievement is validated
   const { count } = await (admin as any)
     .from("achievements")
     .select("*", { count: "exact", head: true })
     .eq("profile_id", input.profileId)
     .eq("validation_status", "validated");
 
-  const nextRarity = (count || 0) >= 3 || input.level === "national" || input.level === "international"
-    ? "legend"
-    : "elite";
+  const nextRarity =
+    (count || 0) >= 3 || normalizedLevel === "nasional" || normalizedLevel === "internasional"
+      ? "legend"
+      : "elite";
   await admin.from("profiles").update({ rarity_tier: nextRarity } as any).eq("id", input.profileId);
+
+  await recordAuditLog(admin as any, {
+    actorId: auth.adminId,
+    actorRole: "platform_admin",
+    action: "achievement_created_and_validated",
+    entityType: "achievement",
+    entityId: input.profileId,
+    details: { title: cleanTitle, level: normalizedLevel, nextRarity },
+  });
 
   revalidatePath("/achievements");
   return { success: true };
@@ -254,22 +378,38 @@ export async function validateAchievementAdminAction(
   const auth = await requirePlatformAdmin();
   if (!auth.ok) return { success: false, error: auth.error };
 
+  if (!isValidUuid(id)) {
+    return { success: false, error: "ID prestasi tidak valid." };
+  }
+
   const admin = createAdminClient();
+  const { data: achRow } = await (admin as any)
+    .from("achievements")
+    .select("level, profile_id")
+    .eq("id", id)
+    .maybeSingle();
+
   const { error } = await (admin as any)
     .from("achievements")
-    .update({ validation_status: decision })
+    .update({ validation_status: decision, validated_by: auth.adminId })
     .eq("id", id);
 
   if (error) return { success: false, error: error.message };
 
-  if (decision === "validated" && profileId) {
-    const { count } = await (admin as any)
+  const targetProfileId = profileId || achRow?.profile_id;
+  if (decision === "validated" && targetProfileId && isValidUuid(targetProfileId)) {
+    const { data: validatedList } = await (admin as any)
       .from("achievements")
-      .select("*", { count: "exact", head: true })
-      .eq("profile_id", profileId)
+      .select("level")
+      .eq("profile_id", targetProfileId)
       .eq("validation_status", "validated");
-    const nextRarity = (count || 0) >= 3 ? "legend" : "elite";
-    await admin.from("profiles").update({ rarity_tier: nextRarity } as any).eq("id", profileId);
+
+    const list = Array.isArray(validatedList) ? validatedList : [];
+    const hasHighLevel = list.some(
+      (a: any) => a.level === "nasional" || a.level === "internasional"
+    );
+    const nextRarity = list.length >= 3 || hasHighLevel ? "legend" : "elite";
+    await admin.from("profiles").update({ rarity_tier: nextRarity } as any).eq("id", targetProfileId);
   }
 
   revalidatePath("/achievements");
@@ -277,122 +417,408 @@ export async function validateAchievementAdminAction(
 }
 
 // ============================================================================
-// 5. UGC REPORTS & CONTACT INQUIRIES MODERATION (public.reports)
+// 5. UGC REPORTS & MODERATION (public.reports + public.user_reports)
 // ============================================================================
-export async function getReportsAdminAction() {
+export interface AdminReportItem {
+  id: string;
+  source: "reports" | "user_reports";
+  targetType: string;
+  targetProfileId: string | null;
+  targetDisplayName: string | null;
+  targetEsportId: string | null;
+  targetVerificationStatus: string | null;
+  category: string;
+  reason: string;
+  status: string;
+  normalizedStatus: "pending" | "under_review" | "resolved" | "dismissed";
+  resolutionNotes: string | null;
+  createdAt: string;
+}
+
+function normalizeReportStatus(
+  raw: string | null | undefined
+): "pending" | "under_review" | "resolved" | "dismissed" {
+  const s = (raw || "").toLowerCase();
+  if (s === "resolved" || s === "action_taken") return "resolved";
+  if (s === "dismissed") return "dismissed";
+  if (s === "under_review" || s === "reviewed" || s === "forwarded_to_esi") return "under_review";
+  return "pending";
+}
+
+export async function getReportsAdminAction(): Promise<{
+  success: boolean;
+  reports: AdminReportItem[];
+  error?: string;
+}> {
   const auth = await requirePlatformAdmin();
   if (!auth.ok) return { success: false, reports: [], error: auth.error };
 
   const admin = createAdminClient();
-  const { data, error } = await (admin as any)
-    .from("reports")
-    .select("*")
-    .order("created_at", { ascending: false })
-    .limit(100);
+  const [reportsRes, userReportsRes] = await Promise.all([
+    (admin as any)
+      .from("reports")
+      .select(
+        "id, reporter_account_id, target_profile_id, category, reason, status, resolution_notes, created_at, profiles:target_profile_id(id, display_name, esport_id, entity_type, verification_status)"
+      )
+      .order("created_at", { ascending: false })
+      .limit(100)
+      .then((res: any) => res, () => ({ data: [], error: null })),
+    (admin as any)
+      .from("user_reports")
+      .select("id, reporter_id, target_type, target_id, category, reason, status, admin_notes, created_at")
+      .order("created_at", { ascending: false })
+      .limit(100)
+      .then((res: any) => res, () => ({ data: [], error: null })),
+  ]);
 
-  if (error) return { success: false, reports: [], error: error.message };
-  return { success: true, reports: data || [] };
+  if (reportsRes.error && userReportsRes.error) {
+    return {
+      success: false,
+      reports: [],
+      error: reportsRes.error.message || userReportsRes.error.message,
+    };
+  }
+
+  const userReportRows: any[] = Array.isArray(userReportsRes.data) ? userReportsRes.data : [];
+  const profileTargetIds = Array.from(
+    new Set(
+      userReportRows
+        .filter((r) => (r.target_type === "profile" || r.target_type === "card") && isValidUuid(r.target_id))
+        .map((r) => r.target_id as string)
+    )
+  );
+
+  const profileMap = new Map<string, any>();
+  if (profileTargetIds.length > 0) {
+    const { data: targetProfiles } = await admin
+      .from("profiles")
+      .select("id, display_name, esport_id, entity_type, verification_status")
+      .in("id", profileTargetIds);
+    (targetProfiles || []).forEach((p: any) => profileMap.set(p.id, p));
+  }
+
+  const normalized: AdminReportItem[] = [];
+
+  (reportsRes.data || []).forEach((r: any) => {
+    const prof = r.profiles || null;
+    normalized.push({
+      id: r.id,
+      source: "reports",
+      targetType: prof?.entity_type || "profile",
+      targetProfileId: r.target_profile_id || null,
+      targetDisplayName: prof?.display_name || null,
+      targetEsportId: prof?.esport_id || null,
+      targetVerificationStatus: prof?.verification_status || null,
+      category: r.category || "umum",
+      reason: r.reason || "-",
+      status: r.status || "pending",
+      normalizedStatus: normalizeReportStatus(r.status),
+      resolutionNotes: r.resolution_notes || null,
+      createdAt: r.created_at || new Date().toISOString(),
+    });
+  });
+
+  userReportRows.forEach((r: any) => {
+    const isProfileTarget = r.target_type === "profile" || r.target_type === "card";
+    const prof = isProfileTarget ? profileMap.get(r.target_id) : null;
+    normalized.push({
+      id: r.id,
+      source: "user_reports",
+      targetType: r.target_type || "profile",
+      targetProfileId: isProfileTarget && isValidUuid(r.target_id) ? r.target_id : null,
+      targetDisplayName: prof?.display_name || null,
+      targetEsportId: prof?.esport_id || null,
+      targetVerificationStatus: prof?.verification_status || null,
+      category: r.category || "other",
+      reason: r.reason || "-",
+      status: r.status || "PENDING",
+      normalizedStatus: normalizeReportStatus(r.status),
+      resolutionNotes: r.admin_notes || null,
+      createdAt: r.created_at || new Date().toISOString(),
+    });
+  });
+
+  normalized.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+  return { success: true, reports: normalized };
 }
 
 export async function resolveReportAdminAction(input: {
   id: string;
-  status: "resolved" | "dismissed";
+  source?: "reports" | "user_reports";
+  status: "under_review" | "resolved" | "dismissed";
   suspendProfileId?: string | null;
+  notes?: string;
 }) {
   const auth = await requirePlatformAdmin();
   if (!auth.ok) return { success: false, error: auth.error };
 
+  if (!isValidUuid(input.id)) {
+    return { success: false, error: "ID laporan tidak valid." };
+  }
+
   const admin = createAdminClient();
-  const { error } = await (admin as any)
-    .from("reports")
-    .update({ status: input.status, updated_at: new Date().toISOString() })
-    .eq("id", input.id);
+  const now = new Date().toISOString();
+  const source = input.source || "reports";
 
-  if (error) return { success: false, error: error.message };
+  if (source === "user_reports") {
+    const dbStatus =
+      input.status === "resolved"
+        ? "ACTION_TAKEN"
+        : input.status === "dismissed"
+        ? "DISMISSED"
+        : "REVIEWED";
 
-  if (input.suspendProfileId) {
+    const { error } = await (admin as any)
+      .from("user_reports")
+      .update({
+        status: dbStatus,
+        resolved_at: input.status === "under_review" ? null : now,
+        admin_notes:
+          input.notes?.trim() ||
+          (input.suspendProfileId
+            ? `Profil ${input.suspendProfileId} ditangguhkan oleh admin.`
+            : `Diproses oleh admin (${dbStatus}).`),
+      })
+      .eq("id", input.id);
+
+    if (error) return { success: false, error: error.message };
+  } else {
+    const { error } = await (admin as any)
+      .from("reports")
+      .update({
+        status: input.status,
+        resolved_by: auth.adminId,
+        resolution_notes:
+          input.notes?.trim() ||
+          (input.suspendProfileId
+            ? `Laporan diselesaikan dan profil ${input.suspendProfileId} ditangguhkan.`
+            : `Status laporan diperbarui menjadi ${input.status}.`),
+        updated_at: now,
+      })
+      .eq("id", input.id);
+
+    if (error) return { success: false, error: error.message };
+  }
+
+  if (input.suspendProfileId && isValidUuid(input.suspendProfileId)) {
     await admin
       .from("profiles")
-      .update({ verification_status: "suspended", updated_at: new Date().toISOString() } as any)
+      .update({ verification_status: "suspended", updated_at: now } as any)
       .eq("id", input.suspendProfileId);
   }
 
-  await (admin as any).from("audit_logs").insert({
-    actor_account_id: auth.adminId,
-    actor_role: "platform_admin",
+  await recordAuditLog(admin as any, {
+    actorId: auth.adminId,
+    actorRole: "platform_admin",
     action: input.suspendProfileId ? "REPORT_RESOLVED_AND_SUSPENDED" : "REPORT_MODERATED",
-    target_type: "reports",
-    target_id: input.id,
-    new_status: input.status,
+    entityType: source,
+    entityId: input.id,
+    newStatus: input.status,
     reason: input.suspendProfileId
-      ? `Laporan diselesaikan & profil ${input.suspendProfileId} ditangguhkan.`
+      ? `Laporan diselesaikan dan profil ${input.suspendProfileId} ditangguhkan.`
       : `Laporan diubah menjadi ${input.status}.`,
+    details: {
+      source,
+      suspendProfileId: input.suspendProfileId || null,
+      notes: input.notes || null,
+    },
   });
 
   revalidatePath("/reports");
+  revalidatePath("/users");
   return { success: true };
 }
 
 // ============================================================================
-// 6. SITE SETTINGS PERSISTENCE (public.site_settings)
+// 6. SITE SETTINGS PERSISTENCE (public.site_settings id = 'default')
 // ============================================================================
-const DEFAULT_SETTINGS = {
+export interface AdminSiteSettingsForm {
+  brandName: string;
+  legalEntityName: string;
+  tagline: string;
+  mission: string;
+  contactEmail: string;
+  address: string;
+  foundingYear: string;
+  instagramUrl: string;
+  youtubeUrl: string;
+  announcementBanner: string;
+  announcementActive: boolean;
+  maintenanceMode: boolean;
+  registrationOpen: boolean;
+}
+
+const DEFAULT_SETTINGS: AdminSiteSettingsForm = {
   brandName: "ESPORT SUMBAR",
   legalEntityName: "ESPORT SUMBAR",
   tagline: "Pusat Data & Identitas Esport Sumatera Barat",
   mission:
     "Membangun ekosistem kartu identitas digital 8 entitas yang mandiri, transparan, dan terverifikasi untuk 19 kota/kabupaten Sumatera Barat.",
   contactEmail: "halo@esportsumbar.id",
-  address: "Sumatera Barat, Indonesia",
+  address: "Padang, Sumatera Barat, Indonesia",
   foundingYear: "2026",
   instagramUrl: "https://instagram.com/esportsumbar",
   youtubeUrl: "https://youtube.com/@esportsumbar",
   announcementBanner: "ESPORT SUMBAR: Identitas Resmi & Ekosistem 8 Entitas Sumatera Barat.",
   announcementActive: false,
+  maintenanceMode: false,
+  registrationOpen: true,
 };
 
-export async function getSiteSettingsAdminAction() {
+export async function getSiteSettingsAdminAction(): Promise<{
+  success: boolean;
+  settings: AdminSiteSettingsForm;
+  error?: string;
+}> {
   const auth = await requirePlatformAdmin();
   if (!auth.ok) return { success: false, settings: DEFAULT_SETTINGS, error: auth.error };
 
   const admin = createAdminClient();
   try {
-    const { data } = await (admin as any)
+    const { data, error } = await (admin as any)
       .from("site_settings")
-      .select("key, value_jsonb")
-      .eq("key", "platform_config")
+      .select(
+        "id, site_name, tagline, contact_email, contact_address, legal_entity_name, copyright_year, maintenance_mode, registration_open, announcement_banner, social_links, metadata_defaults"
+      )
+      .eq("id", "default")
       .maybeSingle();
 
-    if (data?.value_jsonb && typeof data.value_jsonb === "object") {
-      return { success: true, settings: { ...DEFAULT_SETTINGS, ...data.value_jsonb } };
+    if (error) {
+      return { success: false, settings: DEFAULT_SETTINGS, error: error.message };
     }
-  } catch {
-    // fallback defaults
+
+    if (data) {
+      const socials: Array<{ platform?: string; url?: string; label?: string }> = Array.isArray(
+        data.social_links
+      )
+        ? data.social_links
+        : [];
+      const igLink = socials.find((s) => s.platform === "instagram")?.url || DEFAULT_SETTINGS.instagramUrl;
+      const ytLink = socials.find((s) => s.platform === "youtube")?.url || DEFAULT_SETTINGS.youtubeUrl;
+
+      const bannerObj =
+        data.announcement_banner && typeof data.announcement_banner === "object"
+          ? data.announcement_banner
+          : null;
+      const metaObj =
+        data.metadata_defaults && typeof data.metadata_defaults === "object"
+          ? data.metadata_defaults
+          : null;
+
+      return {
+        success: true,
+        settings: {
+          brandName: data.site_name || DEFAULT_SETTINGS.brandName,
+          legalEntityName: data.legal_entity_name || DEFAULT_SETTINGS.legalEntityName,
+          tagline: data.tagline || DEFAULT_SETTINGS.tagline,
+          mission: metaObj?.description || DEFAULT_SETTINGS.mission,
+          contactEmail: data.contact_email || DEFAULT_SETTINGS.contactEmail,
+          address: data.contact_address || DEFAULT_SETTINGS.address,
+          foundingYear: String(data.copyright_year || DEFAULT_SETTINGS.foundingYear),
+          instagramUrl: igLink,
+          youtubeUrl: ytLink,
+          announcementBanner:
+            typeof bannerObj?.text === "string"
+              ? bannerObj.text
+              : typeof data.announcement_banner === "string"
+              ? data.announcement_banner
+              : DEFAULT_SETTINGS.announcementBanner,
+          announcementActive: Boolean(bannerObj?.is_active),
+          maintenanceMode: Boolean(data.maintenance_mode),
+          registrationOpen: data.registration_open !== false,
+        },
+      };
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Gagal memuat konfigurasi situs.";
+    return { success: false, settings: DEFAULT_SETTINGS, error: msg };
   }
+
   return { success: true, settings: DEFAULT_SETTINGS };
 }
 
-export async function saveSiteSettingsAdminAction(settings: typeof DEFAULT_SETTINGS) {
+export async function saveSiteSettingsAdminAction(settings: AdminSiteSettingsForm) {
   const auth = await requirePlatformAdmin();
   if (!auth.ok) return { success: false, error: auth.error };
 
+  const cleanBrand = settings.brandName.trim() || DEFAULT_SETTINGS.brandName;
+  const cleanTagline = settings.tagline.trim() || DEFAULT_SETTINGS.tagline;
+  const cleanLegal = settings.legalEntityName.trim() || cleanBrand;
+  const cleanEmail = settings.contactEmail.trim() || DEFAULT_SETTINGS.contactEmail;
+  const cleanAddress = settings.address.trim() || DEFAULT_SETTINGS.address;
+  const cleanMission = settings.mission.trim() || DEFAULT_SETTINGS.mission;
+  const parsedYear = Number.parseInt(settings.foundingYear, 10);
+  const copyrightYear = Number.isFinite(parsedYear) && parsedYear >= 2020 ? parsedYear : 2026;
+
+  const socialLinks: Array<{ platform: string; url: string; label: string }> = [];
+  const safeIg = sanitizeSafeUrl(settings.instagramUrl, { requireHttps: true });
+  const safeYt = sanitizeSafeUrl(settings.youtubeUrl, { requireHttps: true });
+  if (safeIg) {
+    socialLinks.push({ platform: "instagram", url: safeIg, label: "Instagram Resmi" });
+  }
+  if (safeYt) {
+    socialLinks.push({ platform: "youtube", url: safeYt, label: "YouTube Resmi" });
+  }
+
   const admin = createAdminClient();
-  const { error } = await (admin as any).from("site_settings").upsert(
-    {
-      key: "platform_config",
-      value_jsonb: settings,
-      updated_at: new Date().toISOString(),
+  const payload = {
+    id: "default",
+    site_name: cleanBrand,
+    tagline: cleanTagline,
+    contact_email: cleanEmail,
+    contact_address: cleanAddress,
+    legal_entity_name: cleanLegal,
+    copyright_year: copyrightYear,
+    maintenance_mode: Boolean(settings.maintenanceMode),
+    registration_open: settings.registrationOpen !== false,
+    announcement_banner: {
+      text: settings.announcementBanner.trim(),
+      level: "info",
+      is_active: Boolean(settings.announcementActive && settings.announcementBanner.trim()),
     },
-    { onConflict: "key" }
-  );
+    social_links: socialLinks,
+    metadata_defaults: {
+      title: `${cleanBrand} | ${cleanTagline}`,
+      description: cleanMission,
+      ogImage: "/brand/og-image.png",
+    },
+    updated_at: new Date().toISOString(),
+    updated_by: auth.adminId,
+  };
+
+  const { error } = await (admin as any)
+    .from("site_settings")
+    .upsert(payload, { onConflict: "id" });
 
   if (error) return { success: false, error: error.message };
+
+  await recordAuditLog(admin as any, {
+    actorId: auth.adminId,
+    actorRole: "platform_admin",
+    action: "site_settings_updated",
+    entityType: "site_settings",
+    entityId: "default",
+    details: {
+      site_name: cleanBrand,
+      contact_email: cleanEmail,
+      maintenance_mode: payload.maintenance_mode,
+      registration_open: payload.registration_open,
+    },
+  });
+
+  try {
+    await triggerTagRevalidation({ tags: ["cms:site_settings"] });
+  } catch {
+    // Best-effort cross-app cache invalidation
+  }
+
   revalidatePath("/settings");
   return { success: true };
 }
 
 // ============================================================================
-// 7. NEWS COVER UPLOAD TO SUPABASE STORAGE (ZERO UNSPLASH CSP VIOLATION)
+// 7. NEWS COVER UPLOAD TO SUPABASE STORAGE (MAGIC-BYTE VALIDATED)
 // ============================================================================
 export async function uploadNewsCoverAdminAction(formData: FormData): Promise<{
   success: boolean;
@@ -409,25 +835,47 @@ export async function uploadNewsCoverAdminAction(formData: FormData): Promise<{
   if (file.size > 4 * 1024 * 1024) {
     return { success: false, error: "Ukuran gambar maksimal 4 MB." };
   }
-  const allowed = ["image/jpeg", "image/png", "image/webp"];
-  if (!allowed.includes(file.type)) {
-    return { success: false, error: "Format gambar harus JPG, PNG, atau WEBP." };
+
+  const arrayBuffer = await file.arrayBuffer();
+  const bytes = new Uint8Array(arrayBuffer);
+  const detectedMime = detectSafeImageMime(bytes);
+  if (!detectedMime) {
+    return {
+      success: false,
+      error: "Format berkas tidak valid. Unggah gambar JPEG, PNG, atau WebP asli.",
+    };
   }
+
+  const ext =
+    detectedMime === "image/png" ? "png" : detectedMime === "image/webp" ? "webp" : "jpg";
+  const path = `news-covers/${crypto.randomUUID()}.${ext}`;
+  const buffer = Buffer.from(arrayBuffer);
 
   const admin = createAdminClient();
-  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-  const path = `news-covers/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-  const buffer = Buffer.from(await file.arrayBuffer());
+  let targetBucket = "public-media";
 
-  const { error } = await admin.storage.from("avatars").upload(path, buffer, {
-    contentType: file.type,
-    upsert: true,
+  let uploadRes = await admin.storage.from(targetBucket).upload(path, buffer, {
+    contentType: detectedMime,
+    upsert: false,
   });
 
-  if (error) {
-    return { success: false, error: `Gagal mengunggah gambar: ${error.message}` };
+  if (uploadRes.error) {
+    targetBucket = "avatars";
+    uploadRes = await admin.storage.from(targetBucket).upload(path, buffer, {
+      contentType: detectedMime,
+      upsert: false,
+    });
   }
 
-  const { data: pub } = admin.storage.from("avatars").getPublicUrl(path);
-  return { success: true, url: pub.publicUrl };
+  if (uploadRes.error) {
+    return { success: false, error: `Gagal mengunggah gambar: ${uploadRes.error.message}` };
+  }
+
+  const { data: pub } = admin.storage.from(targetBucket).getPublicUrl(path);
+  const safePublicUrl = sanitizeSafeUrl(pub.publicUrl, { requireHttps: true });
+  if (!safePublicUrl) {
+    return { success: false, error: "URL publik hasil unggahan tidak valid." };
+  }
+
+  return { success: true, url: safePublicUrl };
 }

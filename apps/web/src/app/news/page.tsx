@@ -18,6 +18,8 @@ import {
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
+import type { AdBannerItem } from "@/lib/services/ads";
 import { createClient } from "@/lib/supabase/client";
 
 export interface NewsCardItem {
@@ -74,6 +76,7 @@ export default function NewsIndexPage() {
   const [selectedRegion, setSelectedRegion] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [articles, setArticles] = useState<NewsCardItem[]>([]);
+  const [newsAds, setNewsAds] = useState<AdBannerItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const loadNews = useCallback(async () => {
@@ -120,7 +123,24 @@ export default function NewsIndexPage() {
   useEffect(() => {
     loadNews();
 
-    const supabase = createClient();
+    const supabase = createClient() as any;
+
+    const loadNewsAds = async () => {
+      try {
+        const res = await fetch("/api/ads?placements=news_standard_mid,news");
+        if (!res.ok) {
+          setNewsAds([]);
+          return;
+        }
+        const json = await res.json();
+        setNewsAds(Array.isArray(json.ads) ? json.ads : []);
+      } catch {
+        setNewsAds([]);
+      }
+    };
+
+    loadNewsAds();
+
     const channel = supabase
       .channel("public-articles-realtime")
       .on(
@@ -446,6 +466,16 @@ export default function NewsIndexPage() {
                     </div>
                   </article>
                 </RevealBlock>
+
+                {/* Standard Mid-Page Ad Slot (Collapses cleanly when empty) */}
+                {newsAds.length > 0 && (
+                  <AdBannerSlot
+                    ads={newsAds}
+                    tier="standard"
+                    placementSlot="news_standard_mid"
+                    tone="light"
+                  />
+                )}
 
                 {/* Crisp Borderless Hairline Headline Index for Remaining Stories */}
                 {listItems.length > 0 && (

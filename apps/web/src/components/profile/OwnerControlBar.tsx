@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Edit3,
@@ -11,6 +11,8 @@ import {
   EyeOff,
   Share2,
   UserCheck,
+  Monitor,
+  Trophy,
 } from "lucide-react";
 import { StatusBadge } from "@esport-sumbar/ui";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
@@ -45,6 +47,12 @@ export function OwnerControlBar({
     initialAction === "privacy"
   );
   const [shareModalOpen, setShareModalOpen] = useState(false);
+
+  useEffect(() => {
+    setEditDrawerOpen(initialAction === "edit");
+    setVerificationDrawerOpen(initialAction === "verify");
+    setPrivacyModalOpen(initialAction === "privacy");
+  }, [initialAction]);
 
   if (previewAsPublic) {
     return (
@@ -95,14 +103,33 @@ export function OwnerControlBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setEditDrawerOpen(true)}
-            className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-white/12 text-xs font-semibold text-[#F7F6F2] transition-colors cursor-pointer"
+          <Link
+            href={`/me/edit?profile=${profile.id}`}
+            className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-white/12 text-xs font-semibold text-[#F7F6F2] transition-colors"
           >
             <Edit3 className="w-3.5 h-3.5 text-[#FF4D79]" aria-hidden="true" />
             <span>Edit Profil</span>
-          </button>
+          </Link>
+
+          {profile.entityType === "venue" && (
+            <Link
+              href={`/me/venue?venue=${profile.id}`}
+              className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-[#D8A93A]/40 text-xs font-semibold text-[#D8A93A] transition-colors"
+            >
+              <Monitor className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Kelola Booking Venue</span>
+            </Link>
+          )}
+
+          {profile.entityType === "organizer" && (
+            <Link
+              href="/me/organizer"
+              className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-[#D8A93A]/40 text-xs font-semibold text-[#D8A93A] transition-colors"
+            >
+              <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Workspace EO</span>
+            </Link>
+          )}
 
           <button
             type="button"

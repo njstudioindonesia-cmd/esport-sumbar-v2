@@ -7,7 +7,20 @@ import {
   getAchievementsAdminAction,
   createAchievementAdminAction,
   validateAchievementAdminAction,
+  type ValidAchievementLevel,
 } from "@/app/actions/modules";
+
+const LEVEL_OPTIONS: { value: ValidAchievementLevel; label: string }[] = [
+  { value: "kota", label: "Kota / Kabupaten" },
+  { value: "provinsi", label: "Provinsi" },
+  { value: "nasional", label: "Nasional" },
+  { value: "internasional", label: "Internasional" },
+  { value: "lainnya", label: "Lainnya" },
+];
+
+const LEVEL_LABEL_MAP: Record<string, string> = Object.fromEntries(
+  LEVEL_OPTIONS.map((l) => [l.value, l.label])
+);
 
 export default function AdminAchievementsPage() {
   const [achievements, setAchievements] = useState<any[]>([]);
@@ -18,7 +31,7 @@ export default function AdminAchievementsPage() {
   const [title, setTitle] = useState("");
   const [eventName, setEventName] = useState("");
   const [placement, setPlacement] = useState("Juara 1");
-  const [level, setLevel] = useState<"district" | "province" | "national" | "international">("province");
+  const [level, setLevel] = useState<ValidAchievementLevel>("provinsi");
   const [eventDate, setEventDate] = useState(new Date().toISOString().slice(0, 10));
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -42,6 +55,7 @@ export default function AdminAchievementsPage() {
     e.preventDefault();
     if (!profileId || !title.trim()) return;
     setSaving(true);
+    setToast(null);
     const res = await createAchievementAdminAction({
       profileId,
       title,
@@ -55,6 +69,8 @@ export default function AdminAchievementsPage() {
       setModalOpen(false);
       setTitle("");
       setEventName("");
+      setPlacement("Juara 1");
+      setLevel("provinsi");
       setToast({ type: "ok", text: "Prestasi dicatat & tier kartu profil otomatis diperbarui." });
       await loadData();
     } else {
@@ -144,8 +160,8 @@ export default function AdminAchievementsPage() {
                       <span className="font-semibold text-white block">{a.title}</span>
                       <span className="text-[#8E97B4]">{a.event_name}</span>
                     </td>
-                    <td className="py-3.5 px-4 text-[#C8CEEA] capitalize">
-                      {a.placement} • {a.level}
+                    <td className="py-3.5 px-4 text-[#C8CEEA]">
+                      {a.placement} · {LEVEL_LABEL_MAP[a.level] || a.level}
                     </td>
                     <td className="py-3.5 px-4">
                       <span
@@ -194,6 +210,7 @@ export default function AdminAchievementsPage() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
+              aria-label="Tutup dialog"
               className="absolute top-4 right-4 w-8 h-8 rounded-lg flex items-center justify-center text-[#8E97B4] hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -239,13 +256,14 @@ export default function AdminAchievementsPage() {
                 />
                 <select
                   value={level}
-                  onChange={(e) => setLevel(e.target.value as any)}
+                  onChange={(e) => setLevel(e.target.value as ValidAchievementLevel)}
                   className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
                 >
-                  <option value="district">Kota / Kab</option>
-                  <option value="province">Provinsi</option>
-                  <option value="national">Nasional</option>
-                  <option value="international">Internasional</option>
+                  {LEVEL_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
                 </select>
               </div>
               <input
@@ -257,7 +275,7 @@ export default function AdminAchievementsPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] mt-1 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold cursor-pointer"
+                className="min-h-[44px] mt-1 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 {saving ? "Menyimpan..." : "Simpan & Validasi"}
               </button>

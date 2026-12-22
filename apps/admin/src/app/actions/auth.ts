@@ -2,11 +2,15 @@
 
 import { redirect } from "next/navigation";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { checkAdminRateLimit } from "@/lib/security/hardening";
 
 export interface AdminLoginResult {
   success: boolean;
   error?: string;
 }
+
+const MAX_ADMIN_LOGIN_ATTEMPTS = 8;
+const ADMIN_LOGIN_WINDOW_MS = 10 * 60 * 1000;
 
 export async function adminSignInAction(
   email: string,
@@ -15,6 +19,19 @@ export async function adminSignInAction(
   const cleanEmail = (email || "").trim().toLowerCase();
   if (!cleanEmail || !password) {
     return { success: false, error: "Email dan kata sandi wajib diisi." };
+  }
+
+  if (
+    !checkAdminRateLimit(
+      `admin-login:${cleanEmail}`,
+      MAX_ADMIN_LOGIN_ATTEMPTS,
+      ADMIN_LOGIN_WINDOW_MS
+    )
+  ) {
+    return {
+      success: false,
+      error: "Terlalu banyak percobaan masuk. Coba lagi dalam 10 menit.",
+    };
   }
 
   try {

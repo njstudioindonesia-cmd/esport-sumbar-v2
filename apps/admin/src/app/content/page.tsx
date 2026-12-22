@@ -115,25 +115,25 @@ export default function AdminCmsPage() {
             active={activeTab === "banners"}
             onClick={() => setActiveTab("banners")}
             icon={ImageIcon}
-            label="Banner Slider &amp; Sponsor"
+            label="Banner Slider & Sponsor"
           />
           <TabButton
             active={activeTab === "home"}
             onClick={() => setActiveTab("home")}
             icon={Layout}
-            label="Editor Beranda &amp; Hero"
+            label="Editor Beranda & Hero"
           />
           <TabButton
             active={activeTab === "navigation"}
             onClick={() => setActiveTab("navigation")}
             icon={Compass}
-            label="Navigasi Header &amp; Footer"
+            label="Navigasi Header & Footer"
           />
           <TabButton
             active={activeTab === "pages"}
             onClick={() => setActiveTab("pages")}
             icon={FileText}
-            label="Halaman Legal &amp; Kebijakan"
+            label="Halaman Legal & Kebijakan"
           />
           <TabButton
             active={activeTab === "faq"}
@@ -176,7 +176,7 @@ function TabButton({
       }`}
     >
       <Icon className="w-4 h-4" />
-      <span dangerouslySetInnerHTML={{ __html: label }} />
+      <span>{label}</span>
     </button>
   );
 }
@@ -657,7 +657,7 @@ function BannerFormDrawer({
                     type="text"
                     value={formData.sponsor_name}
                     onChange={(e) => setFormData({ ...formData, sponsor_name: e.target.value })}
-                    placeholder="Contoh: Bank Nagari / ESI Pusat"
+                    placeholder="Contoh: Bank Nagari / Partner Resmi Sumbar"
                     className="w-full px-3.5 py-2 rounded-xl bg-slate-800/80 border border-white/10 text-xs text-white focus:outline-none focus:border-[#FF1752]"
                   />
                 </div>
@@ -776,12 +776,12 @@ function HomeContentEditor({ onToast }: { onToast: (msg: string) => void }) {
   // Form states untuk Hero Block
   const [heroForm, setHeroForm] = useState({
     headline: "Satu Ekosistem Resmi. Identitas Digital Terpercaya.",
-    subheadline: "Portal resmi Pengprov ESI Sumatera Barat untuk verifikasi identitas atlet, tim, pelatih, komunitas, dan arena kompetisi di 19 kabupaten dan kota.",
+    subheadline: "Portal ekosistem ESPORT SUMBAR untuk verifikasi identitas atlet, tim, pelatih, komunitas, event organizer, dan arena kompetisi di 19 kabupaten dan kota.",
     cta_primary_label: "Daftar Identitas Resmi",
     cta_primary_href: "/register",
     cta_secondary_label: "Jelajahi Direktori",
     cta_secondary_href: "/explore",
-    hero_badge_text: "Pengprov ESI Sumatera Barat • Musim 2026",
+    hero_badge_text: "ESPORT SUMBAR • Musim 2026",
   });
 
   const loadBlocks = async () => {

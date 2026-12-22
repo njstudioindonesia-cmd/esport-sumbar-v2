@@ -3,7 +3,8 @@ import type { Metadata } from "next";
 import { getPlatformStats } from "@/lib/services/stats";
 import { getLatestArticles } from "@/lib/services/news";
 import { getPublicProfilesList, getPublicProfileByAccountId } from "@/lib/services/public-profiles";
-import { getActiveBanners, getContentBlocks } from "@/lib/services/cms";
+import { getContentBlocks } from "@/lib/services/cms";
+import { getActiveAdsByPlacement, getActiveSponsorLogos } from "@/lib/services/ads";
 import { listPublicTournaments } from "@/lib/services/tournaments";
 import { getLiveRatingLeaderboard } from "@/lib/services/ratings";
 import { HomePageClient } from "@/components/home/HomePageClient";
@@ -23,8 +24,9 @@ export default async function HomePage() {
     stats,
     articles,
     allProfilesResult,
-    topBanners,
-    middleBanners,
+    sponsors,
+    premiumAds,
+    standardAds,
     homeBlocks,
     myProfile,
     tournaments,
@@ -33,8 +35,9 @@ export default async function HomePage() {
     getPlatformStats(),
     getLatestArticles({ limit: 4 }),
     getPublicProfilesList({ limit: 8 }),
-    getActiveBanners("home_top"),
-    getActiveBanners("home_middle"),
+    getActiveSponsorLogos(),
+    getActiveAdsByPlacement(["home_premium_prime", "home_top"]),
+    getActiveAdsByPlacement(["home_standard_mid", "home_middle"]),
     getContentBlocks("home"),
     authData?.user ? getPublicProfileByAccountId(authData.user.id) : Promise.resolve(null),
     listPublicTournaments({ limit: 4 }),
@@ -48,8 +51,9 @@ export default async function HomePage() {
       stats={stats}
       articles={articles}
       profiles={allProfilesResult.profiles}
-      topBanners={topBanners}
-      middleBanners={middleBanners}
+      sponsors={sponsors}
+      premiumAds={premiumAds}
+      standardAds={standardAds}
       heroBlock={heroBlock}
       initialMyProfile={myProfile}
       tournaments={tournaments}

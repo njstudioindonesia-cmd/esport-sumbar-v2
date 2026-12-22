@@ -1,10 +1,12 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { getProfileByAccountId } from "@/lib/services/core/profile";
 
 /**
- * Pengalihan Arsitektur W1: Profil Terpadu
- * Mengalihkan /me langsung ke profil publik pemilik resmi.
+ * Pengalihan Arsitektur V6: Profil Terpadu Multi-Entitas
+ * Mengalihkan /me ke halaman kartu & profil pengguna (/me/card) yang mendukung multi-profil
+ * dan profil organisasi yang masih menunggu persetujuan admin.
  */
 export default async function MyOverviewPage() {
   const supabase = await createClient();
@@ -14,11 +16,15 @@ export default async function MyOverviewPage() {
     redirect("/login?redirect=/me");
   }
 
-  const profile = await getProfileByAccountId(authData.user.id);
-
-  if (!profile || !profile.slug) {
-    redirect("/onboarding");
+  const managed = await getManagedProfilesForAccount(authData.user.id);
+  if (managed.length > 0) {
+    redirect("/me/card");
   }
 
-  redirect(`/${profile.entityType}/${profile.slug}`);
+  const profile = await getProfileByAccountId(authData.user.id);
+  if (profile) {
+    redirect("/me/card");
+  }
+
+  redirect("/onboarding");
 }

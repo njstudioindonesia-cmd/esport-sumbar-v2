@@ -8,6 +8,7 @@ import {
 } from "@/lib/services/relations";
 import { getProfileManagerRole } from "@/lib/services/managed-profiles";
 import { searchDirectory } from "@/lib/services/directory";
+import { sanitizePostgrestSearch } from "@/lib/security/hardening";
 
 export interface ProfileRatingSummary {
   ovr: number;
@@ -42,6 +43,8 @@ export interface UnifiedProfileDetail {
   roleName?: string | null;
   avatarUrl?: string | null;
   coverUrl?: string | null;
+  socialLinks?: Record<string, string>;
+  approvalStatus?: "approved" | "pending_approval" | "rejected";
   bio?: string | null;
   attributes: Record<string, any>;
   visibility: Record<string, boolean>;
@@ -265,7 +268,16 @@ export async function getPublicProfileBySlug(
         mainGameShort: profileRecord.main_game_short || "ESP",
         roleName: profileRecord.role_name,
         avatarUrl: profileRecord.avatar_url,
-        coverUrl: (profileRecord.attributes as any)?.cover_url || profileRecord.cover_path,
+        coverUrl:
+          (profileRecord as any).cover_url ||
+          profileRecord.cover_path ||
+          (profileRecord.attributes as any)?.cover_url ||
+          null,
+        socialLinks:
+          ((profileRecord as any).social_links_jsonb as Record<string, string>) ||
+          ((profileRecord.attributes as any)?.social_media as Record<string, string>) ||
+          {},
+        approvalStatus: ((profileRecord as any).approval_status as any) || "approved",
         bio: profileRecord.bio,
         attributes: (profileRecord.attributes as Record<string, any>) || {},
         visibility: (profileRecord.visibility_jsonb as Record<string, boolean>) || {},
@@ -414,8 +426,10 @@ export async function getPublicProfilesList(
     }
 
     if (options?.search) {
-      const s = options.search.trim();
-      query = query.or(`display_name.ilike.%${s}%,ign.ilike.%${s}%,esport_id.ilike.%${s}%`);
+      const s = sanitizePostgrestSearch(options.search);
+      if (s) {
+        query = query.or(`display_name.ilike.%${s}%,ign.ilike.%${s}%,esport_id.ilike.%${s}%`);
+      }
     }
 
     // Sorting

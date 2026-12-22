@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   Mail,
@@ -20,6 +20,7 @@ import { createClient } from "@/lib/supabase/client";
 import { EsportCard } from "@/components/card/EsportCard";
 import { BrandLogo } from "@/components/brand";
 import { MarawaTopRule } from "@/components/motion/EditorialMotion";
+import { sanitizeInternalPath } from "@/lib/security/hardening";
 
 interface UnifiedAuthViewProps {
   initialMode?: "login" | "register";
@@ -54,10 +55,8 @@ function getSafeRedirectPath(fallback: string): string {
   if (typeof window === "undefined") return fallback;
   const params = new URLSearchParams(window.location.search);
   const raw = params.get("redirectTo") || params.get("redirect") || params.get("next") || "";
-  if (raw.startsWith("/") && !raw.startsWith("//")) {
-    return raw;
-  }
-  return fallback;
+  if (!raw) return fallback;
+  return sanitizeInternalPath(raw, fallback);
 }
 
 export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps) {
@@ -76,6 +75,7 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
   const [isResetPasswordOpen, setIsResetPasswordOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
   const [resetSuccessMessage, setResetSuccessMessage] = useState<string | null>(null);
+  const isHandlingAuthRef = useRef(false);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -93,9 +93,10 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
     }
 
     const supabase = createClient();
-    const redirectTarget = getSafeRedirectPath("/me/ecosystem");
+    const redirectTarget = getSafeRedirectPath("/me/card");
 
     supabase.auth.getSession().then(({ data: { session } }) => {
+      if (isHandlingAuthRef.current) return;
       if (session?.user) {
         window.location.href = redirectTarget;
       }
@@ -104,6 +105,7 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      if (isHandlingAuthRef.current) return;
       if (session?.user && (event === "SIGNED_IN" || event === "INITIAL_SESSION")) {
         window.location.href = redirectTarget;
       }
@@ -167,10 +169,13 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
 
     setIsLoading(true);
     setAuthError(null);
+    isHandlingAuthRef.current = true;
 
     const formData = new FormData();
     formData.append("email", email.trim());
     formData.append("password", password);
+
+    let navigating = false;
 
     try {
       if (mode === "register") {
@@ -180,6 +185,7 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
             setNeedsEmailConfirmation(true);
             setAuthSuccess(res.message || "Tautan aktivasi telah dikirim ke email Anda.");
           } else {
+            navigating = true;
             setAuthSuccess("Pendaftaran berhasil! Mengalihkan ke pembuatan kartu...");
             window.location.href = "/onboarding";
           }
@@ -189,8 +195,9 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
       } else {
         const res = await signInAction(formData);
         if (res.success) {
+          navigating = true;
           setAuthSuccess("Berhasil masuk! Mengalihkan...");
-          window.location.href = getSafeRedirectPath("/me/ecosystem");
+          window.location.href = getSafeRedirectPath("/me/card");
         } else {
           setAuthError(res.error || "Email atau kata sandi tidak cocok.");
         }
@@ -198,6 +205,9 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
     } catch {
       setAuthError("Terjadi kesalahan jaringan. Periksa koneksi internet Anda.");
     } finally {
+      if (!navigating) {
+        isHandlingAuthRef.current = false;
+      }
       setIsLoading(false);
     }
   };

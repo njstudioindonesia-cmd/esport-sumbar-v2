@@ -40,8 +40,9 @@ interface VerificationDetail {
   documents: {
     type: string;
     title: string;
-    url: string;
+    url: string | null;
     fileSize: string;
+    unavailableReason?: string;
   }[];
   attributes: Record<string, any>;
 }
@@ -249,14 +250,20 @@ export function AdminVerificationDetailClient({
                           </p>
                         </div>
                       </div>
-                      <a
-                        href={doc.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-slate-200 transition-colors"
-                      >
-                        Buka Dokumen <ExternalLink className="w-3 h-3 text-slate-400" />
-                      </a>
+                      {doc.url && doc.url.startsWith("https://") ? (
+                        <a
+                          href={doc.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs text-slate-200 transition-colors"
+                        >
+                          Buka Dokumen <ExternalLink className="w-3 h-3 text-slate-400" />
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/[0.03] text-xs text-slate-500">
+                          {doc.unavailableReason || "URL aman tidak tersedia"}
+                        </span>
+                      )}
                     </div>
                   ))}
                 </div>

@@ -11,6 +11,7 @@ import {
   createInitialPlayerRatingState,
   pointsToOvr,
   resolveCardRarityFromOvr,
+  updatePlayerSubStats,
   type OptionalPlayerMatchStats,
   type PlayerRatingState,
   type TournamentTier,
@@ -43,6 +44,47 @@ export interface LeaderboardEntry {
   subStats: Record<string, number>;
 }
 
+interface RatingHistoryContext {
+  tournamentId?: string | null;
+  matchId?: string | null;
+  reason?: string;
+}
+
+function assertDbSuccess(context: string, error: any): void {
+  if (error) {
+    console.error(`[ESBR Ratings] ${context} failed:`, error);
+    throw new Error(`${context}: ${error.message || "Database write error"}`);
+  }
+}
+
+/**
+ * Safely upserts into public.profile_ratings with graceful fallback if
+ * base_team_esbr_points column is not yet present before V6 migration runs.
+ */
+async function upsertProfileRatingSafely(
+  admin: any,
+  payload: Record<string, any>,
+  context: string
+): Promise<void> {
+  const { error } = await admin.from("profile_ratings").upsert(payload);
+  if (!error) return;
+
+  if (
+    "base_team_esbr_points" in payload &&
+    (error.code === "42703" ||
+      String(error.message || "").toLowerCase().includes("base_team_esbr_points"))
+  ) {
+    const { base_team_esbr_points: _omitted, ...legacyPayload } = payload;
+    const { error: retryErr } = await admin
+      .from("profile_ratings")
+      .upsert(legacyPayload);
+    assertDbSuccess(`${context} (legacy fallback)`, retryErr);
+    return;
+  }
+
+  assertDbSuccess(context, error);
+}
+
 async function loadOrInitPlayerState(
   admin: any,
   profileId: string
@@ -72,7 +114,10 @@ async function loadOrInitPlayerState(
     profileId,
     esbrPoints: Number(ratingRow.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS,
     ovr: Number(ratingRow.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
-    peakOvr: Number(ratingRow.peak_ovr) || Number(ratingRow.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
+    peakOvr:
+      Number(ratingRow.peak_ovr) ||
+      Number(ratingRow.ovr) ||
+      ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
     matchesPlayed: Number(ratingRow.matches_played) || 0,
     wins: Number(ratingRow.wins) || 0,
     losses: Number(ratingRow.losses) || 0,
@@ -94,18 +139,22 @@ async function loadOrInitPlayerState(
 
 /**
  * Recalculates a Team's rating directly from its active roster Player Ratings,
- * team match record, roster synergy, and active Coach rating!
+ * raw match-earned base_team_esbr_points (never feeding back blended esbr_points),
+ * roster synergy, and active Coach rating!
  */
-export async function recalculateTeamRating(teamProfileId: string): Promise<void> {
+export async function recalculateTeamRating(
+  teamProfileId: string,
+  historyContext?: RatingHistoryContext
+): Promise<void> {
   const admin = createAdminClient() as any;
   try {
-    const { data: teamProfile } = await admin
+    const { data: teamProfile, error: profErr } = await admin
       .from("profiles")
       .select("id, entity_type, verification_status")
       .eq("id", teamProfileId)
       .maybeSingle();
 
-    if (!teamProfile || teamProfile.entity_type !== "team") return;
+    if (profErr || !teamProfile || teamProfile.entity_type !== "team") return;
 
     // 1. Find all active roster players & active coach connected to this team
     const { data: activeRels } = await admin
@@ -175,7 +224,7 @@ export async function recalculateTeamRating(teamProfileId: string): Promise<void
       }
     }
 
-    // 3. Load current Team cumulative stats
+    // 3. Load current Team cumulative stats & true unblended base_team_esbr_points
     const { data: currentTeamRating } = await admin
       .from("profile_ratings")
       .select("*")
@@ -187,13 +236,24 @@ export async function recalculateTeamRating(teamProfileId: string): Promise<void
     const teamLosses = Number(currentTeamRating?.losses) || 0;
     const teamDraws = Number(currentTeamRating?.draws) || 0;
     const teamPodiums = Number(currentTeamRating?.podium_count) || 0;
-    const teamEsbrPoints = Number(currentTeamRating?.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS;
+
+    // Anti-drift fix: ALWAYS feed true match-earned base_team_esbr_points (default 1200),
+    // NEVER feed back previously blended esbr_points!
+    const baseTeamEsbrPoints =
+      typeof currentTeamRating?.base_team_esbr_points === "number" &&
+      Number.isFinite(currentTeamRating.base_team_esbr_points)
+        ? currentTeamRating.base_team_esbr_points
+        : ESBR_CONSTANTS.INITIAL_POINTS;
+
+    const prevDisplayedPoints =
+      Number(currentTeamRating?.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS;
+    const prevOvr = Number(currentTeamRating?.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR;
 
     const computed = computeConnectedTeamRating({
       teamProfileId,
       verificationStatus: teamProfile.verification_status,
       activeRosterPlayers,
-      teamEsbrPoints,
+      teamEsbrPoints: baseTeamEsbrPoints,
       teamMatchesPlayed,
       teamWins,
       teamPodiums,
@@ -201,55 +261,85 @@ export async function recalculateTeamRating(teamProfileId: string): Promise<void
       activeCoachOvr,
     });
 
-    const prevOvr = Number(currentTeamRating?.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR;
     const peakOvr = Math.max(Number(currentTeamRating?.peak_ovr) || prevOvr, computed.ovr);
 
-    await admin.from("profile_ratings").upsert({
-      profile_id: teamProfileId,
-      entity_type: "team",
-      esbr_points: computed.esbrPoints,
-      ovr: computed.ovr,
-      peak_ovr: peakOvr,
-      matches_played: teamMatchesPlayed,
-      wins: teamWins,
-      losses: teamLosses,
-      draws: teamDraws,
-      mvp_count: Number(currentTeamRating?.mvp_count) || 0,
-      podium_count: teamPodiums,
-      is_provisional: computed.isProvisional,
-      sub_stats_jsonb: computed.subStats,
-      last_match_at: currentTeamRating?.last_match_at || null,
-      updated_at: new Date().toISOString(),
-    });
+    await upsertProfileRatingSafely(
+      admin,
+      {
+        profile_id: teamProfileId,
+        entity_type: "team",
+        esbr_points: computed.esbrPoints,
+        base_team_esbr_points: baseTeamEsbrPoints,
+        ovr: computed.ovr,
+        peak_ovr: peakOvr,
+        matches_played: teamMatchesPlayed,
+        wins: teamWins,
+        losses: teamLosses,
+        draws: teamDraws,
+        mvp_count: Number(currentTeamRating?.mvp_count) || 0,
+        podium_count: teamPodiums,
+        is_provisional: computed.isProvisional,
+        sub_stats_jsonb: computed.subStats,
+        last_match_at: currentTeamRating?.last_match_at || null,
+        updated_at: new Date().toISOString(),
+      },
+      `recalculateTeamRating upsert (${teamProfileId})`
+    );
 
     // Sync Team Card Rarity Tier
-    await admin
+    const { error: rarityErr } = await admin
       .from("profiles")
       .update({ rarity_tier: computed.rarityTier })
       .eq("id", teamProfileId);
+    assertDbSuccess(`recalculateTeamRating rarity update (${teamProfileId})`, rarityErr);
 
-    // Cascade to active coaches of this team!
+    // Log team rating history when triggered by match or podium finalization
+    if (historyContext?.reason) {
+      const { error: histErr } = await admin.from("rating_history").insert({
+        profile_id: teamProfileId,
+        entity_type: "team",
+        tournament_id: historyContext.tournamentId || null,
+        match_id: historyContext.matchId || null,
+        reason: historyContext.reason,
+        previous_points: prevDisplayedPoints,
+        new_points: computed.esbrPoints,
+        delta: computed.esbrPoints - prevDisplayedPoints,
+        previous_ovr: prevOvr,
+        new_ovr: computed.ovr,
+        breakdown_jsonb: {
+          baseTeamEsbrPoints,
+          rosterAverageOvr: computed.rosterAverageOvr,
+          activeCoreCount: computed.activeCoreCount,
+        },
+      });
+      assertDbSuccess(`recalculateTeamRating history insert (${teamProfileId})`, histErr);
+    }
+
+    // Cascade to active coaches of this team
     for (const cid of coachIds) {
-      await recalculateCoachRating(cid);
+      await recalculateCoachRating(cid, historyContext);
     }
   } catch (err) {
-    console.warn("recalculateTeamRating warning:", err);
+    console.error("recalculateTeamRating error:", err);
   }
 }
 
 /**
  * Recalculates a Coach's rating directly from coached teams' performance & roster ΔOVR growth!
  */
-export async function recalculateCoachRating(coachProfileId: string): Promise<void> {
+export async function recalculateCoachRating(
+  coachProfileId: string,
+  historyContext?: RatingHistoryContext
+): Promise<void> {
   const admin = createAdminClient() as any;
   try {
-    const { data: coachProfile } = await admin
+    const { data: coachProfile, error: profErr } = await admin
       .from("profiles")
       .select("id, entity_type, verification_status, attributes")
       .eq("id", coachProfileId)
       .maybeSingle();
 
-    if (!coachProfile || coachProfile.entity_type !== "coach") return;
+    if (profErr || !coachProfile || coachProfile.entity_type !== "coach") return;
 
     const { data: coachRels } = await admin
       .from("entity_relations")
@@ -271,6 +361,8 @@ export async function recalculateCoachRating(coachProfileId: string): Promise<vo
       teamOvr: number;
       matchesUnderCoach: number;
       winsUnderCoach: number;
+      lossesUnderCoach: number;
+      drawsUnderCoach: number;
       podiumsUnderCoach: number;
       avgRosterOvrGrowth: number;
     }> = [];
@@ -278,11 +370,10 @@ export async function recalculateCoachRating(coachProfileId: string): Promise<vo
     if (teamIds.length > 0) {
       const { data: teamRatings } = await admin
         .from("profile_ratings")
-        .select("profile_id, ovr, matches_played, wins, podium_count")
+        .select("profile_id, ovr, matches_played, wins, losses, draws, podium_count")
         .in("profile_id", teamIds);
 
       for (const tr of teamRatings || []) {
-        // Compute roster ΔOVR growth from recent rating_history of players in that team
         const { data: teamPlayerRels } = await admin
           .from("entity_relations")
           .select("source_profile_id, target_profile_id")
@@ -296,10 +387,12 @@ export async function recalculateCoachRating(coachProfileId: string): Promise<vo
 
         let avgGrowth = 0;
         if (playerIds.length > 0) {
+          // Order recent rating_history explicitly by created_at DESC for accurate recent tenure growth
           const { data: histRows } = await admin
             .from("rating_history")
-            .select("profile_id, previous_ovr, new_ovr")
+            .select("profile_id, previous_ovr, new_ovr, created_at")
             .in("profile_id", playerIds)
+            .order("created_at", { ascending: false })
             .limit(60);
 
           if (histRows && histRows.length > 0) {
@@ -316,6 +409,8 @@ export async function recalculateCoachRating(coachProfileId: string): Promise<vo
           teamOvr: Number(tr.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
           matchesUnderCoach: Number(tr.matches_played) || 0,
           winsUnderCoach: Number(tr.wins) || 0,
+          lossesUnderCoach: Number(tr.losses) || 0,
+          drawsUnderCoach: Number(tr.draws) || 0,
           podiumsUnderCoach: Number(tr.podium_count) || 0,
           avgRosterOvrGrowth: avgGrowth,
         });
@@ -334,15 +429,25 @@ export async function recalculateCoachRating(coachProfileId: string): Promise<vo
 
     const { data: existingCoachRating } = await admin
       .from("profile_ratings")
-      .select("peak_ovr")
+      .select("esbr_points, ovr, peak_ovr")
       .eq("profile_id", coachProfileId)
       .maybeSingle();
 
-    const totalWins = coachedTeams.reduce((s, t) => s + t.winsUnderCoach, 0);
-    const totalPodiums = coachedTeams.reduce((s, t) => s + t.podiumsUnderCoach, 0);
-    const totalLosses = Math.max(0, computed.totalMatchesCoached - totalWins);
+    const prevPoints =
+      Number(existingCoachRating?.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS;
+    const prevOvr =
+      Number(existingCoachRating?.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR;
 
-    await admin.from("profile_ratings").upsert({
+    const totalWins = coachedTeams.reduce((s, t) => s + t.winsUnderCoach, 0);
+    const totalDraws = coachedTeams.reduce((s, t) => s + t.drawsUnderCoach, 0);
+    const totalPodiums = coachedTeams.reduce((s, t) => s + t.podiumsUnderCoach, 0);
+    const rawLosses = coachedTeams.reduce((s, t) => s + t.lossesUnderCoach, 0);
+    const totalLosses = Math.max(
+      rawLosses,
+      Math.max(0, computed.totalMatchesCoached - totalWins - totalDraws)
+    );
+
+    const { error: upsertErr } = await admin.from("profile_ratings").upsert({
       profile_id: coachProfileId,
       entity_type: "coach",
       esbr_points: computed.esbrPoints,
@@ -351,20 +456,45 @@ export async function recalculateCoachRating(coachProfileId: string): Promise<vo
       matches_played: computed.totalMatchesCoached,
       wins: totalWins,
       losses: totalLosses,
-      draws: 0,
+      draws: totalDraws,
       mvp_count: 0,
       podium_count: totalPodiums,
       is_provisional: computed.isProvisional,
       sub_stats_jsonb: computed.subStats,
       updated_at: new Date().toISOString(),
     });
+    assertDbSuccess(`recalculateCoachRating upsert (${coachProfileId})`, upsertErr);
 
-    await admin
+    const { error: rarityErr } = await admin
       .from("profiles")
       .update({ rarity_tier: computed.rarityTier })
       .eq("id", coachProfileId);
+    assertDbSuccess(`recalculateCoachRating rarity update (${coachProfileId})`, rarityErr);
+
+    if (historyContext?.reason) {
+      const { error: histErr } = await admin.from("rating_history").insert({
+        profile_id: coachProfileId,
+        entity_type: "coach",
+        tournament_id: historyContext.tournamentId || null,
+        match_id: historyContext.matchId || null,
+        reason: `coach_${historyContext.reason}`,
+        previous_points: prevPoints,
+        new_points: computed.esbrPoints,
+        delta: computed.esbrPoints - prevPoints,
+        previous_ovr: prevOvr,
+        new_ovr: computed.ovr,
+        breakdown_jsonb: {
+          coachedTeamsCount: coachedTeams.length,
+          totalMatchesCoached: computed.totalMatchesCoached,
+          totalWins,
+          totalDraws,
+          totalPodiums,
+        },
+      });
+      assertDbSuccess(`recalculateCoachRating history insert (${coachProfileId})`, histErr);
+    }
   } catch (err) {
-    console.warn("recalculateCoachRating warning:", err);
+    console.error("recalculateCoachRating error:", err);
   }
 }
 
@@ -413,7 +543,7 @@ export async function recalculateOrganizerReputation(organizerProfileId: string)
       isVerified: eoProfile.verification_status === "verified",
     });
 
-    await admin.from("profile_ratings").upsert({
+    const { error: upsertErr } = await admin.from("profile_ratings").upsert({
       profile_id: organizerProfileId,
       entity_type: "organizer",
       esbr_points: 1200 + (computed.ovr - 58) * 20,
@@ -429,6 +559,7 @@ export async function recalculateOrganizerReputation(organizerProfileId: string)
       sub_stats_jsonb: computed.subStats,
       updated_at: new Date().toISOString(),
     });
+    assertDbSuccess(`recalculateOrganizerReputation upsert (${organizerProfileId})`, upsertErr);
 
     const updatedAttrs = {
       ...(eoProfile.attributes || {}),
@@ -437,23 +568,26 @@ export async function recalculateOrganizerReputation(organizerProfileId: string)
       total_participants_served: totalParticipantsServed,
     };
 
-    await admin
+    const { error: profErr } = await admin
       .from("profiles")
       .update({
         rarity_tier: computed.rarityTier,
         attributes: updatedAttrs,
       })
       .eq("id", organizerProfileId);
+    assertDbSuccess(`recalculateOrganizerReputation profile update (${organizerProfileId})`, profErr);
   } catch (err) {
-    console.warn("recalculateOrganizerReputation warning:", err);
+    console.error("recalculateOrganizerReputation error:", err);
   }
 }
 
 /**
  * Processes an official Head-to-Head match and atomically updates:
  * 1) All participating Players (ESBR + OVR + 6-stats + rating_history + Card Tier)
- * 2) Participating Teams' cumulative record + Connected Team Rating
+ * 2) Participating Teams' cumulative record + true base_team_esbr_points + Connected Team Rating
  * 3) Active Coaches via cascade
+ *
+ * Returns early with skipped: true for unrated tournaments without polluting official stats or history.
  */
 export async function processHeadToHeadMatchRatings(params: {
   tournamentId: string;
@@ -473,7 +607,12 @@ export async function processHeadToHeadMatchRatings(params: {
   };
   winnerSide: "A" | "B" | "draw";
   playerStatsMap: Record<string, OptionalPlayerMatchStats>;
-}): Promise<{ processedPlayers: number }> {
+}): Promise<{ processedPlayers: number; skipped?: boolean }> {
+  const tierSpec = TOURNAMENT_TIER_CONFIG[params.tier] ?? TOURNAMENT_TIER_CONFIG.unrated;
+  if (params.tier === "unrated" || tierSpec.kFactor === 0) {
+    return { processedPlayers: 0, skipped: true };
+  }
+
   const admin = createAdminClient() as any;
 
   const sideAStates = await Promise.all(
@@ -520,7 +659,7 @@ export async function processHeadToHeadMatchRatings(params: {
       const newDraws = st.draws + (outcome === "draw" ? 1 : 0);
       const newMvps = st.mvpCount + (pStats?.isMvp ? 1 : 0);
 
-      await admin.from("profile_ratings").upsert({
+      const { error: ratingErr } = await admin.from("profile_ratings").upsert({
         profile_id: st.profileId,
         entity_type: "player",
         esbr_points: result.newPoints,
@@ -537,16 +676,16 @@ export async function processHeadToHeadMatchRatings(params: {
         last_match_at: nowIso,
         updated_at: nowIso,
       });
+      assertDbSuccess(`H2H player rating upsert (${st.profileId})`, ratingErr);
 
-      // Sync Card Tier automatically
-      await admin
+      const { error: rarityErr } = await admin
         .from("profiles")
         .update({ rarity_tier: result.newRarityTier })
         .eq("id", st.profileId);
+      assertDbSuccess(`H2H player rarity update (${st.profileId})`, rarityErr);
 
-      // Write optional match_player_stats record
       if (pStats) {
-        await admin.from("match_player_stats").upsert(
+        const { error: statsErr } = await admin.from("match_player_stats").upsert(
           {
             match_id: params.matchId,
             tournament_id: params.tournamentId,
@@ -562,10 +701,10 @@ export async function processHeadToHeadMatchRatings(params: {
           },
           { onConflict: "match_id,profile_id" }
         );
+        assertDbSuccess(`H2H match_player_stats upsert (${st.profileId})`, statsErr);
       }
 
-      // Append immutable rating_history audit entry
-      await admin.from("rating_history").insert({
+      const { error: histErr } = await admin.from("rating_history").insert({
         profile_id: st.profileId,
         entity_type: "player",
         tournament_id: params.tournamentId,
@@ -578,6 +717,7 @@ export async function processHeadToHeadMatchRatings(params: {
         new_ovr: result.newOvr,
         breakdown_jsonb: result.breakdown,
       });
+      assertDbSuccess(`H2H rating_history insert (${st.profileId})`, histErr);
     }
   };
 
@@ -587,7 +727,7 @@ export async function processHeadToHeadMatchRatings(params: {
   await applyForSide(sideAStates, avgB, outcomeA, params.sideA.registrationId);
   await applyForSide(sideBStates, avgA, outcomeB, params.sideB.registrationId);
 
-  // Update Team match records & trigger Connected Team -> Coach rating propagation
+  // Update Team match records using unblended base_team_esbr_points & trigger Team -> Coach propagation
   const updateTeamMatchStat = async (
     teamId: string | null | undefined,
     oppAvg: number,
@@ -600,28 +740,46 @@ export async function processHeadToHeadMatchRatings(params: {
       .eq("profile_id", teamId)
       .maybeSingle();
 
-    const prevPts = Number(curr?.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS;
-    const spec = TOURNAMENT_TIER_CONFIG[params.tier] ?? TOURNAMENT_TIER_CONFIG.unrated;
-    const expected = 1 / (1 + Math.pow(10, (oppAvg - prevPts) / 400));
+    const prevBasePts =
+      typeof curr?.base_team_esbr_points === "number" &&
+      Number.isFinite(curr.base_team_esbr_points)
+        ? curr.base_team_esbr_points
+        : ESBR_CONSTANTS.INITIAL_POINTS;
+
+    const expected = 1 / (1 + Math.pow(10, (oppAvg - prevBasePts) / 400));
     const s = outcome === "win" ? 1 : outcome === "draw" ? 0.5 : 0;
-    const delta = Math.round(spec.kFactor * (s - expected));
+    const rawDelta = Math.round(tierSpec.kFactor * (s - expected));
+    const clampedDelta = Math.max(-tierSpec.maxMatchDelta, Math.min(tierSpec.maxMatchDelta, rawDelta));
+    const newBasePts = Math.min(
+      ESBR_CONSTANTS.MAX_POINTS,
+      Math.max(ESBR_CONSTANTS.MIN_POINTS, prevBasePts + clampedDelta)
+    );
 
-    await admin.from("profile_ratings").upsert({
-      profile_id: teamId,
-      entity_type: "team",
-      esbr_points: Math.max(ESBR_CONSTANTS.MIN_POINTS, prevPts + delta),
-      ovr: Number(curr?.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
-      peak_ovr: Number(curr?.peak_ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
-      matches_played: (Number(curr?.matches_played) || 0) + 1,
-      wins: (Number(curr?.wins) || 0) + (outcome === "win" ? 1 : 0),
-      losses: (Number(curr?.losses) || 0) + (outcome === "loss" ? 1 : 0),
-      draws: (Number(curr?.draws) || 0) + (outcome === "draw" ? 1 : 0),
-      podium_count: Number(curr?.podium_count) || 0,
-      last_match_at: nowIso,
-      updated_at: nowIso,
+    await upsertProfileRatingSafely(
+      admin,
+      {
+        profile_id: teamId,
+        entity_type: "team",
+        esbr_points: Number(curr?.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS,
+        base_team_esbr_points: newBasePts,
+        ovr: Number(curr?.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
+        peak_ovr: Number(curr?.peak_ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
+        matches_played: (Number(curr?.matches_played) || 0) + 1,
+        wins: (Number(curr?.wins) || 0) + (outcome === "win" ? 1 : 0),
+        losses: (Number(curr?.losses) || 0) + (outcome === "loss" ? 1 : 0),
+        draws: (Number(curr?.draws) || 0) + (outcome === "draw" ? 1 : 0),
+        podium_count: Number(curr?.podium_count) || 0,
+        last_match_at: nowIso,
+        updated_at: nowIso,
+      },
+      `H2H team base stat upsert (${teamId})`
+    );
+
+    await recalculateTeamRating(teamId, {
+      tournamentId: params.tournamentId,
+      matchId: params.matchId,
+      reason: `team_match_${outcome}`,
     });
-
-    await recalculateTeamRating(teamId);
   };
 
   await updateTeamMatchStat(params.sideA.teamProfileId, avgB, outcomeA);
@@ -632,6 +790,8 @@ export async function processHeadToHeadMatchRatings(params: {
 
 /**
  * Processes a Battle Royale Multi-Team Lobby match (PUBG Mobile / Free Fire).
+ * Updates both Player ratings AND Team match counters + base_team_esbr_points before cascading.
+ * Returns early with skipped: true for unrated tournaments.
  */
 export async function processBattleRoyaleLobbyRatings(params: {
   tournamentId: string;
@@ -645,14 +805,21 @@ export async function processBattleRoyaleLobbyRatings(params: {
     teamKills: number;
   }>;
   playerStatsMap: Record<string, OptionalPlayerMatchStats>;
-}): Promise<{ processedPlayers: number }> {
+}): Promise<{ processedPlayers: number; skipped?: boolean }> {
+  const tierSpec = TOURNAMENT_TIER_CONFIG[params.tier] ?? TOURNAMENT_TIER_CONFIG.unrated;
+  if (params.tier === "unrated" || tierSpec.kFactor === 0) {
+    return { processedPlayers: 0, skipped: true };
+  }
+
   const admin = createAdminClient() as any;
   const totalTeams = Math.max(2, params.entries.length);
 
   const loadedEntries = await Promise.all(
     params.entries.map(async (entry) => ({
       ...entry,
-      states: await Promise.all(entry.playerProfileIds.map((pid) => loadOrInitPlayerState(admin, pid))),
+      states: await Promise.all(
+        entry.playerProfileIds.map((pid) => loadOrInitPlayerState(admin, pid))
+      ),
     }))
   );
 
@@ -666,20 +833,22 @@ export async function processBattleRoyaleLobbyRatings(params: {
   let count = 0;
 
   for (const entry of loadedEntries) {
-    const isTopQuarter = entry.placement <= Math.max(1, Math.ceil(totalTeams * 0.25));
+    const safePlacement = Math.min(totalTeams, Math.max(1, entry.placement));
+    const isTopQuarter = safePlacement <= Math.max(1, Math.ceil(totalTeams * 0.25));
+
     for (const st of entry.states) {
       const pStats = params.playerStatsMap[st.profileId];
       const result = computeBattleRoyaleLobbyRating({
         tier: params.tier,
         playerState: st,
         lobbyAveragePoints: lobbyAvg,
-        placement: entry.placement,
+        placement: safePlacement,
         totalTeamsInLobby: totalTeams,
         teamKills: entry.teamKills,
         individualStats: pStats,
       });
 
-      await admin.from("profile_ratings").upsert({
+      const { error: ratingErr } = await admin.from("profile_ratings").upsert({
         profile_id: st.profileId,
         entity_type: "player",
         esbr_points: result.newPoints,
@@ -696,18 +865,40 @@ export async function processBattleRoyaleLobbyRatings(params: {
         last_match_at: nowIso,
         updated_at: nowIso,
       });
+      assertDbSuccess(`BR player rating upsert (${st.profileId})`, ratingErr);
 
-      await admin
+      const { error: rarityErr } = await admin
         .from("profiles")
         .update({ rarity_tier: result.newRarityTier })
         .eq("id", st.profileId);
+      assertDbSuccess(`BR player rarity update (${st.profileId})`, rarityErr);
 
-      await admin.from("rating_history").insert({
+      if (pStats) {
+        const { error: statsErr } = await admin.from("match_player_stats").upsert(
+          {
+            match_id: params.matchId,
+            tournament_id: params.tournamentId,
+            profile_id: st.profileId,
+            registration_id: entry.registrationId,
+            kills: pStats.kills ?? null,
+            deaths: pStats.deaths ?? null,
+            assists: pStats.assists ?? null,
+            objective_score: pStats.objectiveScore ?? null,
+            performance_score: pStats.performanceScore ?? null,
+            is_mvp: Boolean(pStats.isMvp),
+            rating_delta: result.delta,
+          },
+          { onConflict: "match_id,profile_id" }
+        );
+        assertDbSuccess(`BR match_player_stats upsert (${st.profileId})`, statsErr);
+      }
+
+      const { error: histErr } = await admin.from("rating_history").insert({
         profile_id: st.profileId,
         entity_type: "player",
         tournament_id: params.tournamentId,
         match_id: params.matchId,
-        reason: `br_rank_${entry.placement}`,
+        reason: `br_rank_${safePlacement}`,
         previous_points: result.previousPoints,
         new_points: result.newPoints,
         delta: result.delta,
@@ -715,11 +906,60 @@ export async function processBattleRoyaleLobbyRatings(params: {
         new_ovr: result.newOvr,
         breakdown_jsonb: result.breakdown,
       });
+      assertDbSuccess(`BR rating_history insert (${st.profileId})`, histErr);
       count += 1;
     }
 
+    // Update Battle Royale Team cumulative stats & base_team_esbr_points BEFORE cascading recalculateTeamRating
     if (entry.teamProfileId) {
-      await recalculateTeamRating(entry.teamProfileId);
+      const { data: currTeam } = await admin
+        .from("profile_ratings")
+        .select("*")
+        .eq("profile_id", entry.teamProfileId)
+        .maybeSingle();
+
+      const prevBasePts =
+        typeof currTeam?.base_team_esbr_points === "number" &&
+        Number.isFinite(currTeam.base_team_esbr_points)
+          ? currTeam.base_team_esbr_points
+          : ESBR_CONSTANTS.INITIAL_POINTS;
+
+      const placementScore = (totalTeams - safePlacement) / (totalTeams - 1);
+      const killBonusScore = Math.min(0.15, Math.max(0, (entry.teamKills || 0) * 0.015));
+      const actualScore = Math.min(1, Math.max(0, placementScore * 0.85 + killBonusScore));
+      const expected = 1 / (1 + Math.pow(10, (lobbyAvg - prevBasePts) / 400));
+      const rawDelta = Math.round(tierSpec.kFactor * (actualScore - expected));
+      const clampedDelta = Math.max(-tierSpec.maxMatchDelta, Math.min(tierSpec.maxMatchDelta, rawDelta));
+      const newBasePts = Math.min(
+        ESBR_CONSTANTS.MAX_POINTS,
+        Math.max(ESBR_CONSTANTS.MIN_POINTS, prevBasePts + clampedDelta)
+      );
+
+      await upsertProfileRatingSafely(
+        admin,
+        {
+          profile_id: entry.teamProfileId,
+          entity_type: "team",
+          esbr_points: Number(currTeam?.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS,
+          base_team_esbr_points: newBasePts,
+          ovr: Number(currTeam?.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
+          peak_ovr: Number(currTeam?.peak_ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
+          matches_played: (Number(currTeam?.matches_played) || 0) + 1,
+          wins: (Number(currTeam?.wins) || 0) + (isTopQuarter ? 1 : 0),
+          losses: (Number(currTeam?.losses) || 0) + (isTopQuarter ? 0 : 1),
+          draws: Number(currTeam?.draws) || 0,
+          podium_count: Number(currTeam?.podium_count) || 0,
+          last_match_at: nowIso,
+          updated_at: nowIso,
+        },
+        `BR team base stat upsert (${entry.teamProfileId})`
+      );
+
+      await recalculateTeamRating(entry.teamProfileId, {
+        tournamentId: params.tournamentId,
+        matchId: params.matchId,
+        reason: `team_br_rank_${safePlacement}`,
+      });
     }
   }
 
@@ -728,6 +968,8 @@ export async function processBattleRoyaleLobbyRatings(params: {
 
 /**
  * Awards Podium Bonuses (1st, 2nd, 3rd, MVP) at Tournament Finalization.
+ * Ensures Tournament MVP receives MVP bonus + mvp_count even if not on a top-3 podium team,
+ * updates sub_stats_jsonb, and logs rating_history for Players, Teams, and Coaches.
  */
 export async function applyTournamentPodiumBonuses(params: {
   tournamentId: string;
@@ -739,24 +981,43 @@ export async function applyTournamentPodiumBonuses(params: {
   }>;
   mvpProfileId?: string | null;
 }): Promise<void> {
+  const tierSpec = TOURNAMENT_TIER_CONFIG[params.tier] ?? TOURNAMENT_TIER_CONFIG.unrated;
+  if (params.tier === "unrated" || tierSpec.tierWeight === 0) {
+    return;
+  }
+
   const admin = createAdminClient() as any;
   const nowIso = new Date().toISOString();
+  const processedPlayers = new Set<string>();
+  let mvpCredited = false;
 
   for (const item of params.placements) {
     const baseBonus = computePodiumBonusPoints(params.tier, item.placement, false);
-    if (baseBonus <= 0 && !params.mvpProfileId) continue;
 
     for (const pid of item.playerProfileIds) {
-      const isMvp = params.mvpProfileId === pid;
+      if (processedPlayers.has(pid)) continue;
+      const isMvp = Boolean(params.mvpProfileId && params.mvpProfileId === pid);
       const bonus = computePodiumBonusPoints(params.tier, item.placement, isMvp);
       if (bonus <= 0) continue;
 
+      processedPlayers.add(pid);
+      if (isMvp) mvpCredited = true;
+
       const st = await loadOrInitPlayerState(admin, pid);
       const newPoints = Math.min(ESBR_CONSTANTS.MAX_POINTS, st.esbrPoints + bonus);
-      const newOvr = pointsToOvr(newPoints, Math.max(1, st.matchesPlayed));
+      const effectiveMatches = Math.max(1, st.matchesPlayed);
+      const newOvr = pointsToOvr(newPoints, effectiveMatches);
       const newRarity = resolveCardRarityFromOvr(newOvr, st.verificationStatus, st.matchesPlayed);
+      const newSubStats = updatePlayerSubStats(
+        st.subStats,
+        newOvr,
+        effectiveMatches,
+        st.wins,
+        "win",
+        isMvp ? { isMvp: true } : undefined
+      );
 
-      await admin.from("profile_ratings").upsert({
+      const { error: ratingErr } = await admin.from("profile_ratings").upsert({
         profile_id: pid,
         entity_type: "player",
         esbr_points: newPoints,
@@ -769,14 +1030,19 @@ export async function applyTournamentPodiumBonuses(params: {
         mvp_count: st.mvpCount + (isMvp ? 1 : 0),
         podium_count: st.podiumCount + (item.placement <= 3 ? 1 : 0),
         is_provisional: st.isProvisional,
-        sub_stats_jsonb: st.subStats,
+        sub_stats_jsonb: newSubStats,
         last_match_at: nowIso,
         updated_at: nowIso,
       });
+      assertDbSuccess(`Podium player rating upsert (${pid})`, ratingErr);
 
-      await admin.from("profiles").update({ rarity_tier: newRarity }).eq("id", pid);
+      const { error: rarityErr } = await admin
+        .from("profiles")
+        .update({ rarity_tier: newRarity })
+        .eq("id", pid);
+      assertDbSuccess(`Podium player rarity update (${pid})`, rarityErr);
 
-      await admin.from("rating_history").insert({
+      const { error: histErr } = await admin.from("rating_history").insert({
         profile_id: pid,
         entity_type: "player",
         tournament_id: params.tournamentId,
@@ -788,33 +1054,125 @@ export async function applyTournamentPodiumBonuses(params: {
         new_ovr: newOvr,
         breakdown_jsonb: { placement: item.placement, isMvp, tier: params.tier },
       });
+      assertDbSuccess(`Podium player history insert (${pid})`, histErr);
     }
 
-    if (item.teamProfileId && item.placement <= 3) {
+    if (item.teamProfileId && item.placement <= 3 && baseBonus > 0) {
       const { data: currTeam } = await admin
         .from("profile_ratings")
         .select("*")
         .eq("profile_id", item.teamProfileId)
         .maybeSingle();
 
-      await admin.from("profile_ratings").upsert({
-        profile_id: item.teamProfileId,
-        entity_type: "team",
-        esbr_points: Math.min(
-          ESBR_CONSTANTS.MAX_POINTS,
-          (Number(currTeam?.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS) + baseBonus
-        ),
-        ovr: Number(currTeam?.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
-        peak_ovr: Number(currTeam?.peak_ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
-        matches_played: Number(currTeam?.matches_played) || 0,
-        wins: Number(currTeam?.wins) || 0,
-        losses: Number(currTeam?.losses) || 0,
-        draws: Number(currTeam?.draws) || 0,
-        podium_count: (Number(currTeam?.podium_count) || 0) + 1,
+      const prevBasePts =
+        typeof currTeam?.base_team_esbr_points === "number" &&
+        Number.isFinite(currTeam.base_team_esbr_points)
+          ? currTeam.base_team_esbr_points
+          : ESBR_CONSTANTS.INITIAL_POINTS;
+
+      const newBasePts = Math.min(ESBR_CONSTANTS.MAX_POINTS, prevBasePts + baseBonus);
+
+      await upsertProfileRatingSafely(
+        admin,
+        {
+          profile_id: item.teamProfileId,
+          entity_type: "team",
+          esbr_points: Number(currTeam?.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS,
+          base_team_esbr_points: newBasePts,
+          ovr: Number(currTeam?.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
+          peak_ovr: Number(currTeam?.peak_ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
+          matches_played: Number(currTeam?.matches_played) || 0,
+          wins: Number(currTeam?.wins) || 0,
+          losses: Number(currTeam?.losses) || 0,
+          draws: Number(currTeam?.draws) || 0,
+          podium_count: (Number(currTeam?.podium_count) || 0) + 1,
+          updated_at: nowIso,
+        },
+        `Podium team base stat upsert (${item.teamProfileId})`
+      );
+
+      await recalculateTeamRating(item.teamProfileId, {
+        tournamentId: params.tournamentId,
+        reason: `team_podium_${item.placement}`,
+      });
+    }
+  }
+
+  // Standalone Tournament MVP credit even when the MVP's team finished outside Top-3 podium
+  if (params.mvpProfileId && !mvpCredited) {
+    const mvpBonus = computePodiumBonusPoints(params.tier, 0, true);
+    if (mvpBonus > 0) {
+      const pid = params.mvpProfileId;
+      const st = await loadOrInitPlayerState(admin, pid);
+      const newPoints = Math.min(ESBR_CONSTANTS.MAX_POINTS, st.esbrPoints + mvpBonus);
+      const effectiveMatches = Math.max(1, st.matchesPlayed);
+      const newOvr = pointsToOvr(newPoints, effectiveMatches);
+      const newRarity = resolveCardRarityFromOvr(newOvr, st.verificationStatus, st.matchesPlayed);
+      const newSubStats = updatePlayerSubStats(
+        st.subStats,
+        newOvr,
+        effectiveMatches,
+        st.wins,
+        "win",
+        { isMvp: true }
+      );
+
+      const { error: ratingErr } = await admin.from("profile_ratings").upsert({
+        profile_id: pid,
+        entity_type: "player",
+        esbr_points: newPoints,
+        ovr: newOvr,
+        peak_ovr: Math.max(st.peakOvr, newOvr),
+        matches_played: st.matchesPlayed,
+        wins: st.wins,
+        losses: st.losses,
+        draws: st.draws,
+        mvp_count: st.mvpCount + 1,
+        podium_count: st.podiumCount,
+        is_provisional: st.isProvisional,
+        sub_stats_jsonb: newSubStats,
+        last_match_at: nowIso,
         updated_at: nowIso,
       });
+      assertDbSuccess(`Standalone MVP player rating upsert (${pid})`, ratingErr);
 
-      await recalculateTeamRating(item.teamProfileId);
+      const { error: rarityErr } = await admin
+        .from("profiles")
+        .update({ rarity_tier: newRarity })
+        .eq("id", pid);
+      assertDbSuccess(`Standalone MVP player rarity update (${pid})`, rarityErr);
+
+      const { error: histErr } = await admin.from("rating_history").insert({
+        profile_id: pid,
+        entity_type: "player",
+        tournament_id: params.tournamentId,
+        reason: "tournament_mvp",
+        previous_points: st.esbrPoints,
+        new_points: newPoints,
+        delta: mvpBonus,
+        previous_ovr: st.ovr,
+        new_ovr: newOvr,
+        breakdown_jsonb: { placement: null, isMvp: true, tier: params.tier },
+      });
+      assertDbSuccess(`Standalone MVP history insert (${pid})`, histErr);
+
+      // Cascade to active team(s) of standalone MVP so Team & Coach OVR stay synchronized
+      const { data: mvpTeamRels } = await admin
+        .from("entity_relations")
+        .select("source_profile_id, target_profile_id")
+        .eq("relation_type", "anggota")
+        .eq("status", "active")
+        .or(`source_profile_id.eq.${pid},target_profile_id.eq.${pid}`);
+
+      for (const rel of mvpTeamRels || []) {
+        const teamId = rel.source_profile_id === pid ? rel.target_profile_id : rel.source_profile_id;
+        if (teamId) {
+          await recalculateTeamRating(teamId, {
+            tournamentId: params.tournamentId,
+            reason: "team_roster_mvp",
+          });
+        }
+      }
     }
   }
 }

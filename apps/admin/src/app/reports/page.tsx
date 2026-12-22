@@ -2,21 +2,28 @@
 
 import React, { useEffect, useState, useCallback } from "react";
 import { AdminNavbar } from "@/components/AdminNavbar";
-import { Flag, Loader2, CheckCircle2, XCircle, Ban, AlertTriangle } from "lucide-react";
+import { Flag, Loader2, CheckCircle2, XCircle, Ban, AlertTriangle, Eye } from "lucide-react";
 import {
   getReportsAdminAction,
   resolveReportAdminAction,
+  type AdminReportItem,
 } from "@/app/actions/modules";
 
 export default function AdminReportsPage() {
-  const [reports, setReports] = useState<any[]>([]);
+  const [reports, setReports] = useState<AdminReportItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<"all" | "pending" | "under_review" | "resolved" | "dismissed">("all");
+  const [processingId, setProcessingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
   const loadReports = useCallback(async () => {
     setLoading(true);
     const res = await getReportsAdminAction();
-    if (res.success) setReports(res.reports);
+    if (res.success) {
+      setReports(res.reports);
+    } else if (res.error) {
+      setToast({ type: "err", text: res.error });
+    }
     setLoading(false);
   }, []);
 
@@ -25,11 +32,29 @@ export default function AdminReportsPage() {
   }, [loadReports]);
 
   const handleAction = async (
-    id: string,
-    status: "resolved" | "dismissed",
+    report: AdminReportItem,
+    status: "under_review" | "resolved" | "dismissed",
     suspendProfileId?: string | null
   ) => {
-    const res = await resolveReportAdminAction({ id, status, suspendProfileId });
+    if (
+      suspendProfileId &&
+      !confirm(
+        `Tangguhkan profil ${report.targetDisplayName || suspendProfileId} dan selesaikan laporan ini?`
+      )
+    ) {
+      return;
+    }
+
+    setProcessingId(report.id);
+    setToast(null);
+    const res = await resolveReportAdminAction({
+      id: report.id,
+      source: report.source,
+      status,
+      suspendProfileId,
+    });
+    setProcessingId(null);
+
     if (res.success) {
       setToast({
         type: "ok",
@@ -43,19 +68,56 @@ export default function AdminReportsPage() {
     }
   };
 
+  const filtered = reports.filter((r) =>
+    statusFilter === "all" ? true : r.normalizedStatus === statusFilter
+  );
+
   return (
     <div className="min-h-screen bg-[#05051A] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
       <main className="flex-1 p-5 sm:p-8 flex flex-col gap-6 overflow-y-auto">
-        <div className="border-b border-[#242456] pb-5">
-          <h1 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white flex items-center gap-2.5">
-            <Flag className="w-7 h-7 text-[#D4AF37]" />
-            <span>Moderasi Laporan &amp; Aduan (Live)</span>
-          </h1>
-          <p className="text-xs text-[#8E97B4] mt-1">
-            Menampilkan seluruh laporan profil publik serta pesan masuk formulir kontak dari public.reports.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#242456] pb-5">
+          <div>
+            <h1 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white flex items-center gap-2.5">
+              <Flag className="w-7 h-7 text-[#D4AF37]" />
+              <span>Moderasi Laporan &amp; Aduan (Live)</span>
+            </h1>
+            <p className="text-xs text-[#8E97B4] mt-1">
+              Menampilkan seluruh laporan pelanggaran profil (public.reports) serta laporan UGC publik (public.user_reports).
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1.5 bg-[#0C0C26] p-1 rounded-xl border border-[#242456] self-start">
+            {[
+              { id: "all", label: `Semua (${reports.length})` },
+              {
+                id: "pending",
+                label: `Baru (${reports.filter((r) => r.normalizedStatus === "pending").length})`,
+              },
+              {
+                id: "under_review",
+                label: `Ditinjau (${reports.filter((r) => r.normalizedStatus === "under_review").length})`,
+              },
+              {
+                id: "resolved",
+                label: `Selesai (${reports.filter((r) => r.normalizedStatus === "resolved").length})`,
+              },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id as any)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  statusFilter === tab.id
+                    ? "bg-[#D91147] text-white"
+                    : "text-[#8E97B4] hover:text-white"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {toast && (
@@ -77,77 +139,118 @@ export default function AdminReportsPage() {
               <Loader2 className="w-5 h-5 animate-spin" />
               <span>Memuat antrean laporan...</span>
             </div>
-          ) : reports.length === 0 ? (
+          ) : filtered.length === 0 ? (
             <div className="p-12 text-center text-xs text-[#8E97B4]">
-              Tidak ada laporan konten atau aduan masuk saat ini.
+              Tidak ada laporan konten atau aduan yang cocok dengan filter saat ini.
             </div>
           ) : (
-            <table className="w-full text-left text-xs min-w-[740px]">
+            <table className="w-full text-left text-xs min-w-[820px]">
               <thead className="bg-[#14143A] border-b border-[#242456] text-[#C8CEEA] font-mono uppercase">
                 <tr>
-                  <th className="py-3.5 px-4">Tipe / Kategori</th>
-                  <th className="py-3.5 px-4">Rincian Aduan</th>
+                  <th className="py-3.5 px-4">Sumber &amp; Sasaran</th>
+                  <th className="py-3.5 px-4">Kategori &amp; Rincian</th>
                   <th className="py-3.5 px-4">Status</th>
                   <th className="py-3.5 px-4 text-right">Tindakan</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#242456]">
-                {reports.map((r) => (
-                  <tr key={r.id} className="hover:bg-[#14143A]/40">
-                    <td className="py-3.5 px-4">
-                      <span className="font-mono font-bold text-[#FF4D79] uppercase block">
-                        {r.target_type || "profile"}
-                      </span>
-                      <span className="text-[#8E97B4]">{r.category || "-"}</span>
-                    </td>
-                    <td className="py-3.5 px-4 text-[#C8CEEA] max-w-md">
-                      <p className="line-clamp-3">{r.description || r.reason || "-"}</p>
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span
-                        className={`px-2.5 py-0.5 rounded font-mono text-xs ${
-                          r.status === "resolved"
-                            ? "bg-[#2BB673]/20 text-[#2BB673]"
-                            : r.status === "dismissed"
-                            ? "bg-white/10 text-[#8E97B4]"
-                            : "bg-[#D4AF37]/20 text-[#D4AF37]"
-                        }`}
-                      >
-                        {r.status}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="inline-flex flex-wrap justify-end gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleAction(r.id, "resolved")}
-                          className="px-2.5 py-1 rounded-lg bg-[#2BB673]/20 hover:bg-[#2BB673]/30 text-[#2BB673] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                {filtered.map((r) => {
+                  const busy = processingId === r.id;
+                  return (
+                    <tr key={`${r.source}-${r.id}`} className="hover:bg-[#14143A]/40">
+                      <td className="py-3.5 px-4">
+                        <div className="flex items-center gap-1.5 mb-1">
+                          <span className="px-2 py-0.5 rounded bg-white/10 font-mono text-[10px] uppercase text-[#C8CEEA]">
+                            {r.source === "user_reports" ? "UGC" : "PROFIL"}
+                          </span>
+                          <span className="font-mono font-bold text-[#FF4D79] uppercase">
+                            {r.targetType}
+                          </span>
+                        </div>
+                        {r.targetDisplayName ? (
+                          <div>
+                            <span className="font-semibold text-white block">
+                              {r.targetDisplayName}
+                            </span>
+                            <span className="font-mono text-[11px] text-[#8E97B4]">
+                              {r.targetEsportId || r.targetProfileId?.slice(0, 8)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="font-mono text-[11px] text-[#8E97B4]">
+                            {r.targetProfileId ? `ID: ${r.targetProfileId.slice(0, 8)}...` : "Tanpa profil"}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 text-[#C8CEEA] max-w-md">
+                        <span className="font-mono text-[11px] text-[#D4AF37] uppercase block mb-0.5">
+                          {r.category}
+                        </span>
+                        <p className="line-clamp-3 leading-relaxed">{r.reason}</p>
+                        <span className="text-[10px] text-[#8E97B4] font-mono mt-1 block">
+                          {new Date(r.createdAt).toLocaleString("id-ID")}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`px-2.5 py-0.5 rounded font-mono text-xs ${
+                            r.normalizedStatus === "resolved"
+                              ? "bg-[#2BB673]/20 text-[#2BB673]"
+                              : r.normalizedStatus === "dismissed"
+                              ? "bg-white/10 text-[#8E97B4]"
+                              : r.normalizedStatus === "under_review"
+                              ? "bg-sky-500/20 text-sky-300"
+                              : "bg-[#D4AF37]/20 text-[#D4AF37]"
+                          }`}
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Selesai</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleAction(r.id, "dismissed")}
-                          className="px-2.5 py-1 rounded-lg bg-[#14143A] hover:bg-[#1D1D4A] text-[#C8CEEA] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                          <span>Abaikan</span>
-                        </button>
-                        {r.target_type === "profile" && r.target_id && (
+                          {r.status}
+                        </span>
+                      </td>
+                      <td className="py-3.5 px-4 text-right">
+                        <div className="inline-flex flex-wrap justify-end gap-1.5">
                           <button
                             type="button"
-                            onClick={() => handleAction(r.id, "resolved", r.target_id)}
-                            className="px-2.5 py-1 rounded-lg bg-[#F04438]/15 hover:bg-[#F04438]/30 text-[#F87171] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                            disabled={busy}
+                            onClick={() => handleAction(r, "under_review")}
+                            className="px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
                           >
-                            <Ban className="w-3.5 h-3.5" />
-                            <span>Tangguhkan Profil</span>
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Tinjau</span>
                           </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleAction(r, "resolved")}
+                            className="px-2.5 py-1 rounded-lg bg-[#2BB673]/20 hover:bg-[#2BB673]/30 text-[#2BB673] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Selesai</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => handleAction(r, "dismissed")}
+                            className="px-2.5 py-1 rounded-lg bg-[#14143A] hover:bg-[#1D1D4A] text-[#C8CEEA] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <XCircle className="w-3.5 h-3.5" />
+                            <span>Abaikan</span>
+                          </button>
+                          {r.targetProfileId && r.targetVerificationStatus !== "suspended" && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => handleAction(r, "resolved", r.targetProfileId)}
+                              className="px-2.5 py-1 rounded-lg bg-[#F04438]/15 hover:bg-[#F04438]/30 text-[#F87171] font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <Ban className="w-3.5 h-3.5" />
+                              <span>Tangguhkan Profil</span>
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}

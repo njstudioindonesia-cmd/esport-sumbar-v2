@@ -26,6 +26,7 @@ export default function AdminUsersPage() {
   const [search, setSearch] = useState("");
   const [branch, setBranch] = useState("all");
   const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [currentAdminId, setCurrentAdminId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   // Deletion state
@@ -48,6 +49,7 @@ export default function AdminUsersPage() {
       const res = await getAdminUsersAction();
       if (res.success) {
         setUsers(res.users);
+        if (res.currentAdminId) setCurrentAdminId(res.currentAdminId);
       } else {
         setNotification({
           type: "error",
@@ -70,8 +72,13 @@ export default function AdminUsersPage() {
   }, []);
 
   const stagingAccounts = useMemo(() => {
-    return users.filter((u) => u.isStaging && u.email !== "sano@gmail.com");
-  }, [users]);
+    return users.filter(
+      (u) =>
+        u.isStaging &&
+        u.role !== "platform_admin" &&
+        (!currentAdminId || u.accountId !== currentAdminId)
+    );
+  }, [users, currentAdminId]);
 
   const filteredUsers = useMemo(() => {
     return users.filter((u) => {
@@ -212,7 +219,9 @@ export default function AdminUsersPage() {
       key: "action",
       header: "Aksi",
       render: (item: AdminUserItem) => {
-        const isSelf = item.email === "sano@gmail.com";
+        const isProtected =
+          item.role === "platform_admin" ||
+          (Boolean(currentAdminId) && item.accountId === currentAdminId);
         return (
           <div className="flex items-center gap-1.5">
             <Link
@@ -222,7 +231,7 @@ export default function AdminUsersPage() {
             >
               <ExternalLink className="w-3.5 h-3.5" />
             </Link>
-            {!isSelf && (
+            {!isProtected && (
               <button
                 type="button"
                 onClick={() => setTargetToDelete(item)}
@@ -349,6 +358,7 @@ export default function AdminUsersPage() {
                 { value: "team", label: "Tim" },
                 { value: "community", label: "Komunitas" },
                 { value: "venue", label: "Venue" },
+                { value: "organizer", label: "Event Organizer (EO)" },
                 { value: "campus", label: "Kampus" },
                 { value: "school", label: "Sekolah" },
               ]}
@@ -488,7 +498,7 @@ export default function AdminUsersPage() {
               ))}
             </div>
             <p className="text-[11px] text-amber-300/80 mt-1">
-              Akun utama Anda (<code>sano@gmail.com</code>) dan akun pengguna riil lainnya tidak akan terpengaruh.
+              Akun Administrator Platform dan akun pengguna riil lainnya tidak akan terpengaruh.
             </p>
           </div>
         </Dialog>

@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { LifecycleProgressStrip } from "@/components/journey/LifecycleProgressStrip";
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient, createClient } from "@/lib/supabase/server";
 import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { CreateTournamentForm } from "@/components/tournaments/CreateTournamentForm";
 
@@ -23,11 +23,35 @@ export default async function NewTournamentPage({
   }
 
   const managed = await getManagedProfilesForAccount(auth.user.id);
-  const organizerProfiles = managed.filter((p) => p.entityType === "organizer");
+  const rawOrganizerProfiles = managed.filter((p) => p.entityType === "organizer");
 
-  if (organizerProfiles.length === 0) {
+  if (rawOrganizerProfiles.length === 0) {
     redirect("/onboarding?mode=org&type=organizer");
   }
+
+  const approvalMap = new Map<string, string>();
+  try {
+    const admin = createAdminClient() as any;
+    const { data, error } = await admin
+      .from("profiles")
+      .select("id, approval_status")
+      .in(
+        "id",
+        rawOrganizerProfiles.map((o) => o.id)
+      );
+    if (!error && Array.isArray(data)) {
+      for (const row of data) {
+        approvalMap.set(row.id, row.approval_status || "approved");
+      }
+    }
+  } catch {
+    // Graceful fallback before V6 migration runs
+  }
+
+  const organizerProfiles = rawOrganizerProfiles.map((org) => ({
+    ...org,
+    approvalStatus: approvalMap.get(org.id) || "approved",
+  }));
 
   const isVerified = managed.some((p) => p.verificationStatus === "verified");
 
@@ -48,7 +72,7 @@ export default async function NewTournamentPage({
               href="/me/organizer"
               className="inline-flex items-center gap-1.5 text-xs font-mono text-[#A8ABB6] hover:text-white mb-4"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Kembali ke Workspace EO</span>
             </Link>
             <span className="block font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
@@ -58,8 +82,8 @@ export default async function NewTournamentPage({
               Buat Turnamen Baru
             </h1>
             <p className="text-xs sm:text-sm text-[#A8ABB6] mt-1.5 leading-relaxed">
-              Lengkapi klasifikasi tier, format pertandingan, batas kelayakan OVR/verifikasi,
-              hadiah, serta pertanyaan kustom pendaftaran.
+              Lengkapi klasifikasi tier, unggah poster turnamen, tentukan format pertandingan,
+              syarat kelayakan OVR/verifikasi, hadiah, serta pertanyaan kustom pendaftaran.
             </p>
           </div>
         </section>

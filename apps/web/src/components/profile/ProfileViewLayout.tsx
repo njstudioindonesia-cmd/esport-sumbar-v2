@@ -14,6 +14,13 @@ import {
   Award,
   Lock,
   Trophy,
+  Globe,
+  AtSign,
+  Video,
+  MessageSquare,
+  Share2,
+  Clock,
+  ExternalLink,
 } from "lucide-react";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import type { ActiveRelationItem } from "@/lib/services/relations";
@@ -52,9 +59,100 @@ export interface ProfileViewLayoutProps {
   children: React.ReactNode;
 }
 
+function getSafeDisplayCoverUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.startsWith("/\\") && !trimmed.includes("\\")) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" && parsed.hostname.toLowerCase().endsWith(".supabase.co")) {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+interface ResolvedSocialLink {
+  key: string;
+  label: string;
+  display: string;
+  href: string | null;
+}
+
+function buildSafeSocialLinks(profile: UnifiedProfileDetail): ResolvedSocialLink[] {
+  const extended = profile as UnifiedProfileDetail & {
+    socialLinks?: Record<string, string>;
+  };
+  const rawMap: Record<string, string> = {
+    ...((profile.attributes?.social_media as Record<string, string>) || {}),
+    ...(extended.socialLinks || {}),
+  };
+
+  const specs: {
+    key: string;
+    label: string;
+    baseUrl?: string;
+  }[] = [
+    { key: "instagram", label: "Instagram", baseUrl: "https://instagram.com/" },
+    { key: "tiktok", label: "TikTok", baseUrl: "https://tiktok.com/@" },
+    { key: "youtube", label: "YouTube", baseUrl: "https://youtube.com/" },
+    { key: "discord", label: "Discord" },
+    { key: "website", label: "Website" },
+  ];
+
+  const items: ResolvedSocialLink[] = [];
+  for (const spec of specs) {
+    const val = typeof rawMap[spec.key] === "string" ? rawMap[spec.key].trim() : "";
+    if (!val) continue;
+
+    let href: string | null = null;
+    let display = val;
+
+    if (/^https?:\/\//i.test(val)) {
+      try {
+        const u = new URL(val);
+        if (u.protocol === "https:" || u.protocol === "http:") {
+          href = u.toString();
+          display = u.hostname.replace(/^www\./, "") + (u.pathname !== "/" ? u.pathname : "");
+          if (display.length > 34) display = `${display.slice(0, 31)}...`;
+        }
+      } catch {
+        href = null;
+      }
+    } else if (!/^[a-z][a-z0-9+.-]*:/i.test(val)) {
+      const cleanHandle = val.replace(/^@+/, "").trim();
+      if (spec.key === "website") {
+        try {
+          const u = new URL(`https://${cleanHandle}`);
+          href = u.toString();
+          display = u.hostname.replace(/^www\./, "");
+        } catch {
+          href = null;
+        }
+      } else if (spec.baseUrl && cleanHandle) {
+        href = `${spec.baseUrl}${encodeURIComponent(cleanHandle)}`;
+        display = `@${cleanHandle}`;
+      } else {
+        display = val;
+      }
+    }
+
+    if (display) {
+      items.push({ key: spec.key, label: spec.label, display, href });
+    }
+  }
+  return items;
+}
+
 /**
- * Canonical V5 Multi-Tonal Editorial Layout for all 8 Public Entity Profiles.
- * Band 1: Full-bleed Arena Obsidian (#0B0C10) physical Marawa Monolith card stage & metadata.
+ * Canonical V5/V6 Multi-Tonal Editorial Layout for all 8 Public Entity Profiles.
+ * Band 1: Full-bleed Arena Obsidian (#0B0C10) with optional cinematic cover banner,
+ * Marawa Monolith card stage, tagline, validated socials & owner status notices.
  * Band 2: Full-bleed Warm Editorial Stone (#F3F0E8) open hairline details, ecosystem, and history.
  */
 export function ProfileViewLayout({
@@ -74,12 +172,56 @@ export function ProfileViewLayout({
 }: ProfileViewLayoutProps) {
   const prefersReduced = useReducedMotion();
   const card = mapProfileToCardVariantItem(profile);
+  const safeCoverUrl = getSafeDisplayCoverUrl(
+    profile.coverUrl ||
+      (typeof profile.attributes?.cover_url === "string" ? profile.attributes.cover_url : null)
+  );
+  const tagline =
+    typeof profile.attributes?.tagline === "string" ? profile.attributes.tagline.trim() : "";
+  const socialLinks = buildSafeSocialLinks(profile);
+  const approvalStatus = (profile as UnifiedProfileDetail & { approvalStatus?: string })
+    .approvalStatus;
 
   return (
     <div className="w-full flex flex-col">
-      {/* Band 1: Full-Bleed Arena Obsidian Hero Stage */}
-      <section className="w-full bg-[#0B0C10] text-[#F7F6F2] border-y border-white/12 py-10 sm:py-14">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      {/* Band 1: Full-Bleed Arena Obsidian Hero Stage (with Cinematic Cover Backdrop) */}
+      <section className="relative w-full bg-[#0B0C10] text-[#F7F6F2] border-y border-white/12 py-10 sm:py-14 overflow-hidden">
+        {safeCoverUrl && (
+          <>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={safeCoverUrl}
+              alt=""
+              aria-hidden="true"
+              fetchPriority="high"
+              className="absolute inset-0 w-full h-full object-cover object-center opacity-50 pointer-events-none select-none"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-b from-[#0B0C10]/70 via-[#0B0C10]/80 to-[#0B0C10] pointer-events-none"
+            />
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-r from-[#0B0C10]/75 via-transparent to-[#0B0C10]/60 pointer-events-none"
+            />
+          </>
+        )}
+
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          {approvalStatus === "pending_approval" && (
+            <div className="mb-6 p-4 border-l-4 border-[#D8A93A] bg-[#14161D]/95 text-xs text-[#F7F6F2] flex items-start gap-3">
+              <Clock className="w-4 h-4 text-[#D8A93A] shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <strong className="text-[#D8A93A] block">
+                  Profil Organisasi Menunggu Persetujuan Admin ESPORT SUMBAR
+                </strong>
+                <span className="text-[#A8ABB6]">
+                  Profil ini belum tampil di pencarian publik hingga disetujui oleh Admin platform.
+                </span>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
             {/* Left: Physical Collector Card (No Wrapper Box!) */}
             <div className="lg:col-span-4 flex flex-col items-center">
@@ -115,11 +257,62 @@ export function ProfileViewLayout({
                 {subtitle && (
                   <div className="text-sm sm:text-base text-[#A8ABB6] mt-2">{subtitle}</div>
                 )}
+                {tagline && (
+                  <p className="text-sm sm:text-base font-medium text-[#E5E7EB] mt-2.5 max-w-2xl">
+                    {tagline}
+                  </p>
+                )}
               </div>
 
               {heroBio && (
                 <div className="border-l-2 border-[#D91147] pl-4 text-sm sm:text-base text-[#F7F6F2]/85 leading-relaxed max-w-2xl">
                   {heroBio}
+                </div>
+              )}
+
+              {/* Validated Editorial Social Links */}
+              {socialLinks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
+                  {socialLinks.map((soc) => {
+                    const SocialIcon =
+                      soc.key === "instagram"
+                        ? AtSign
+                        : soc.key === "youtube"
+                        ? Video
+                        : soc.key === "discord"
+                        ? MessageSquare
+                        : soc.key === "tiktok"
+                        ? Share2
+                        : Globe;
+
+                    if (soc.href) {
+                      return (
+                        <a
+                          key={soc.key}
+                          href={soc.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 text-xs font-mono text-[#E5E7EB] hover:text-[#D8A93A] transition-colors"
+                        >
+                          <SocialIcon className="w-3.5 h-3.5 text-[#D8A93A]" aria-hidden="true" />
+                          <span>{soc.display}</span>
+                          <ExternalLink className="w-3 h-3 opacity-60" aria-hidden="true" />
+                        </a>
+                      );
+                    }
+
+                    return (
+                      <span
+                        key={soc.key}
+                        className="inline-flex items-center gap-1.5 text-xs font-mono text-[#A8ABB6]"
+                      >
+                        <SocialIcon className="w-3.5 h-3.5 text-[#D8A93A]" aria-hidden="true" />
+                        <span>
+                          {soc.label}: {soc.display}
+                        </span>
+                      </span>
+                    );
+                  })}
                 </div>
               )}
 

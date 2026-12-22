@@ -5,6 +5,7 @@ import { processNotificationQueue, purgeStaleNotifications } from "@/lib/service
 import { reconcileDirectoryReadModel } from "@/lib/services/directory";
 import { findOrphanMedia, purgeExpiredEvidence } from "@/lib/services/media";
 import { logger } from "@esport-sumbar/lib";
+import { safeTimingCompare } from "@/lib/security/hardening";
 
 /**
  * Endpoint Terpadu Penjadwal Latar (Cron Dispatcher V3)
@@ -21,16 +22,14 @@ import { logger } from "@esport-sumbar/lib";
 
 async function handleCronDispatch(req: NextRequest) {
   const startTime = Date.now();
-  const authHeader = req.headers.get("authorization");
-  const cleanOrphans = req.nextUrl?.searchParams?.get("cleanOrphans") === "true";
+  const authHeader = req.headers.get("authorization") || "";
+  const cleanOrphans =
+    req.method === "POST" && req.nextUrl?.searchParams?.get("cleanOrphans") === "true";
 
-  const validSecret =
-    process.env.CRON_SECRET ||
-    process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const validSecret = process.env.CRON_SECRET?.trim() || "";
+  const expectedBearer = validSecret ? `Bearer ${validSecret}` : "";
 
-  const isAuthorized =
-    Boolean(validSecret) &&
-    (authHeader === `Bearer ${validSecret}` || req.headers.get("x-vercel-cron") === "1");
+  const isAuthorized = Boolean(validSecret) && safeTimingCompare(authHeader, expectedBearer);
 
   if (!isAuthorized) {
     logger.warn("Akses ditolak pada cron dispatch: Token otorisasi tidak valid");

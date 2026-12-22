@@ -6,31 +6,38 @@ import { Save, CheckCircle2, AlertTriangle, Loader2, Settings } from "lucide-rea
 import {
   getSiteSettingsAdminAction,
   saveSiteSettingsAdminAction,
+  type AdminSiteSettingsForm,
 } from "@/app/actions/modules";
+
+const INITIAL_FORM: AdminSiteSettingsForm = {
+  brandName: "ESPORT SUMBAR",
+  legalEntityName: "ESPORT SUMBAR",
+  tagline: "Pusat Data & Identitas Esport Sumatera Barat",
+  mission:
+    "Membangun ekosistem kartu identitas digital 8 entitas yang mandiri, transparan, dan terverifikasi untuk 19 kota/kabupaten Sumatera Barat.",
+  contactEmail: "halo@esportsumbar.id",
+  address: "Padang, Sumatera Barat, Indonesia",
+  foundingYear: "2026",
+  instagramUrl: "https://instagram.com/esportsumbar",
+  youtubeUrl: "https://youtube.com/@esportsumbar",
+  announcementBanner: "",
+  announcementActive: false,
+  maintenanceMode: false,
+  registrationOpen: true,
+};
 
 export default function AdminSettingsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-  const [form, setForm] = useState({
-    brandName: "ESPORT SUMBAR",
-    legalEntityName: "ESPORT SUMBAR",
-    tagline: "Pusat Data & Identitas Esport Sumatera Barat",
-    mission:
-      "Membangun ekosistem kartu identitas digital 8 entitas yang mandiri, transparan, dan terverifikasi untuk 19 kota/kabupaten Sumatera Barat.",
-    contactEmail: "halo@esportsumbar.id",
-    address: "Sumatera Barat, Indonesia",
-    foundingYear: "2026",
-    instagramUrl: "https://instagram.com/esportsumbar",
-    youtubeUrl: "https://youtube.com/@esportsumbar",
-    announcementBanner: "",
-    announcementActive: false,
-  });
+  const [form, setForm] = useState<AdminSiteSettingsForm>(INITIAL_FORM);
 
   useEffect(() => {
     getSiteSettingsAdminAction().then((res) => {
       if (res.success && res.settings) {
         setForm(res.settings);
+      } else if (res.error) {
+        setToast({ type: "err", text: res.error });
       }
       setLoading(false);
     });
@@ -43,7 +50,10 @@ export default function AdminSettingsPage() {
     const res = await saveSiteSettingsAdminAction(form);
     setSaving(false);
     if (res.success) {
-      setToast({ type: "ok", text: "Konfigurasi platform berhasil disimpan ke tabel site_settings." });
+      setToast({
+        type: "ok",
+        text: "Konfigurasi platform berhasil disimpan ke public.site_settings (id = default).",
+      });
     } else {
       setToast({ type: "err", text: res.error || "Gagal menyimpan pengaturan." });
     }
@@ -60,7 +70,7 @@ export default function AdminSettingsPage() {
             <span>Pengaturan Platform (Live)</span>
           </h1>
           <p className="text-xs text-[#8E97B4] mt-1">
-            Disimpan langsung ke public.site_settings dengan email resmi tunggal halo@esportsumbar.id.
+            Disimpan langsung ke public.site_settings (baris default) dan disinkronkan ke situs publik.
           </p>
         </div>
 
@@ -85,7 +95,7 @@ export default function AdminSettingsPage() {
         ) : (
           <form
             onSubmit={handleSave}
-            className="max-w-3xl rounded-2xl bg-[#0C0C26] border border-[#242456] p-6 flex flex-col gap-4"
+            className="max-w-3xl rounded-2xl bg-[#0C0C26] border border-[#242456] p-6 flex flex-col gap-5"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -94,6 +104,7 @@ export default function AdminSettingsPage() {
                 </label>
                 <input
                   type="text"
+                  required
                   value={form.brandName}
                   onChange={(e) => setForm({ ...form, brandName: e.target.value })}
                   className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
@@ -101,12 +112,39 @@ export default function AdminSettingsPage() {
               </div>
               <div>
                 <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                  Nama Entitas Legal
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={form.legalEntityName}
+                  onChange={(e) => setForm({ ...form, legalEntityName: e.target.value })}
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
                   Email Kontak Resmi
                 </label>
                 <input
                   type="email"
+                  required
                   value={form.contactEmail}
                   onChange={(e) => setForm({ ...form, contactEmail: e.target.value })}
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                  Alamat Sekretariat / Wilayah
+                </label>
+                <input
+                  type="text"
+                  value={form.address}
+                  onChange={(e) => setForm({ ...form, address: e.target.value })}
                   className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
                 />
               </div>
@@ -116,6 +154,7 @@ export default function AdminSettingsPage() {
               <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">Tagline</label>
               <input
                 type="text"
+                required
                 value={form.tagline}
                 onChange={(e) => setForm({ ...form, tagline: e.target.value })}
                 className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
@@ -124,7 +163,7 @@ export default function AdminSettingsPage() {
 
             <div>
               <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
-                Misi Platform
+                Misi &amp; Deskripsi Metadata Default
               </label>
               <textarea
                 rows={3}
@@ -134,16 +173,75 @@ export default function AdminSettingsPage() {
               />
             </div>
 
-            <div>
-              <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
-                Teks Pengumuman Global
-              </label>
-              <input
-                type="text"
-                value={form.announcementBanner}
-                onChange={(e) => setForm({ ...form, announcementBanner: e.target.value })}
-                className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                  URL Instagram Resmi (HTTPS)
+                </label>
+                <input
+                  type="url"
+                  value={form.instagramUrl}
+                  onChange={(e) => setForm({ ...form, instagramUrl: e.target.value })}
+                  placeholder="https://instagram.com/esportsumbar"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                  URL YouTube Resmi (HTTPS)
+                </label>
+                <input
+                  type="url"
+                  value={form.youtubeUrl}
+                  onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
+                  placeholder="https://youtube.com/@esportsumbar"
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                />
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-[#14143A]/60 border border-[#242456] flex flex-col gap-3">
+              <div>
+                <label className="text-xs font-semibold text-[#C8CEEA] block mb-1.5">
+                  Teks Pengumuman Global
+                </label>
+                <input
+                  type="text"
+                  value={form.announcementBanner}
+                  onChange={(e) => setForm({ ...form, announcementBanner: e.target.value })}
+                  placeholder="Contoh: Pendaftaran Liga Regional Sumbar 2026 kini dibuka."
+                  className="w-full min-h-[42px] px-3 rounded-xl bg-[#0C0C26] border border-[#242456] text-xs text-white"
+                />
+              </div>
+              <div className="flex flex-wrap gap-5 pt-1">
+                <label className="inline-flex items-center gap-2 text-xs text-[#C8CEEA] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.announcementActive}
+                    onChange={(e) => setForm({ ...form, announcementActive: e.target.checked })}
+                    className="rounded border-white/20"
+                  />
+                  <span>Tampilkan Banner Pengumuman</span>
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs text-[#C8CEEA] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.registrationOpen}
+                    onChange={(e) => setForm({ ...form, registrationOpen: e.target.checked })}
+                    className="rounded border-white/20"
+                  />
+                  <span>Pendaftaran Akun Terbuka</span>
+                </label>
+                <label className="inline-flex items-center gap-2 text-xs text-[#F87171] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={form.maintenanceMode}
+                    onChange={(e) => setForm({ ...form, maintenanceMode: e.target.checked })}
+                    className="rounded border-white/20"
+                  />
+                  <span>Mode Pemeliharaan</span>
+                </label>
+              </div>
             </div>
 
             <div className="pt-3 border-t border-[#242456] flex justify-end">

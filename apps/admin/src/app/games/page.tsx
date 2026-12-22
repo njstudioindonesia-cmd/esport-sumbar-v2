@@ -19,14 +19,35 @@ interface GameRow {
   is_active: boolean;
 }
 
+const GENRE_OPTIONS = [
+  { value: "moba", label: "MOBA" },
+  { value: "battle_royale", label: "Battle Royale" },
+  { value: "fps", label: "FPS / Tactical Shooter" },
+  { value: "sports", label: "Sports" },
+  { value: "fighting", label: "Fighting" },
+  { value: "racing", label: "Racing" },
+  { value: "strategy", label: "Strategy" },
+  { value: "other", label: "Lainnya (Other)" },
+] as const;
+
+const PLATFORM_OPTIONS = [
+  { value: "mobile", label: "Mobile" },
+  { value: "pc", label: "PC" },
+  { value: "console", label: "Console" },
+  { value: "cross_platform", label: "Cross Platform" },
+] as const;
+
+const GENRE_LABEL_MAP = Object.fromEntries(GENRE_OPTIONS.map((g) => [g.value, g.label]));
+const PLATFORM_LABEL_MAP = Object.fromEntries(PLATFORM_OPTIONS.map((p) => [p.value, p.label]));
+
 export default function AdminGamesPage() {
   const [games, setGames] = useState<GameRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [name, setName] = useState("");
   const [shortName, setShortName] = useState("");
-  const [genre, setGenre] = useState("MOBA");
-  const [platform, setPlatform] = useState("Mobile");
+  const [genre, setGenre] = useState("moba");
+  const [platform, setPlatform] = useState("mobile");
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -51,6 +72,8 @@ export default function AdminGamesPage() {
       setModalOpen(false);
       setName("");
       setShortName("");
+      setGenre("moba");
+      setPlatform("mobile");
       setToast({ type: "ok", text: "Cabang game baru berhasil ditambahkan ke Supabase." });
       await loadGames();
     } else {
@@ -80,7 +103,7 @@ export default function AdminGamesPage() {
               <span>Katalog Game Resmi (Live)</span>
             </h1>
             <p className="text-xs text-[#8E97B4] mt-1">
-              Kelola daftar cabang game kompetitif dari tabel public.games.
+              Kelola daftar cabang game kompetitif dari tabel public.games dengan skema genre &amp; platform terstandar.
             </p>
           </div>
           <button
@@ -130,7 +153,8 @@ export default function AdminGamesPage() {
                     <td className="py-3.5 px-4 font-bold text-white">{g.name}</td>
                     <td className="py-3.5 px-4 font-mono text-[#D4AF37]">{g.short_name}</td>
                     <td className="py-3.5 px-4 text-[#C8CEEA]">
-                      {g.genre || "-"} • {g.platform || "-"}
+                      {(g.genre && GENRE_LABEL_MAP[g.genre]) || g.genre || "-"} ·{" "}
+                      {(g.platform && PLATFORM_LABEL_MAP[g.platform]) || g.platform || "-"}
                     </td>
                     <td className="py-3.5 px-4 text-right">
                       <button
@@ -159,6 +183,7 @@ export default function AdminGamesPage() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
+              aria-label="Tutup dialog"
               className="absolute top-4 right-4 w-8 h-8 rounded-lg flex items-center justify-center text-[#8E97B4] hover:text-white cursor-pointer"
             >
               <X className="w-4 h-4" />
@@ -167,42 +192,62 @@ export default function AdminGamesPage() {
               Tambah Cabang Game
             </h2>
             <form onSubmit={handleAdd} className="flex flex-col gap-3.5">
-              <input
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Nama Game (contoh: Valorant)"
-                className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
-              />
-              <input
-                type="text"
-                required
-                value={shortName}
-                onChange={(e) => setShortName(e.target.value)}
-                placeholder="Singkatan (contoh: VAL)"
-                className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
-              />
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-semibold text-[#C8CEEA]">Nama Game</label>
+                <input
+                  type="text"
+                  required
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Contoh: Valorant"
+                  className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label className="text-xs font-semibold text-[#C8CEEA]">Singkatan</label>
+                <input
+                  type="text"
+                  required
+                  value={shortName}
+                  onChange={(e) => setShortName(e.target.value)}
+                  placeholder="Contoh: VAL"
+                  className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                />
+              </div>
               <div className="grid grid-cols-2 gap-3">
-                <input
-                  type="text"
-                  value={genre}
-                  onChange={(e) => setGenre(e.target.value)}
-                  placeholder="Genre (MOBA / FPS)"
-                  className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
-                />
-                <input
-                  type="text"
-                  value={platform}
-                  onChange={(e) => setPlatform(e.target.value)}
-                  placeholder="Platform (Mobile / PC)"
-                  className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
-                />
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-[#C8CEEA]">Genre</label>
+                  <select
+                    value={genre}
+                    onChange={(e) => setGenre(e.target.value)}
+                    className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  >
+                    {GENRE_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-xs font-semibold text-[#C8CEEA]">Platform</label>
+                  <select
+                    value={platform}
+                    onChange={(e) => setPlatform(e.target.value)}
+                    className="min-h-[42px] px-3 rounded-xl bg-[#14143A] border border-[#242456] text-xs text-white"
+                  >
+                    {PLATFORM_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
               <button
                 type="submit"
                 disabled={saving}
-                className="min-h-[44px] mt-2 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold cursor-pointer"
+                className="min-h-[44px] mt-2 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
               >
                 {saving ? "Menyimpan..." : "Simpan Cabang Game"}
               </button>

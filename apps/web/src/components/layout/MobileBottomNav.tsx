@@ -46,7 +46,7 @@ export function MobileBottomNav({ isAuthenticated = false }: MobileBottomNavProp
       match: (p: string) => p.startsWith("/leaderboard") || p.startsWith("/rating-rules"),
     },
     {
-      href: isAuthenticated ? "/me/ecosystem" : "/login",
+      href: isAuthenticated ? "/me/card" : "/login",
       label: isAuthenticated ? "Profil" : "Masuk",
       icon: User,
       match: (p: string) =>

@@ -14,8 +14,14 @@ export interface TriggerRevalidationParams {
 export async function triggerTagRevalidation({
   tags,
   webBaseUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
-  revalidationSecret = process.env.REVALIDATION_SECRET || "esport-sumbar-revalidation-secret-v3",
+  revalidationSecret = process.env.REVALIDATION_SECRET || "",
 }: TriggerRevalidationParams): Promise<{ success: boolean; message: string; revalidatedTags?: string[] }> {
+  if (!revalidationSecret.trim()) {
+    return {
+      success: false,
+      message: "REVALIDATION_SECRET belum dikonfigurasi pada server.",
+    };
+  }
   try {
     const timestamp = Math.floor(Date.now() / 1000);
     const payload: RevalidationPayload = {

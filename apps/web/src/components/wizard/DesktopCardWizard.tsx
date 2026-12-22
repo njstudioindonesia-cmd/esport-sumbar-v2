@@ -25,7 +25,12 @@ import {
   Network,
   Copy,
   CreditCard,
+  Clock,
+  Edit3,
+  Monitor,
+  FileCheck2,
 } from "lucide-react";
+import { requiresAdminApproval } from "@/lib/security/hardening";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { createProfileAction } from "@/app/actions/profile";
@@ -124,19 +129,82 @@ export function DesktopCardWizard() {
     profileId: string;
     esportId: string;
     slug: string;
+    approvalStatus?: "approved" | "pending_approval";
   } | null>(null);
 
   const [hasDraftRestored, setHasDraftRestored] = useState<boolean>(false);
   const [isUnder18, setIsUnder18] = useState<boolean>(false);
+  const [orgTermsAccepted, setOrgTermsAccepted] = useState<boolean>(false);
+  const [existingPersonalProfile, setExistingPersonalProfile] = useState<{
+    id: string;
+    displayName: string;
+    entityType: string;
+    esportId: string;
+  } | null>(null);
 
+  const needsAdminApproval = requiresAdminApproval(entityType);
+
+  // Pre-flight check: deteksi apakah akun sudah memiliki profil pribadi (Atlet/Pelatih)
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof fetch !== "function") return;
+    let active = true;
+    fetch("/api/me/profiles", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json || !Array.isArray(json.profiles)) return;
+        const personal = json.profiles.find(
+          (p: any) => p.entityType === "player" || p.entityType === "coach"
+        );
+        if (personal) {
+          setExistingPersonalProfile({
+            id: personal.id,
+            displayName: personal.displayName,
+            entityType: personal.entityType,
+            esportId: personal.esportId,
+          });
+          setEntityType((prev) =>
+            prev === "player" || prev === "coach"
+              ? requestedType &&
+                requestedType !== "player" &&
+                requestedType !== "coach" &&
+                ENTITY_CHOICES.some((c) => c.type === requestedType)
+                ? requestedType
+                : "team"
+              : prev
+          );
+        }
+      })
+      .catch(() => {
+        // Non-blocking pre-flight check
+      });
+    return () => {
+      active = false;
+    };
+  }, [requestedType]);
+
+  // Reset persetujuan S&K organisasi setiap ganti entitas
+  useEffect(() => {
+    setOrgTermsAccepted(false);
+  }, [entityType]);
+
+  // Kalkulasi usia presisi tahun/bulan/hari (sesuai validasi server profile.ts)
   useEffect(() => {
     if (!birthDate || (entityType !== "player" && entityType !== "coach")) {
       setIsUnder18(false);
       return;
     }
-    const birthYear = new Date(birthDate).getFullYear();
-    const currentYear = new Date().getFullYear();
-    const under = currentYear - birthYear < 18;
+    const birth = new Date(birthDate);
+    if (Number.isNaN(birth.getTime())) {
+      setIsUnder18(false);
+      return;
+    }
+    const today = new Date();
+    let age = today.getUTCFullYear() - birth.getUTCFullYear();
+    const monthDiff = today.getUTCMonth() - birth.getUTCMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && today.getUTCDate() < birth.getUTCDate())) {
+      age--;
+    }
+    const under = age < 18;
     setIsUnder18(under);
 
     if (under) {
@@ -308,6 +376,13 @@ export function DesktopCardWizard() {
   }, [completenessScore]);
 
   const handleFinalSubmit = async () => {
+    if (needsAdminApproval && !orgTermsAccepted) {
+      setErrorMessage(
+        "Anda wajib membaca dan mencentang persetujuan Syarat & Ketentuan Organisasi, Instansi, EO, atau Venue."
+      );
+      return;
+    }
+
     setIsFinishing(true);
     setErrorMessage(null);
 
@@ -320,9 +395,11 @@ export function DesktopCardWizard() {
         regionCode: selectedRegion.code,
         mainGameId: activeGame.id,
         roleName: attributes.role || undefined,
-        avatarUrl: avatarUrl || undefined,
+        avatarUrl: avatarUrl || (entityType === "venue" ? coverUrl || undefined : undefined),
+        coverUrl: coverUrl || undefined,
         birthDate: entityType === "player" || entityType === "coach" ? birthDate : undefined,
         bio: bio.trim() || undefined,
+        termsAccepted: needsAdminApproval ? orgTermsAccepted : true,
         guardianConsent:
           isUnder18 && guardianConsent
             ? {
@@ -364,6 +441,8 @@ export function DesktopCardWizard() {
         profileId: result.profileId,
         esportId: result.esportId || "ESB-PDG-PL-100234",
         slug: result.slug || "profil-baru",
+        approvalStatus:
+          result.approvalStatus || (needsAdminApproval ? "pending_approval" : "approved"),
       });
     } catch (err: unknown) {
       const msg =
@@ -379,6 +458,12 @@ export function DesktopCardWizard() {
     if (step === 1) {
       if (!isEntityTypeEnabled(entityType)) {
         setErrorMessage("Bidang ini belum dibuka untuk pendaftaran publik (Segera hadir).");
+        return;
+      }
+      if (existingPersonalProfile && (entityType === "player" || entityType === "coach")) {
+        setErrorMessage(
+          "Akun Anda sudah memiliki profil pribadi. Silakan pilih entitas organisasi (Tim, Event Organizer, Komunitas, Venue, Kampus, atau Sekolah)."
+        );
         return;
       }
       setShowEntityConfirmModal(true);
@@ -400,6 +485,13 @@ export function DesktopCardWizard() {
 
     if (step === 3 && !displayName.trim()) {
       setErrorMessage("Nama tampilan wajib diisi.");
+      return;
+    }
+
+    if (step === 6 && needsAdminApproval && !orgTermsAccepted) {
+      setErrorMessage(
+        "Centang persetujuan Syarat & Ketentuan Organisasi, Instansi, EO, atau Venue terlebih dahulu."
+      );
       return;
     }
 
@@ -431,7 +523,18 @@ export function DesktopCardWizard() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [step, cropperOpen, issuedResult, entityType, isUnder18, guardianConsent, displayName]);
+  }, [
+    step,
+    cropperOpen,
+    issuedResult,
+    entityType,
+    isUnder18,
+    guardianConsent,
+    displayName,
+    orgTermsAccepted,
+    needsAdminApproval,
+    existingPersonalProfile,
+  ]);
 
   const getEntityCropperType = (): "avatar" | "logo" | "cover" => {
     if (entityType === "player" || entityType === "coach") return "avatar";
@@ -461,8 +564,9 @@ export function DesktopCardWizard() {
     game: entityType === "venue" ? attributes.venue_type || "Arena" : activeGame.name,
     role: attributes.role || undefined,
     avatarUrl:
-      avatarUrl && (previewMode === "owner" || !isUnder18 || privacy.fotoPublik)
-        ? avatarUrl
+      (avatarUrl || (entityType === "venue" ? coverUrl : "")) &&
+      (previewMode === "owner" || !isUnder18 || privacy.fotoPublik)
+        ? avatarUrl || (entityType === "venue" ? coverUrl : "")
         : undefined,
     venue:
       entityType === "venue"
@@ -678,10 +782,38 @@ export function DesktopCardWizard() {
                       : "Satu akun dapat memiliki 1 profil pribadi (Atlet/Pelatih) sekaligus mengelola profil organisasi."}
                   </p>
 
+                  {existingPersonalProfile && (
+                    <div className="mb-6 p-4 border-l-4 border-[#8A6208] bg-[#FAF9F5] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                      <div>
+                        <p className="font-bold text-[#111216]">
+                          Profil Pribadi Sudah Dimiliki ({existingPersonalProfile.displayName})
+                        </p>
+                        <p className="text-[#4E5260] mt-0.5 leading-relaxed">
+                          Anda sudah memiliki kartu pribadi. Lanjutkan dengan memilih peran
+                          organisasi (Tim, Event Organizer, Komunitas, Venue, Kampus, atau Sekolah)
+                          atau kelola kartu pribadi Anda.
+                        </p>
+                      </div>
+                      <Link
+                        href={`/me/card?profile=${existingPersonalProfile.id}`}
+                        className="shrink-0 min-h-[38px] px-3.5 py-2 rounded-lg bg-[#111216] text-[#FAF9F5] font-bold inline-flex items-center gap-1.5 hover:bg-[#D91147] transition-colors"
+                      >
+                        <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Buka Kartu Saya</span>
+                      </Link>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                     {visibleEntityChoices.map((entity) => {
-                      const isEnabled = isEntityTypeEnabled(entity.type);
-                      const isSelected = entityType === entity.type;
+                      const isPersonalChoice =
+                        entity.type === "player" || entity.type === "coach";
+                      const isAlreadyOwnedPersonal = Boolean(
+                        existingPersonalProfile && isPersonalChoice
+                      );
+                      const isEnabled =
+                        isEntityTypeEnabled(entity.type) && !isAlreadyOwnedPersonal;
+                      const isSelected = entityType === entity.type && isEnabled;
                       const Icon = entity.icon;
 
                       return (
@@ -694,12 +826,12 @@ export function DesktopCardWizard() {
                             }
                           }}
                           disabled={!isEnabled}
-                          className={`p-4 rounded-lg border text-left transition-all flex flex-col justify-between min-h-[116px] cursor-pointer ${
+                          className={`p-4 rounded-lg border text-left transition-all flex flex-col justify-between min-h-[116px] ${
                             !isEnabled
-                              ? "bg-[#EAE6DC]/60 border-[#111216]/10 opacity-50 cursor-not-allowed"
+                              ? "bg-[#EAE6DC]/60 border-[#111216]/12 opacity-65 cursor-not-allowed"
                               : isSelected
-                              ? "bg-[#111216] border-[#D91147] border-2 text-[#FAF9F5]"
-                              : "bg-[#FAF9F5] border-[#111216]/16 text-[#111216] hover:border-[#111216]"
+                              ? "bg-[#111216] border-[#D91147] border-2 text-[#FAF9F5] cursor-pointer"
+                              : "bg-[#FAF9F5] border-[#111216]/16 text-[#111216] hover:border-[#111216] cursor-pointer"
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2 mb-3">
@@ -712,7 +844,11 @@ export function DesktopCardWizard() {
                             >
                               <Icon className="w-4 h-4" />
                             </span>
-                            {isSelected ? (
+                            {isAlreadyOwnedPersonal ? (
+                              <span className="text-[10px] font-mono font-bold uppercase text-[#8A6208]">
+                                Sudah Dimiliki
+                              </span>
+                            ) : isSelected ? (
                               <span className="w-5 h-5 rounded-full bg-[#D91147] flex items-center justify-center text-white">
                                 <Check className="w-3 h-3 stroke-[3]" />
                               </span>
@@ -1008,60 +1144,99 @@ export function DesktopCardWizard() {
                     ke WebP tanpa metadata lokasi GPS.
                   </p>
 
-                  <div className="py-8 px-6 border-y border-[#111216]/14 bg-[#FAF9F5] flex flex-col sm:flex-row items-center gap-6 mb-5">
-                    <div className="relative shrink-0">
-                      {avatarUrl ? (
-                        <div className="w-28 h-36 rounded-lg overflow-hidden border-2 border-[#111216] relative group">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={avatarUrl}
-                            alt="Foto Profil"
-                            className="w-full h-full object-cover"
-                          />
+                  {(() => {
+                    const activeVisualUrl =
+                      entityType === "venue" ? coverUrl || avatarUrl : avatarUrl;
+                    return (
+                      <div className="py-8 px-6 border-y border-[#111216]/14 bg-[#FAF9F5] flex flex-col sm:flex-row items-center gap-6 mb-5">
+                        <div className="relative shrink-0">
+                          {activeVisualUrl ? (
+                            <div
+                              className={`${
+                                entityType === "venue" && coverUrl
+                                  ? "w-44 h-28"
+                                  : "w-28 h-36"
+                              } rounded-lg overflow-hidden border-2 border-[#111216] relative group`}
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={activeVisualUrl}
+                                alt={entityType === "venue" ? "Foto Venue" : "Foto Profil"}
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          ) : (
+                            <InitialsAvatar
+                              name={displayName}
+                              entityType={entityType}
+                              size="xl"
+                              isMinorProtected={isUnder18 && !privacy.fotoPublik}
+                            />
+                          )}
                         </div>
-                      ) : (
-                        <InitialsAvatar
-                          name={displayName}
-                          entityType={entityType}
-                          size="xl"
-                          isMinorProtected={isUnder18 && !privacy.fotoPublik}
-                        />
-                      )}
-                    </div>
 
-                    <div className="flex flex-col items-center sm:items-start text-center sm:text-left gap-3">
-                      <div className="text-sm font-bold text-[#111216]">
-                        {avatarUrl ? "Foto Siap Dipasang di Kartu" : "Belum Ada Foto Terpasang"}
-                      </div>
-                      <p className="text-xs text-[#4E5260] max-w-sm leading-relaxed">
-                        Gunakan potret jelas (atlet/pelatih) atau emblem berlatar bersih untuk
-                        organisasi. Anda tetap bisa melewati tahap ini dan menggantinya nanti.
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2.5 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCropperType(getEntityCropperType());
-                            setCropperOpen(true);
-                          }}
-                          className="min-h-[44px] px-5 py-2.5 rounded-lg bg-[#111216] hover:bg-[#D91147] text-[#FAF9F5] text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors cursor-pointer"
-                        >
-                          <Upload className="w-4 h-4" />
-                          <span>{avatarUrl ? "Ganti Foto" : "Unggah & Potong Foto"}</span>
-                        </button>
+                        <div className="flex flex-col items-center sm:items-start text-center sm:text-left gap-3">
+                          <div className="text-sm font-bold text-[#111216]">
+                            {activeVisualUrl
+                              ? entityType === "venue"
+                                ? "Foto Sampul / Logo Venue Siap Dipasang"
+                                : "Foto Siap Dipasang di Kartu"
+                              : "Belum Ada Foto Terpasang"}
+                          </div>
+                          <p className="text-xs text-[#4E5260] max-w-sm leading-relaxed">
+                            Gunakan potret jelas (atlet/pelatih), foto interior arena (venue), atau
+                            emblem berlatar bersih untuk organisasi. Anda tetap bisa melewati tahap
+                            ini dan mengunggah sampul serta foto profil kapan saja di Studio Profil.
+                          </p>
+                          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCropperType(getEntityCropperType());
+                                setCropperOpen(true);
+                              }}
+                              className="min-h-[44px] px-5 py-2.5 rounded-lg bg-[#111216] hover:bg-[#D91147] text-[#FAF9F5] text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-colors cursor-pointer"
+                            >
+                              <Upload className="w-4 h-4" />
+                              <span>
+                                {activeVisualUrl
+                                  ? "Ganti Foto"
+                                  : entityType === "venue"
+                                  ? "Unggah Foto Sampul Venue"
+                                  : "Unggah & Potong Foto"}
+                              </span>
+                            </button>
 
-                        {avatarUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setAvatarUrl("")}
-                            className="min-h-[44px] px-4 py-2 rounded-lg border border-[#111216]/20 hover:border-[#111216] text-xs font-semibold text-[#4E5260] hover:text-[#111216] transition-colors cursor-pointer"
-                          >
-                            Gunakan Inisial
-                          </button>
-                        )}
+                            {entityType === "venue" && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setCropperType("logo");
+                                  setCropperOpen(true);
+                                }}
+                                className="min-h-[44px] px-4 py-2 rounded-lg border border-[#111216]/25 hover:border-[#111216] text-xs font-bold text-[#111216] transition-colors cursor-pointer"
+                              >
+                                {avatarUrl ? "Ganti Logo Venue" : "Unggah Logo Venue"}
+                              </button>
+                            )}
+
+                            {activeVisualUrl && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setAvatarUrl("");
+                                  setCoverUrl("");
+                                }}
+                                className="min-h-[44px] px-4 py-2 rounded-lg border border-[#111216]/20 hover:border-[#111216] text-xs font-semibold text-[#4E5260] hover:text-[#111216] transition-colors cursor-pointer"
+                              >
+                                Gunakan Inisial
+                              </button>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
 
                   {isUnder18 && (
                     <div className="p-4 border-l-4 border-[#8A6208] bg-[#FAF9F5] flex items-start gap-3 text-xs text-[#4E5260]">
@@ -1281,13 +1456,67 @@ export function DesktopCardWizard() {
                         </div>
                         <div className="py-4 sm:pl-5">
                           <dt className="text-[11px] font-mono uppercase tracking-wider text-[#4E5260]">
-                            Status Verifikasi
+                            Status Penerbitan
                           </dt>
                           <dd className="text-sm font-bold text-[#4E5260] mt-1">
-                            Belum Terverifikasi (Siap Diajukan)
+                            {needsAdminApproval
+                              ? "Menunggu Persetujuan Admin ESPORT SUMBAR"
+                              : "Langsung Aktif (Siap Ajukan Verifikasi)"}
                           </dd>
                         </div>
                       </dl>
+
+                      {/* Mandatory S&K Organisasi / EO / Komunitas / Sekolah / Kampus / Venue */}
+                      {needsAdminApproval && (
+                        <div className="mt-6 p-5 border-l-4 border-[#D91147] bg-[#FAF9F5] flex flex-col gap-4">
+                          <div className="flex items-center gap-2 text-xs font-heading font-black uppercase tracking-wide text-[#B80D3B]">
+                            <FileCheck2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>
+                              Syarat &amp; Ketentuan Pendaftaran Organisasi / Instansi / EO / Venue
+                            </span>
+                          </div>
+                          <ul className="space-y-2 text-xs text-[#4E5260] list-disc pl-4 leading-relaxed">
+                            <li>
+                              <strong className="text-[#111216]">Keaslian Data Pengurus:</strong>{" "}
+                              Seluruh nama lembaga, alamat, dan penanggung jawab yang didaftarkan
+                              adalah benar dan dapat dipertanggungjawabkan.
+                            </li>
+                            <li>
+                              <strong className="text-[#111216]">Larangan Klaim Sepihak:</strong>{" "}
+                              Dilarang mendaftarkan nama sekolah, kampus, komunitas, warnet/venue,
+                              atau Event Organizer milik pihak lain tanpa mandat resmi.
+                            </li>
+                            <li>
+                              <strong className="text-[#111216]">
+                                Moderasi &amp; Penangguhan:
+                              </strong>{" "}
+                              Admin ESPORT SUMBAR berhak meminta dokumen tambahan, menolak, atau
+                              menangguhkan profil apabila ditemukan pemalsuan data atau pelanggaran.
+                            </li>
+                            <li>
+                              <strong className="text-[#111216]">
+                                Wajib Persetujuan Admin ESPORT SUMBAR:
+                              </strong>{" "}
+                              Profil kategori ini wajib melewati persetujuan Admin sebelum tampil di
+                              direktori publik, menerbitkan turnamen resmi EO, atau membuka sistem
+                              booking PC venue.
+                            </li>
+                          </ul>
+                          <label className="flex items-start gap-3 pt-2 border-t border-[#111216]/12 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={orgTermsAccepted}
+                              onChange={(e) => setOrgTermsAccepted(e.target.checked)}
+                              className="mt-0.5 w-4 h-4 rounded accent-[#D91147] shrink-0 cursor-pointer"
+                            />
+                            <span className="text-xs font-semibold text-[#111216] leading-relaxed">
+                              Saya menyatakan sebagai perwakilan resmi dan menyetujui seluruh Syarat
+                              &amp; Ketentuan Organisasi, Instansi, Event Organizer, dan Venue
+                              ESPORT SUMBAR (v6-org-2026).
+                            </span>
+                          </label>
+                        </div>
+                      )}
                     </>
                   ) : (
                     /* ======================================================= */
@@ -1301,16 +1530,42 @@ export function DesktopCardWizard() {
                           <div className="flex items-start justify-between gap-4">
                             <div>
                               <span className="font-mono text-[11px] font-bold uppercase tracking-widest text-[#D8A93A]">
-                                Terdaftar Resmi di Basis Data Sumbar
+                                {issuedResult.approvalStatus === "pending_approval"
+                                  ? "Menunggu Persetujuan Admin ESPORT SUMBAR"
+                                  : "Terdaftar Resmi di Basis Data Sumbar"}
                               </span>
                               <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#F7F6F2] mt-1">
-                                Kartu ESPORT ID Berhasil Diterbitkan
+                                {issuedResult.approvalStatus === "pending_approval"
+                                  ? "Pendaftaran Organisasi Diterima"
+                                  : "Kartu ESPORT ID Berhasil Diterbitkan"}
                               </h2>
                             </div>
-                            <span className="w-10 h-10 rounded-lg bg-[#2BB673]/20 text-[#2BB673] flex items-center justify-center shrink-0">
-                              <Check className="w-5 h-5" />
+                            <span
+                              className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${
+                                issuedResult.approvalStatus === "pending_approval"
+                                  ? "bg-[#D8A93A]/20 text-[#D8A93A]"
+                                  : "bg-[#2BB673]/20 text-[#2BB673]"
+                              }`}
+                            >
+                              {issuedResult.approvalStatus === "pending_approval" ? (
+                                <Clock className="w-5 h-5" />
+                              ) : (
+                                <Check className="w-5 h-5" />
+                              )}
                             </span>
                           </div>
+
+                          {issuedResult.approvalStatus === "pending_approval" && (
+                            <div className="p-3.5 border-l-4 border-[#D8A93A] bg-[#14161D] text-xs text-[#E5E7EB] leading-relaxed">
+                              <strong className="text-[#D8A93A] block mb-0.5">
+                                Status: Menunggu Persetujuan Admin ESPORT SUMBAR
+                              </strong>
+                              Tim Admin akan meninjau pendaftaran Anda sebelum profil tampil di
+                              direktori publik, dapat membuat turnamen EO, atau menerima booking PC
+                              venue. Sementara itu, Anda sudah dapat melengkapi foto sampul, media
+                              sosial, dan zona fasilitas dari akun Anda.
+                            </div>
+                          )}
 
                           <div className="pt-4 border-t border-white/12 flex flex-wrap items-center justify-between gap-3">
                             <div>
@@ -1321,7 +1576,7 @@ export function DesktopCardWizard() {
                                 {issuedResult.esportId}
                               </span>
                             </div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <button
                                 type="button"
                                 onClick={handleCopyEsportId}
@@ -1340,7 +1595,14 @@ export function DesktopCardWizard() {
                                 )}
                               </button>
                               <Link
-                                href="/me/card"
+                                href={`/me/edit?profile=${issuedResult.profileId}`}
+                                className="min-h-[40px] px-3.5 rounded-lg border border-white/24 hover:bg-white hover:text-[#0B0C10] text-xs font-bold text-[#F7F6F2] inline-flex items-center gap-1.5 transition-colors"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                <span>Studio Sampul &amp; Profil</span>
+                              </Link>
+                              <Link
+                                href={`/me/card?profile=${issuedResult.profileId}`}
                                 className="min-h-[40px] px-4 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-1.5"
                               >
                                 <CreditCard className="w-3.5 h-3.5" />
@@ -1360,8 +1622,8 @@ export function DesktopCardWizard() {
                           Langkah Selanjutnya
                         </h3>
                         <p className="text-xs sm:text-sm text-[#4E5260] mt-1 mb-5">
-                          Lengkapi tiga tahapan berikut untuk membuka Segel Emas Verifikasi, roster
-                          terhubung, dan akses penuh kompetisi resmi Sumatera Barat.
+                          Lengkapi tahapan berikut untuk mempercantik profil, membuka Segel Emas
+                          Verifikasi, dan mengaktifkan ekosistem resmi Sumatera Barat.
                         </p>
 
                         <ol className="border-y border-[#111216]/16 divide-y divide-[#111216]/14">
@@ -1383,7 +1645,7 @@ export function DesktopCardWizard() {
                               </div>
                             </div>
                             <Link
-                              href="/me/verification"
+                              href={`/me/verification?profile=${issuedResult.profileId}`}
                               className="min-h-[42px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0"
                             >
                               <span>Ajukan Verifikasi</span>
@@ -1409,7 +1671,7 @@ export function DesktopCardWizard() {
                               </div>
                             </div>
                             <Link
-                              href="/me/ecosystem"
+                              href={`/me/ecosystem?profile=${issuedResult.profileId}`}
                               className="min-h-[42px] px-4 py-2 rounded-lg border border-[#111216]/28 hover:bg-[#111216] hover:text-[#FAF9F5] text-[#111216] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
                             >
                               <span>Hubungkan Ekosistem</span>
@@ -1417,7 +1679,7 @@ export function DesktopCardWizard() {
                             </Link>
                           </li>
 
-                          {/* Step 3: Tournaments or EO Workspace */}
+                          {/* Step 3: EO / Venue / Tournaments */}
                           <li className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                             <div className="flex items-start gap-3.5">
                               <span className="font-mono text-xs font-bold text-[#FAF9F5] bg-[#111216] w-7 h-7 rounded-md inline-flex items-center justify-center shrink-0">
@@ -1425,26 +1687,44 @@ export function DesktopCardWizard() {
                               </span>
                               <div>
                                 <div className="text-sm font-bold text-[#111216] flex items-center gap-2">
-                                  <Trophy className="w-4 h-4 text-[#8A6208]" />
+                                  {entityType === "venue" ? (
+                                    <Monitor className="w-4 h-4 text-[#B80D3B]" />
+                                  ) : (
+                                    <Trophy className="w-4 h-4 text-[#8A6208]" />
+                                  )}
                                   <span>
                                     {entityType === "organizer"
                                       ? "Buka Workspace EO & Buat Turnamen"
+                                      : entityType === "venue"
+                                      ? "Atur Zona PC, Tarif & Booking Venue"
                                       : "Lihat Turnamen & Naikkan Rating OVR"}
                                   </span>
                                 </div>
                                 <p className="text-xs text-[#4E5260] mt-0.5 leading-relaxed">
                                   {entityType === "organizer"
                                     ? "Kelola klasifikasi turnamen, buka pendaftaran tim atau solo, dan input hasil resmi."
+                                    : entityType === "venue"
+                                    ? "Tambahkan zona Reguler PC, VIP Arena, atau Bootcamp Room beserta tarif per jam untuk menerima booking gamer."
                                     : "Ikuti turnamen terbuka se-Sumatera Barat untuk mengumpulkan ESBR Points dan menaikkan peringkat."}
                                 </p>
                               </div>
                             </div>
                             <Link
-                              href={entityType === "organizer" ? "/me/organizer" : "/tournaments"}
+                              href={
+                                entityType === "organizer"
+                                  ? "/me/organizer"
+                                  : entityType === "venue"
+                                  ? `/me/venue?venue=${issuedResult.profileId}`
+                                  : "/tournaments"
+                              }
                               className="min-h-[42px] px-4 py-2 rounded-lg border border-[#111216]/28 hover:bg-[#111216] hover:text-[#FAF9F5] text-[#111216] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
                             >
                               <span>
-                                {entityType === "organizer" ? "Buka EO Workspace" : "Lihat Turnamen"}
+                                {entityType === "organizer"
+                                  ? "Buka EO Workspace"
+                                  : entityType === "venue"
+                                  ? "Kelola Venue & PC"
+                                  : "Lihat Turnamen"}
                               </span>
                               <ArrowRight className="w-3.5 h-3.5" />
                             </Link>
@@ -1477,15 +1757,19 @@ export function DesktopCardWizard() {
               <button
                 type="button"
                 onClick={handleNext}
-                disabled={isFinishing}
-                className="min-h-[46px] px-7 py-3 rounded-lg font-heading font-bold text-sm tracking-wider uppercase transition-all active:scale-[0.985] flex items-center gap-2 disabled:opacity-50 bg-[#D91147] hover:bg-[#B80D3B] text-white cursor-pointer"
+                disabled={isFinishing || (step === 6 && needsAdminApproval && !orgTermsAccepted)}
+                className="min-h-[46px] px-7 py-3 rounded-lg font-heading font-bold text-sm tracking-wider uppercase transition-all active:scale-[0.985] flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed bg-[#D91147] hover:bg-[#B80D3B] text-white cursor-pointer"
               >
                 {isFinishing ? (
                   <span>Menerbitkan Kartu...</span>
                 ) : step === 6 ? (
                   <>
                     <Sparkles className="w-4 h-4" />
-                    <span>Buat Profil &amp; Terbitkan Kartu</span>
+                    <span>
+                      {needsAdminApproval
+                        ? "Ajukan Pendaftaran Organisasi"
+                        : "Buat Profil & Terbitkan Kartu"}
+                    </span>
                   </>
                 ) : (
                   <>

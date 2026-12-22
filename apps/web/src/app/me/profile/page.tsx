@@ -1,12 +1,13 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { getProfileByAccountId } from "@/lib/services/core/profile";
 
 export const instant = false;
 
 /**
- * Smart redirector untuk navigasi "Profil Saya" (SPEC 2.4).
- * Mengarahkan pengguna langsung ke profil terdaftarnya sendiri via Profile Service,
+ * Smart redirector untuk navigasi "Profil Saya".
+ * Mengarahkan pengguna langsung ke studio edit profil miliknya,
  * atau ke wizard pendaftaran jika belum memiliki profil.
  */
 export default async function MyProfileRedirectPage() {
@@ -17,13 +18,15 @@ export default async function MyProfileRedirectPage() {
     redirect("/login?redirect=/me/profile");
   }
 
-  // Cari profil yang dimiliki akun ini via layanan core profile
-  const profile = await getProfileByAccountId(authData.user.id);
+  const managed = await getManagedProfilesForAccount(authData.user.id);
+  if (managed.length > 0) {
+    redirect("/me/edit");
+  }
 
+  const profile = await getProfileByAccountId(authData.user.id);
   if (profile) {
     redirect("/me/edit");
   }
 
-  // Jika belum punya profil sama sekali, arahkan untuk buat kartu pertama via alur onboarding terpadu
   redirect("/onboarding");
 }

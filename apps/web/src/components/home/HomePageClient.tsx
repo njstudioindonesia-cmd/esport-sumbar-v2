@@ -8,14 +8,16 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { EsportCard } from "@/components/card/EsportCard";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
-import { AccessibleBannerSlider } from "@/components/banner/AccessibleBannerSlider";
-import { RevealBlock, RegionalMarqueeTicker } from "@/components/motion/EditorialMotion";
+import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { SponsorLogoStrip } from "@/components/ads/SponsorLogoStrip";
+import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { TOURNAMENT_TIER_CONFIG } from "@esport-sumbar/domain";
 import type { PlatformStats } from "@/lib/services/stats";
 import type { PublicArticle } from "@/lib/services/news";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import type { Banner, ContentBlock } from "@esport-sumbar/contracts";
+import type { AdBannerItem, SponsorLogoItem } from "@/lib/services/ads";
 import type { TournamentSummary } from "@/lib/services/tournaments";
 import type { LeaderboardEntry } from "@/lib/services/ratings";
 
@@ -23,6 +25,9 @@ interface HomePageClientProps {
   stats: PlatformStats;
   articles: PublicArticle[];
   profiles: UnifiedProfileDetail[];
+  sponsors?: SponsorLogoItem[];
+  premiumAds?: AdBannerItem[];
+  standardAds?: AdBannerItem[];
   topBanners?: Banner[];
   middleBanners?: Banner[];
   heroBlock?: ContentBlock | null;
@@ -30,24 +35,6 @@ interface HomePageClientProps {
   tournaments?: TournamentSummary[];
   topRatedPlayers?: LeaderboardEntry[];
 }
-
-const SUMBAR_TICKER_ITEMS = [
-  "KOTA PADANG",
-  "BUKITTINGGI",
-  "PAYAKUMBUH",
-  "SOLOK",
-  "PADANG PANJANG",
-  "PARIAMAN",
-  "SAWAHLUNTO",
-  "AGAM",
-  "TANAH DATAR",
-  "PESISIR SELATAN",
-  "DHARMASRAYA",
-  "LIMA PULUH KOTA",
-  "SIJUNJUNG",
-  "PASAMAN",
-  "KEPULAUAN MENTAWAI",
-];
 
 interface JourneyStepSpec {
   num: string;
@@ -323,8 +310,9 @@ export function HomePageClient({
   stats,
   articles,
   profiles,
-  topBanners = [],
-  middleBanners = [],
+  sponsors = [],
+  premiumAds = [],
+  standardAds = [],
   heroBlock,
   initialMyProfile,
   tournaments = [],
@@ -374,14 +362,6 @@ export function HomePageClient({
   return (
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans overflow-x-clip">
       <Navbar />
-
-      {topBanners.length > 0 && (
-        <div className="bg-[#0B0C10] border-b border-white/10">
-          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4">
-            <AccessibleBannerSlider banners={topBanners as any} />
-          </div>
-        </div>
-      )}
 
       <main className="flex-1 pb-16 lg:pb-0">
         {/* ================================================================ */}
@@ -532,9 +512,23 @@ export function HomePageClient({
         </section>
 
         {/* ================================================================ */}
-        {/* REGIONAL KINETIC TICKER (19 Kab/Kota Sumbar, Pausable CSS)       */}
+        {/* ADMIN-CURATED PARTNER & SPONSOR LOGO STRIP                       */}
         {/* ================================================================ */}
-        <RegionalMarqueeTicker items={SUMBAR_TICKER_ITEMS} tone="dark" />
+        <SponsorLogoStrip sponsors={sponsors} />
+
+        {/* PREMIUM PRIME AD SLOT (Collapses cleanly to 0px when no published ad) */}
+        {premiumAds.length > 0 && (
+          <div className="bg-[#0B0C10] border-b border-white/10">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+              <AdBannerSlot
+                ads={premiumAds}
+                tier="premium"
+                placementSlot="home_premium_prime"
+                tone="dark"
+              />
+            </div>
+          </div>
+        )}
 
         {/* ================================================================ */}
         {/* BAND 2: WARM EDITORIAL STONE (#F3F0E8)                           */}
@@ -968,10 +962,16 @@ export function HomePageClient({
           </div>
         </section>
 
-        {middleBanners.length > 0 && (
+        {/* STANDARD MID-PAGE AD SLOT (Collapses cleanly when empty) */}
+        {standardAds.length > 0 && (
           <div className="bg-[#0B0C10] border-b border-white/10">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-              <AccessibleBannerSlider banners={middleBanners as any} />
+              <AdBannerSlot
+                ads={standardAds}
+                tier="standard"
+                placementSlot="home_standard_mid"
+                tone="dark"
+              />
             </div>
           </div>
         )}

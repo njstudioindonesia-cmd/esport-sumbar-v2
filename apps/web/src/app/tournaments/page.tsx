@@ -2,6 +2,8 @@ import React from "react";
 import type { Metadata } from "next";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
+import { getActiveAdsByPlacement } from "@/lib/services/ads";
 import { listPublicTournaments } from "@/lib/services/tournaments";
 import { createClient } from "@/lib/supabase/server";
 import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
@@ -14,7 +16,10 @@ export const metadata: Metadata = {
 };
 
 export default async function TournamentsPage() {
-  const tournaments = await listPublicTournaments({ limit: 50 });
+  const [tournaments, premiumAds] = await Promise.all([
+    listPublicTournaments({ limit: 50 }),
+    getActiveAdsByPlacement(["tournaments_premium_top"]),
+  ]);
 
   let hasOrganizerProfile = false;
   try {
@@ -32,6 +37,18 @@ export default async function TournamentsPage() {
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans overflow-x-clip">
       <Navbar />
       <main className="flex-1 w-full pb-16 lg:pb-0">
+        {premiumAds.length > 0 && (
+          <div className="w-full bg-[#0B0C10] border-b border-white/10">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
+              <AdBannerSlot
+                ads={premiumAds}
+                tier="premium"
+                placementSlot="tournaments_premium_top"
+                tone="dark"
+              />
+            </div>
+          </div>
+        )}
         <TournamentsHubClient
           tournaments={tournaments}
           hasOrganizerProfile={hasOrganizerProfile}

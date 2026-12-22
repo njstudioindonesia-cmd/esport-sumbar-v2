@@ -19,9 +19,11 @@ export function getAllowedOrigins(): string[] {
     }
   }
 
-  // Tambahkan origin localhost untuk mode pengembangan/testing lokal
-  origins.push("http://localhost:3000");
-  origins.push("http://127.0.0.1:3000");
+  // Tambahkan origin localhost hanya untuk mode pengembangan/testing lokal
+  if (process.env.NODE_ENV !== "production") {
+    origins.push("http://localhost:3000");
+    origins.push("http://127.0.0.1:3000");
+  }
 
   if (process.env.ADDITIONAL_ALLOWED_ORIGINS) {
     const extras = process.env.ADDITIONAL_ALLOWED_ORIGINS.split(",").map((o) => o.trim());

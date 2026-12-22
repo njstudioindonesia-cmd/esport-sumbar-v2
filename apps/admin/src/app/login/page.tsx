@@ -4,6 +4,7 @@ import React, { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck, Lock, Mail, AlertTriangle, Loader2 } from "lucide-react";
 import { adminSignInAction } from "@/app/actions/auth";
+import { sanitizeInternalPath } from "@/lib/security/hardening";
 
 function AdminLoginForm() {
   const router = useRouter();
@@ -31,8 +32,7 @@ function AdminLoginForm() {
         return;
       }
 
-      const nextPath = searchParams.get("redirectTo");
-      const safeNext = nextPath && nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
+      const safeNext = sanitizeInternalPath(searchParams.get("redirectTo"), "/");
       router.replace(safeNext);
       router.refresh();
     } catch {

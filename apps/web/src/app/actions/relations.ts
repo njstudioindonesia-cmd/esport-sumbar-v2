@@ -8,7 +8,7 @@ import {
   getProfileManagerRole,
 } from "@/lib/services/managed-profiles";
 import { getTargetQuotaForRule } from "@/lib/services/relations";
-import { recalculateTeamRating } from "@/lib/services/ratings";
+import { recalculateCoachRating, recalculateTeamRating } from "@/lib/services/ratings";
 
 export interface RequestRelationInput {
   targetProfileId: string;
@@ -674,11 +674,21 @@ export async function endRelationAction(
     });
 
     revalidateRelationPaths(relation.source as any, relation.target as any);
-    if ((relation.source as any)?.entity_type === "team") {
+    const srcEntity = relation.source as any;
+    const tgtEntity = relation.target as any;
+    if (srcEntity?.entity_type === "team") {
       await recalculateTeamRating(relation.source_profile_id);
     }
-    if ((relation.target as any)?.entity_type === "team") {
+    if (tgtEntity?.entity_type === "team") {
       await recalculateTeamRating(relation.target_profile_id);
+    }
+    if (relation.relation_type === "pelatih") {
+      if (srcEntity?.entity_type === "coach") {
+        await recalculateCoachRating(relation.source_profile_id);
+      }
+      if (tgtEntity?.entity_type === "coach") {
+        await recalculateCoachRating(relation.target_profile_id);
+      }
     }
     return {
       success: true,
@@ -705,7 +715,7 @@ export async function cancelRelationAction(relationId: string): Promise<Relation
     const { data: relation } = await admin
       .from("entity_relations")
       .select(`
-        id, status, source_profile_id, target_profile_id, metadata_jsonb,
+        id, status, relation_type, source_profile_id, target_profile_id, metadata_jsonb,
         source:profiles!entity_relations_source_profile_id_fkey(entity_type, slug),
         target:profiles!entity_relations_target_profile_id_fkey(entity_type, slug)
       `)
@@ -735,11 +745,21 @@ export async function cancelRelationAction(relationId: string): Promise<Relation
       .eq("id", relationId);
 
     revalidateRelationPaths(relation.source as any, relation.target as any);
-    if ((relation.source as any)?.entity_type === "team") {
+    const srcEntity = relation.source as any;
+    const tgtEntity = relation.target as any;
+    if (srcEntity?.entity_type === "team") {
       await recalculateTeamRating(relation.source_profile_id);
     }
-    if ((relation.target as any)?.entity_type === "team") {
+    if (tgtEntity?.entity_type === "team") {
       await recalculateTeamRating(relation.target_profile_id);
+    }
+    if (relation.relation_type === "pelatih") {
+      if (srcEntity?.entity_type === "coach") {
+        await recalculateCoachRating(relation.source_profile_id);
+      }
+      if (tgtEntity?.entity_type === "coach") {
+        await recalculateCoachRating(relation.target_profile_id);
+      }
     }
     return { success: true, message: "Pengajuan berhasil dibatalkan." };
   } catch (err: any) {

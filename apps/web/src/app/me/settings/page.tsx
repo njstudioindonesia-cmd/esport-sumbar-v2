@@ -1,10 +1,11 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { getProfileByAccountId } from "@/lib/services/core/profile";
 
 /**
- * Pengalihan Arsitektur W1: Profil Terpadu
- * Mengalihkan /me/settings langsung ke pengaturan pada profil terpadu.
+ * Pengalihan Arsitektur V6: Pengaturan Privasi & Profil
+ * Mengalihkan /me/settings langsung ke pengaturan privasi profil aktif.
  */
 export default async function MySettingsPage() {
   const supabase = await createClient();
@@ -14,11 +15,15 @@ export default async function MySettingsPage() {
     redirect("/login?redirect=/me/settings");
   }
 
-  const profile = await getProfileByAccountId(authData.user.id);
-
-  if (!profile || !profile.slug) {
-    redirect("/onboarding");
+  const managed = await getManagedProfilesForAccount(authData.user.id);
+  if (managed.length > 0) {
+    redirect(`/me/privacy?profile=${managed[0].id}`);
   }
 
-  redirect(`/${profile.entityType}/${profile.slug}?action=privacy`);
+  const profile = await getProfileByAccountId(authData.user.id);
+  if (profile) {
+    redirect(`/me/privacy?profile=${profile.id}`);
+  }
+
+  redirect("/onboarding");
 }

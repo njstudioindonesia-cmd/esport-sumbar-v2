@@ -7,17 +7,20 @@ export async function GET(request: NextRequest) {
     const category = searchParams.get("category") || undefined;
     const regionId = searchParams.get("region_id") || undefined;
     const primaryGameId = searchParams.get("game_id") || undefined;
-    const statusParam = searchParams.get("status") || "published";
     const tag = searchParams.get("tag") || undefined;
     const q = searchParams.get("q") || undefined;
-    const page = parseInt(searchParams.get("page") || "1", 10);
-    const limit = parseInt(searchParams.get("limit") || "20", 10);
 
+    const rawPage = Number.parseInt(searchParams.get("page") || "1", 10);
+    const rawLimit = Number.parseInt(searchParams.get("limit") || "20", 10);
+    const page = Number.isFinite(rawPage) ? Math.min(Math.max(rawPage, 1), 500) : 1;
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 20;
+
+    // Public content API strictly enforces published status only (fixes M-08)
     const result = await searchArticles({
       category: category as any,
       regionId: regionId as any,
       primaryGameId,
-      status: statusParam as any,
+      status: "published",
       tag,
       q,
       page,

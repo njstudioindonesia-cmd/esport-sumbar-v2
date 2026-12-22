@@ -2,6 +2,12 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { validateImageMagicBytes } from "@/lib/security/magic-bytes";
+import {
+  detectSafeEvidenceMime,
+  isValidUuid,
+  checkSlidingRateLimit,
+} from "@/lib/security/hardening";
+import { getProfileManagerRole } from "@/lib/services/managed-profiles";
 import { revalidatePath } from "next/cache";
 import { FLAGS } from "@/lib/config/flags";
 import {
@@ -461,7 +467,7 @@ export async function uploadEvidenceAction(formData: FormData): Promise<{
       };
     }
 
-    // 3. Verifikasi Autentikasi
+    // 3. Verifikasi Autentikasi & Rate Limit
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
     const accountId = authData?.user?.id;
@@ -470,18 +476,58 @@ export async function uploadEvidenceAction(formData: FormData): Promise<{
       return { success: false, error: "Akses ditolak: Anda harus masuk ke akun Anda." };
     }
 
-    // 4. Susun Path Penyimpanan Privat: {account_id}/{profile_id}/{uuid}.{ext}
-    const fileUuid = crypto.randomUUID();
-    const storagePath = `${accountId}/${profileId}/${fileUuid}.${ext}`;
+    const rate = checkSlidingRateLimit(`upload-evidence:${accountId}`, 15, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return { success: false, error: "Terlalu banyak unggahan berkas. Coba lagi beberapa menit lagi." };
+    }
+
+    // Validasi profileId anti path-traversal + verifikasi kepemilikan
+    const safeProfileSegment =
+      profileId === "draft"
+        ? "draft"
+        : isValidUuid(profileId)
+        ? profileId
+        : null;
+    if (!safeProfileSegment) {
+      return { success: false, error: "Identitas profil tidak valid." };
+    }
+    if (safeProfileSegment !== "draft") {
+      const managerRole = await getProfileManagerRole(accountId, safeProfileSegment);
+      if (!managerRole) {
+        return { success: false, error: "Anda tidak memiliki izin mengunggah bukti untuk profil ini." };
+      }
+    }
 
     const arrayBuffer = await file.arrayBuffer();
     const buffer = new Uint8Array(arrayBuffer);
+
+    // Validasi magic-bytes biner (cegah MIME spoofing / SVG XSS / file berbahaya)
+    const detectedMime = detectSafeEvidenceMime(buffer);
+    if (!detectedMime) {
+      return {
+        success: false,
+        error: "Signature berkas tidak valid. Hanya JPG, PNG, WebP, atau PDF asli yang diizinkan.",
+      };
+    }
+
+    const safeExt =
+      detectedMime === "application/pdf"
+        ? "pdf"
+        : detectedMime === "image/png"
+        ? "png"
+        : detectedMime === "image/webp"
+        ? "webp"
+        : "jpg";
+
+    // 4. Susun Path Penyimpanan Privat: {account_id}/{profile_id}/{uuid}.{ext}
+    const fileUuid = crypto.randomUUID();
+    const storagePath = `${accountId}/${safeProfileSegment}/${fileUuid}.${safeExt}`;
 
     // 5. Unggah ke Bucket Privat 'evidence'
     const { error: uploadError } = await supabase.storage
       .from("evidence")
       .upload(storagePath, buffer, {
-        contentType: file.type || (ext === "pdf" ? "application/pdf" : "image/webp"),
+        contentType: detectedMime,
         upsert: false,
       });
 
@@ -569,11 +615,16 @@ export async function deleteProfileMediaAction(profileId: string): Promise<{ suc
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
 
-    if (!authData?.user?.id || !profileId) {
+    if (!authData?.user?.id || !isValidUuid(profileId)) {
       return { success: false };
     }
 
     const accountId = authData.user.id;
+    // Fix C-06 IDOR: Verifikasi bahwa pemanggil benar-benar pemilik profil
+    const role = await getProfileManagerRole(accountId, profileId);
+    if (role !== "owner") {
+      return { success: false };
+    }
 
     if (FLAGS.USE_MEDIA_SERVICE) {
       await handleProfileDeletedEvent({ profileId, accountId });

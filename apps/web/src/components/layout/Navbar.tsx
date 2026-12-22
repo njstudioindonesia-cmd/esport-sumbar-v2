@@ -17,6 +17,10 @@ import {
   ChevronRight,
   MapPin,
   BookOpen,
+  Monitor,
+  CalendarCheck,
+  CreditCard,
+  Edit3,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand";
 import { CommandPalette } from "@/components/shared/CommandPalette";
@@ -168,10 +172,10 @@ export function Navbar() {
             </button>
 
             <Link
-              href={currentUser ? "/me/organizer" : "/register"}
+              href={currentUser ? "/me/card" : "/register"}
               className="min-h-[40px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-extrabold tracking-wide inline-flex items-center transition-colors active:scale-[0.985]"
             >
-              <span>{currentUser ? "Buat Turnamen" : "Buat ESPORT ID"}</span>
+              <span>{currentUser ? "Profil Saya" : "Buat ESPORT ID"}</span>
             </Link>
 
             {currentUser ? (
@@ -242,6 +246,14 @@ export function Navbar() {
 
           <div className="flex flex-col divide-y divide-white/10 py-3">
             {[
+              ...(currentUser
+                ? [
+                    { href: "/me/card", label: "Profil & Kartu Saya", icon: CreditCard },
+                    { href: "/me/edit", label: "Edit Profil & Sampul", icon: Edit3 },
+                    { href: "/me/bookings", label: "Riwayat Booking Saya", icon: CalendarCheck },
+                    { href: "/me/venue", label: "Kelola Booking Venue", icon: Monitor },
+                  ]
+                : []),
               { href: "/me/organizer", label: "Workspace Event Organizer", icon: Trophy },
               { href: "/me/ecosystem", label: "Hub Ekosistem & Co-Manager", icon: Network },
               { href: "/rating-rules", label: "Ketentuan & Formula Rating ESBR", icon: BookOpen },
@@ -271,11 +283,11 @@ export function Navbar() {
           <div className="mt-auto pt-5 border-t border-white/12 flex flex-col gap-3">
             {currentUser ? (
               <Link
-                href="/me/ecosystem"
+                href="/me/card"
                 onClick={() => setMobileMenuOpen(false)}
                 className="btn-v5-primary w-full text-sm"
               >
-                Buka Workspace Saya
+                Buka Profil &amp; Kartu Saya
               </Link>
             ) : (
               <>

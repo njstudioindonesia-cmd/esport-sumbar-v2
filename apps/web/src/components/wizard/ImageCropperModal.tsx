@@ -245,7 +245,8 @@ export function ImageCropperModal({
               type="button"
               onClick={onClose}
               disabled={isProcessing}
-              className="p-1.5 rounded-full hover:bg-white/10 text-white/60 hover:text-white transition-colors"
+              aria-label="Tutup dialog potong foto"
+              className="p-1.5 rounded-full hover:bg-white/10 text-white/60 hover:text-white transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -276,7 +277,7 @@ export function ImageCropperModal({
                   Pilih Foto atau Tarik ke Sini
                 </span>
                 <span className="text-xs text-white/40 mb-4 max-w-xs">
-                  Format JPG, PNG, WebP (Maks. 8 MB). Akan dikompresi otomatis $\le 2$ MB.
+                  Format JPG, PNG, WebP (Maks. 8 MB). Akan dikompresi otomatis maksimal 2 MB.
                 </span>
 
                 {/* Tombol Kamera (Mobile) & Galeri */}

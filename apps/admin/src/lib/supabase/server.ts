@@ -8,10 +8,15 @@ import type { Database } from "./database.types";
  * Bypasses RLS safely inside trusted admin server actions.
  */
 export function createAdminClient() {
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || "https://placeholder-esport-sumbar.supabase.co";
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!supabaseUrl) {
+    throw new Error("NEXT_PUBLIC_SUPABASE_URL belum dikonfigurasi pada environment server.");
+  }
   if (!serviceKey) {
-    throw new Error("SUPABASE_SERVICE_ROLE_KEY or NEXT_PUBLIC_SUPABASE_ANON_KEY is not defined in environment");
+    throw new Error(
+      "SUPABASE_SERVICE_ROLE_KEY wajib dikonfigurasi untuk createAdminClient() dan tidak boleh fallback ke anon key."
+    );
   }
 
   return createSupabaseClient<Database>(supabaseUrl, serviceKey, {

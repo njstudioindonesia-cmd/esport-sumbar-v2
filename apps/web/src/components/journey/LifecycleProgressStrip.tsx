@@ -15,33 +15,43 @@ interface LifecycleProgressStripProps {
 const STAGES = [
   {
     num: "01",
-    label: "Kartu ESPORT ID",
+    label: "Kartu & Edit Profil",
     href: "/me/card",
-    match: (p: string) => p.startsWith("/me/card") || p.startsWith("/me/edit") || p.startsWith("/me/profile"),
+    match: (p: string) =>
+      p.startsWith("/me/card") ||
+      p.startsWith("/me/edit") ||
+      p.startsWith("/me/profile") ||
+      p.startsWith("/me/privacy"),
   },
   {
     num: "02",
-    label: "Verifikasi 1 Pintu",
+    label: "Verifikasi",
     href: "/me/verification",
     match: (p: string) => p.startsWith("/me/verification"),
   },
   {
     num: "03",
-    label: "Ekosistem & Roster",
+    label: "Ekosistem",
     href: "/me/ecosystem",
     match: (p: string) => p.startsWith("/me/ecosystem") || p.startsWith("/me/memberships"),
   },
   {
     num: "04",
-    label: "Turnamen & EO",
+    label: "Turnamen EO",
     href: "/me/organizer",
     match: (p: string) => p.startsWith("/me/organizer") || p.startsWith("/tournaments"),
+  },
+  {
+    num: "05",
+    label: "Booking Venue",
+    href: "/me/bookings",
+    match: (p: string) => p.startsWith("/me/bookings") || p.startsWith("/me/venue"),
   },
 ];
 
 /**
- * Structured 4-stage wayfinding strip for signed-in /me/* workspace pages.
- * Eliminates disconnected pages by keeping the user's career progression clear.
+ * Structured 5-stage wayfinding strip for signed-in /me/* workspace pages.
+ * Keeps Profile Studio, Verification, Ecosystem, EO Tournaments, and Venue Bookings connected.
  */
 export function LifecycleProgressStrip({
   hasProfile = true,
@@ -57,8 +67,8 @@ export function LifecycleProgressStrip({
     : !isVerified
     ? { label: "Ajukan Verifikasi", href: "/me/verification" }
     : !hasRelations
-    ? { label: "Hubungkan Tim / Komunitas", href: "/me/ecosystem" }
-    : { label: "Ikut atau Buat Turnamen", href: "/tournaments" };
+    ? { label: "Hubungkan Ekosistem", href: "/me/ecosystem" }
+    : { label: "Edit Sampul & Medsos", href: "/me/edit" };
 
   return (
     <nav

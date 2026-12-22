@@ -114,8 +114,16 @@ export async function middleware(request: NextRequest) {
         ? "https://admin-staging.esportsumbar.com"
         : "https://urangdalamesportsumbar.vercel.app");
 
-    const subPath = path.replace(/^\/admin/, "") || "/";
-    const targetUrl = new URL(subPath, adminBaseUrl);
+    const rawSubPath = path.replace(/^\/admin/, "") || "/";
+    const safeSubPath =
+      rawSubPath.startsWith("/") && !rawSubPath.startsWith("//") && !rawSubPath.includes("\\")
+        ? rawSubPath
+        : "/";
+    const baseAdminOrigin = new URL(adminBaseUrl).origin;
+    const targetUrl = new URL(safeSubPath, baseAdminOrigin);
+    if (targetUrl.origin !== baseAdminOrigin) {
+      return NextResponse.redirect(baseAdminOrigin, 301);
+    }
     request.nextUrl.searchParams.forEach((val, key) => {
       targetUrl.searchParams.set(key, val);
     });

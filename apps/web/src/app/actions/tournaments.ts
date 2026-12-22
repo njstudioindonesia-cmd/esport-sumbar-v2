@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { getProfileManagerRole } from "@/lib/services/managed-profiles";
+import { isValidUuid, sanitizeSafeUrl } from "@/lib/security/hardening";
 import {
   TOURNAMENT_TIER_CONFIG,
   type OptionalPlayerMatchStats,
@@ -57,12 +58,32 @@ export interface CreateTournamentInput {
 }
 
 async function verifyOrganizerAuthority(accountId: string, organizerProfileId: string) {
+  if (!isValidUuid(organizerProfileId)) {
+    return { allowed: false, error: "ID profil Event Organizer tidak valid." };
+  }
+
   const admin = createAdminClient() as any;
-  const { data: orgProfile } = await admin
+  let orgProfile: any = null;
+
+  const primary = await admin
     .from("profiles")
-    .select("id, account_id, entity_type, verification_status, display_name")
+    .select("id, account_id, entity_type, verification_status, approval_status, display_name")
     .eq("id", organizerProfileId)
     .maybeSingle();
+
+  if (!primary.error) {
+    orgProfile = primary.data;
+  } else if (
+    primary.error.code === "42703" ||
+    String(primary.error.message || "").toLowerCase().includes("approval_status")
+  ) {
+    const legacy = await admin
+      .from("profiles")
+      .select("id, account_id, entity_type, verification_status, display_name")
+      .eq("id", organizerProfileId)
+      .maybeSingle();
+    orgProfile = legacy.data ? { ...legacy.data, approval_status: "approved" } : null;
+  }
 
   if (!orgProfile) {
     return { allowed: false, error: "Profil Event Organizer tidak ditemukan." };
@@ -84,6 +105,26 @@ async function verifyOrganizerAuthority(accountId: string, organizerProfileId: s
   }
 
   return { allowed: true, orgProfile };
+}
+
+async function revalidateProfilePaths(admin: any, profileIds: string[]) {
+  const uniqueIds = Array.from(new Set(profileIds.filter((id) => isValidUuid(id))));
+  if (uniqueIds.length === 0) return;
+
+  try {
+    const { data: rows } = await admin
+      .from("profiles")
+      .select("entity_type, slug")
+      .in("id", uniqueIds);
+
+    for (const row of rows || []) {
+      if (row?.entity_type && row?.slug) {
+        revalidatePath(`/${row.entity_type}/${row.slug}`);
+      }
+    }
+  } catch {
+    // Non-blocking cache revalidation
+  }
 }
 
 export async function createTournamentAction(input: CreateTournamentInput) {
@@ -108,14 +149,57 @@ export async function createTournamentAction(input: CreateTournamentInput) {
     }
 
     const org = authCheck.orgProfile;
+
+    // Enforce EO Admin Approval Gate
+    const approvalStatus = org.approval_status || "approved";
+    if (approvalStatus === "pending_approval") {
+      return {
+        success: false,
+        error:
+          "Profil Event Organizer Anda sedang menunggu persetujuan Admin ESPORT SUMBAR sebelum dapat membuat turnamen.",
+      };
+    }
+    if (approvalStatus !== "approved") {
+      return {
+        success: false,
+        error:
+          "Profil Event Organizer Anda belum berstatus disetujui oleh Admin ESPORT SUMBAR.",
+      };
+    }
+
+    // H-02: Strict URL sanitization for bannerUrl and contactLink
+    let safeBannerUrl: string | null = null;
+    if (input.bannerUrl && input.bannerUrl.trim()) {
+      safeBannerUrl = sanitizeSafeUrl(input.bannerUrl, {
+        allowRelative: true,
+        requireHttps: true,
+      });
+      if (!safeBannerUrl) {
+        return {
+          success: false,
+          error: "URL poster/banner turnamen tidak valid. Gunakan tautan https:// atau unggah berkas gambar.",
+        };
+      }
+    }
+
+    let safeContactLink: string | null = null;
+    if (input.contactLink && input.contactLink.trim()) {
+      safeContactLink = sanitizeSafeUrl(input.contactLink, {
+        allowRelative: false,
+        requireHttps: true,
+      });
+      if (!safeContactLink) {
+        return {
+          success: false,
+          error: "Tautan grup koordinasi harus berupa URL https:// yang valid.",
+        };
+      }
+    }
+
     const isVerifiedEo = org.verification_status === "verified";
     const requestedTier = input.tier || "tier_4_community";
     const tierSpec = TOURNAMENT_TIER_CONFIG[requestedTier] || TOURNAMENT_TIER_CONFIG.unrated;
 
-    // Decision A4 Tiered Anti-Boosting Gate:
-    // - Unverified EO: can immediately host Open/Unrated tournament (0 official rating weight)
-    // - Verified EO + Tier 4 / Tier 3: auto-approved Rated Tournament!
-    // - Verified EO + Tier 2 / Tier 1: requires Platform Admin approval before rating activates!
     let effectiveTier: TournamentTier = requestedTier;
     let isRated = false;
     let ratingApprovalStatus: "not_applicable" | "pending_admin" | "approved" = "not_applicable";
@@ -126,13 +210,22 @@ export async function createTournamentAction(input: CreateTournamentInput) {
       ratingApprovalStatus = "not_applicable";
     } else if (tierSpec.requiresAdminApproval) {
       effectiveTier = requestedTier;
-      isRated = false; // Flipped to true once Admin approves
+      isRated = false;
       ratingApprovalStatus = "pending_admin";
     } else {
       effectiveTier = requestedTier;
       isRated = true;
       ratingApprovalStatus = "approved";
     }
+
+    const safeMinRoster =
+      input.entryType === "solo" ? 1 : Math.max(1, Math.min(10, Number(input.minRosterSize) || 5));
+    const safeMaxRoster =
+      input.entryType === "solo"
+        ? 1
+        : Math.max(safeMinRoster, Math.min(12, Number(input.maxRosterSize) || safeMinRoster));
+    const safeMaxSubs =
+      input.entryType === "solo" ? 0 : Math.max(0, Math.min(5, Number(input.maxSubs) || 0));
 
     const baseSlug = title
       .toLowerCase()
@@ -150,7 +243,7 @@ export async function createTournamentAction(input: CreateTournamentInput) {
         slug,
         title,
         description: input.description?.trim() || null,
-        banner_url: input.bannerUrl?.trim() || null,
+        banner_url: safeBannerUrl,
         game_id: input.gameId,
         region_id: input.regionId || null,
         venue_name: input.venueName?.trim() || null,
@@ -160,9 +253,9 @@ export async function createTournamentAction(input: CreateTournamentInput) {
         format: input.format || "single_elimination",
         series_format: input.seriesFormat || "bo3",
         max_participants: Math.max(2, Math.min(512, Number(input.maxParticipants) || 16)),
-        min_roster_size: input.entryType === "solo" ? 1 : Math.max(1, Number(input.minRosterSize) || 5),
-        max_roster_size: input.entryType === "solo" ? 1 : Math.max(1, Number(input.maxRosterSize) || 5),
-        max_subs: input.entryType === "solo" ? 0 : Math.max(0, Number(input.maxSubs) || 2),
+        min_roster_size: safeMinRoster,
+        max_roster_size: safeMaxRoster,
+        max_subs: safeMaxSubs,
         allow_coach_slot: input.entryType === "solo" ? false : Boolean(input.allowCoachSlot),
         require_verified_account: Boolean(input.requireVerifiedAccount),
         region_restriction_id: input.regionRestrictionId || null,
@@ -178,7 +271,7 @@ export async function createTournamentAction(input: CreateTournamentInput) {
         start_at: input.startAt,
         end_at: input.endAt || null,
         rules_markdown: input.rulesMarkdown?.trim() || null,
-        contact_link: input.contactLink?.trim() || null,
+        contact_link: safeContactLink,
         custom_fields_jsonb: input.customFields || [],
         is_rated: isRated,
         rating_approval_status: ratingApprovalStatus,
@@ -192,7 +285,7 @@ export async function createTournamentAction(input: CreateTournamentInput) {
         success: false,
         error:
           error?.message ||
-          "Gagal membuat turnamen. Pastikan migrasi SQL V4 sudah dijalankan di Supabase.",
+          "Gagal membuat turnamen. Pastikan migrasi SQL sudah dijalankan di Supabase.",
       };
     }
 
@@ -233,6 +326,10 @@ export async function registerForTournamentAction(input: {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth?.user) {
       return { success: false, error: "Silakan masuk ke akun Anda terlebih dahulu untuk mendaftar." };
+    }
+
+    if (!isValidUuid(input.tournamentId) || !isValidUuid(input.participantProfileId)) {
+      return { success: false, error: "Identitas turnamen atau profil pendaftar tidak valid." };
     }
 
     const admin = createAdminClient() as any;
@@ -278,12 +375,12 @@ export async function registerForTournamentAction(input: {
       return { success: false, error: "Anda tidak memiliki izin mendaftarkan profil ini." };
     }
 
-    // 4. Validate Entry Type (Solo vs Team)
+    // 4. Validate Entry Type (Solo vs Team/Duo)
     if (tourn.entry_type === "solo" && participant.entity_type !== "player") {
       return { success: false, error: "Turnamen Solo hanya dapat diikuti oleh profil Atlet (Player)." };
     }
-    if (tourn.entry_type === "team" && participant.entity_type !== "team") {
-      return { success: false, error: "Turnamen Tim hanya dapat diikuti oleh profil Tim/Klub." };
+    if (tourn.entry_type !== "solo" && participant.entity_type !== "team") {
+      return { success: false, error: "Turnamen Tim/Duo hanya dapat diikuti oleh profil Tim/Klub." };
     }
 
     // 5. Validate Eligibility (Verification, Region, OVR)
@@ -322,17 +419,135 @@ export async function registerForTournamentAction(input: {
       }
     }
 
-    // 6. Validate Roster Selection for Team Entries
-    const finalRoster =
-      tourn.entry_type === "solo"
-        ? [participant.id]
-        : Array.from(new Set(input.rosterPlayerIds || []));
+    // 6. Strict Roster, Sub, Coach & Active Ecosystem Membership Validation (H-05)
+    let finalRoster: string[] = [];
+    let finalSubs: string[] = [];
+    let finalCoachId: string | null = null;
 
-    if (tourn.entry_type === "team" && finalRoster.length < Number(tourn.min_roster_size)) {
-      return {
-        success: false,
-        error: `Minimal pilih ${tourn.min_roster_size} pemain roster aktif untuk mendaftarkan tim.`,
-      };
+    if (tourn.entry_type === "solo") {
+      finalRoster = [participant.id];
+      finalSubs = [];
+      finalCoachId = null;
+    } else {
+      const rawRoster = input.rosterPlayerIds || [];
+      if (rawRoster.some((id) => !isValidUuid(id))) {
+        return { success: false, error: "Daftar ID pemain roster tidak valid." };
+      }
+      finalRoster = Array.from(new Set(rawRoster.map((id) => id.trim())));
+
+      const rawSubs = input.subPlayerIds || [];
+      if (rawSubs.some((id) => !isValidUuid(id))) {
+        return { success: false, error: "Daftar ID pemain cadangan tidak valid." };
+      }
+      finalSubs = Array.from(
+        new Set(rawSubs.map((id) => id.trim()).filter((id) => !finalRoster.includes(id)))
+      );
+
+      const minRoster = Number(tourn.min_roster_size) || 1;
+      const maxRoster = Number(tourn.max_roster_size) || minRoster;
+      const maxSubs = Number(tourn.max_subs) || 0;
+
+      if (finalRoster.length < minRoster) {
+        return {
+          success: false,
+          error: `Minimal pilih ${minRoster} pemain roster aktif untuk mendaftarkan tim.`,
+        };
+      }
+      if (finalRoster.length > maxRoster) {
+        return {
+          success: false,
+          error: `Jumlah pemain inti (${finalRoster.length}) melebihi batas maksimal ${maxRoster} pemain.`,
+        };
+      }
+      if (finalSubs.length > maxSubs) {
+        return {
+          success: false,
+          error: `Jumlah pemain cadangan (${finalSubs.length}) melebihi batas maksimal ${maxSubs} pemain.`,
+        };
+      }
+
+      if (input.coachProfileId && input.coachProfileId.trim()) {
+        if (!tourn.allow_coach_slot) {
+          return {
+            success: false,
+            error: "Turnamen ini tidak mengizinkan pendaftaran slot Pelatih.",
+          };
+        }
+        if (!isValidUuid(input.coachProfileId)) {
+          return { success: false, error: "ID profil Pelatih tidak valid." };
+        }
+        finalCoachId = input.coachProfileId.trim();
+      }
+
+      // Verify every roster player, sub player, and coach has an ACTIVE relation with this team
+      const { data: teamRels } = await admin
+        .from("entity_relations")
+        .select("source_profile_id, target_profile_id, relation_type")
+        .eq("status", "active")
+        .or(`source_profile_id.eq.${participant.id},target_profile_id.eq.${participant.id}`);
+
+      const activeMemberIds = new Set<string>();
+      const activeCoachIds = new Set<string>();
+      for (const rel of teamRels || []) {
+        const otherId =
+          rel.source_profile_id === participant.id
+            ? rel.target_profile_id
+            : rel.source_profile_id;
+        if (rel.relation_type === "anggota") activeMemberIds.add(otherId);
+        if (rel.relation_type === "pelatih") activeCoachIds.add(otherId);
+      }
+
+      const unlinkedRoster = finalRoster.filter((pid) => !activeMemberIds.has(pid));
+      if (unlinkedRoster.length > 0) {
+        return {
+          success: false,
+          error:
+            "Seluruh pemain inti yang didaftarkan harus berstatus anggota aktif tim Anda di Hub Ekosistem.",
+        };
+      }
+
+      const unlinkedSubs = finalSubs.filter((pid) => !activeMemberIds.has(pid));
+      if (unlinkedSubs.length > 0) {
+        return {
+          success: false,
+          error:
+            "Seluruh pemain cadangan yang didaftarkan harus berstatus anggota aktif tim Anda di Hub Ekosistem.",
+        };
+      }
+
+      if (finalCoachId && !activeCoachIds.has(finalCoachId)) {
+        return {
+          success: false,
+          error:
+            "Pelatih yang dipilih harus terhubung aktif sebagai pelatih tim Anda di Hub Ekosistem.",
+        };
+      }
+    }
+
+    // Sanitize custom answers cleanly (guard against javascript:/data: on url fields)
+    const sanitizedAnswers: Record<string, string> = {};
+    const customFields: CustomRegistrationField[] = Array.isArray(tourn.custom_fields_jsonb)
+      ? tourn.custom_fields_jsonb
+      : [];
+    const urlFieldIds = new Set(
+      customFields.filter((f) => f.type === "url").map((f) => f.id)
+    );
+
+    for (const [k, rawVal] of Object.entries(input.customAnswers || {})) {
+      const val = typeof rawVal === "string" ? rawVal.trim().slice(0, 1000) : "";
+      if (!val) continue;
+      if (urlFieldIds.has(k)) {
+        const safe = sanitizeSafeUrl(val, { allowRelative: false, requireHttps: true });
+        if (!safe) {
+          return {
+            success: false,
+            error: "Jawaban bertipe tautan harus menggunakan alamat URL https:// yang valid.",
+          };
+        }
+        sanitizedAnswers[k] = safe;
+      } else {
+        sanitizedAnswers[k] = val;
+      }
     }
 
     const { error } = await admin.from("tournament_registrations").insert({
@@ -341,9 +556,9 @@ export async function registerForTournamentAction(input: {
       registered_by_account_id: auth.user.id,
       entry_type: tourn.entry_type,
       roster_player_ids: finalRoster,
-      sub_player_ids: input.subPlayerIds || [],
-      coach_profile_id: input.coachProfileId || null,
-      custom_answers_jsonb: input.customAnswers || {},
+      sub_player_ids: finalSubs,
+      coach_profile_id: finalCoachId,
+      custom_answers_jsonb: sanitizedAnswers,
       status: "pending",
     });
 
@@ -374,6 +589,9 @@ export async function updateRegistrationStatusAction(
     const supabase = await createClient();
     const { data: auth } = await supabase.auth.getUser();
     if (!auth?.user) return { success: false, error: "Sesi tidak ditemukan." };
+    if (!isValidUuid(tournamentId) || !isValidUuid(registrationId)) {
+      return { success: false, error: "ID turnamen atau registrasi tidak valid." };
+    }
 
     const admin = createAdminClient() as any;
     const { data: tourn } = await admin
@@ -386,11 +604,13 @@ export async function updateRegistrationStatusAction(
     const check = await verifyOrganizerAuthority(auth.user.id, tourn.organizer_profile_id);
     if (!check.allowed) return { success: false, error: check.error };
 
-    await admin
+    const { error } = await admin
       .from("tournament_registrations")
       .update({ status, updated_at: new Date().toISOString() })
       .eq("id", registrationId)
       .eq("tournament_id", tournamentId);
+
+    if (error) return { success: false, error: error.message };
 
     revalidatePath(`/tournaments/${tourn.slug}`);
     revalidatePath(`/me/organizer/tournaments/${tourn.id}`);
@@ -408,6 +628,9 @@ export async function updateTournamentStatusAction(
     const supabase = await createClient();
     const { data: auth } = await supabase.auth.getUser();
     if (!auth?.user) return { success: false, error: "Sesi tidak ditemukan." };
+    if (!isValidUuid(tournamentId)) {
+      return { success: false, error: "ID turnamen tidak valid." };
+    }
 
     const admin = createAdminClient() as any;
     const { data: tourn } = await admin
@@ -420,10 +643,12 @@ export async function updateTournamentStatusAction(
     const check = await verifyOrganizerAuthority(auth.user.id, tourn.organizer_profile_id);
     if (!check.allowed) return { success: false, error: check.error };
 
-    await admin
+    const { error } = await admin
       .from("tournaments")
       .update({ status, updated_at: new Date().toISOString() })
       .eq("id", tournamentId);
+
+    if (error) return { success: false, error: error.message };
 
     if (status === "completed") {
       await recalculateOrganizerReputation(tourn.organizer_profile_id);
@@ -451,6 +676,9 @@ export async function createTournamentMatchAction(input: {
     const supabase = await createClient();
     const { data: auth } = await supabase.auth.getUser();
     if (!auth?.user) return { success: false, error: "Sesi tidak ditemukan." };
+    if (!isValidUuid(input.tournamentId)) {
+      return { success: false, error: "ID turnamen tidak valid." };
+    }
 
     const admin = createAdminClient() as any;
     const { data: tourn } = await admin
@@ -463,16 +691,62 @@ export async function createTournamentMatchAction(input: {
     const check = await verifyOrganizerAuthority(auth.user.id, tourn.organizer_profile_id);
     if (!check.allowed) return { success: false, error: check.error };
 
+    const matchMode = input.matchMode === "battle_royale_lobby" ? "battle_royale_lobby" : "head_to_head";
+    let sideAId: string | null = null;
+    let sideBId: string | null = null;
+
+    if (matchMode === "head_to_head") {
+      if (!isValidUuid(input.sideARegistrationId) || !isValidUuid(input.sideBRegistrationId)) {
+        return { success: false, error: "Pilih Peserta A dan Peserta B yang valid." };
+      }
+      sideAId = input.sideARegistrationId.trim();
+      sideBId = input.sideBRegistrationId.trim();
+
+      if (sideAId === sideBId) {
+        return {
+          success: false,
+          error: "Peserta A dan Peserta B tidak boleh merupakan tim atau atlet yang sama.",
+        };
+      }
+
+      // H-05: Verify BOTH registrations belong strictly to this tournament
+      const { data: validRegs } = await admin
+        .from("tournament_registrations")
+        .select("id, status")
+        .eq("tournament_id", tourn.id)
+        .in("id", [sideAId, sideBId]);
+
+      if (!validRegs || validRegs.length !== 2) {
+        return {
+          success: false,
+          error: "Kedua peserta pertandingan harus terdaftar pada turnamen ini.",
+        };
+      }
+
+      const unapproved = validRegs.filter(
+        (r: any) => !["approved", "checked_in"].includes(r.status)
+      );
+      if (unapproved.length > 0) {
+        return {
+          success: false,
+          error: "Pastikan kedua peserta sudah berstatus Disetujui atau Check-In sebelum dijadwalkan.",
+        };
+      }
+    }
+
+    const safeRoundNumber = Math.max(1, Math.min(99, Number(input.roundNumber) || 1));
+    const safeMatchNumber = Math.max(1, Math.min(999, Number(input.matchNumber) || 1));
+
     const { data: match, error } = await admin
       .from("tournament_matches")
       .insert({
-        tournament_id: input.tournamentId,
-        round_name: input.roundName.trim() || `Babak ${input.roundNumber}`,
-        round_number: input.roundNumber || 1,
-        match_number: input.matchNumber || 1,
-        match_mode: input.matchMode || "head_to_head",
-        side_a_registration_id: input.sideARegistrationId || null,
-        side_b_registration_id: input.sideBRegistrationId || null,
+        tournament_id: tourn.id,
+        round_name: input.roundName?.trim() || `Babak ${safeRoundNumber}`,
+        round_number: safeRoundNumber,
+        match_number: safeMatchNumber,
+        match_mode: matchMode,
+        side_a_registration_id: sideAId,
+        side_b_registration_id: sideBId,
         status: "scheduled",
       })
       .select("id")
@@ -515,6 +789,9 @@ export async function submitMatchResultAction(input: {
     const supabase = await createClient();
     const { data: auth } = await supabase.auth.getUser();
     if (!auth?.user) return { success: false, error: "Sesi tidak ditemukan." };
+    if (!isValidUuid(input.tournamentId) || !isValidUuid(input.matchId)) {
+      return { success: false, error: "ID turnamen atau pertandingan tidak valid." };
+    }
 
     const admin = createAdminClient() as any;
     const { data: tourn } = await admin
@@ -531,7 +808,7 @@ export async function submitMatchResultAction(input: {
       .from("tournament_matches")
       .select("*")
       .eq("id", input.matchId)
-      .eq("tournament_id", input.tournamentId)
+      .eq("tournament_id", tourn.id)
       .maybeSingle();
 
     if (!match) return { success: false, error: "Pertandingan tidak ditemukan." };
@@ -542,15 +819,6 @@ export async function submitMatchResultAction(input: {
       };
     }
 
-    const winnerRegId =
-      input.winnerSide === "A"
-        ? match.side_a_registration_id
-        : input.winnerSide === "B"
-        ? match.side_b_registration_id
-        : null;
-
-    const nowIso = new Date().toISOString();
-
     // Effective tier: only rated if is_rated === true AND rating_approval_status === 'approved'
     const isOfficiallyRated =
       Boolean(tourn.is_rated) && tourn.rating_approval_status === "approved";
@@ -558,133 +826,276 @@ export async function submitMatchResultAction(input: {
       ? (tourn.tier as TournamentTier)
       : "unrated";
 
+    // Pre-load & strictly validate match registrations scoped to tourn.id BEFORE acquiring atomic lock
+    const participantPlayerIds = new Set<string>();
+    const involvedProfileIds = new Set<string>();
+
+    let preparedBrEntries: Array<{
+      registrationId: string;
+      teamProfileId?: string | null;
+      playerProfileIds: string[];
+      placement: number;
+      teamKills: number;
+    }> = [];
+
+    let preparedH2H: {
+      sideA: {
+        registrationId: string;
+        teamProfileId?: string | null;
+        playerProfileIds: string[];
+        score: number;
+      };
+      sideB: {
+        registrationId: string;
+        teamProfileId?: string | null;
+        playerProfileIds: string[];
+        score: number;
+      };
+    } | null = null;
+
+    if (match.match_mode === "battle_royale_lobby") {
+      const lobbyList = input.lobbyResults || [];
+      if (lobbyList.length < 2) {
+        return {
+          success: false,
+          error: "Masukkan hasil minimal 2 tim atau peserta untuk match Battle Royale Lobby.",
+        };
+      }
+
+      const regIds = lobbyList.map((l) => l.registrationId);
+      if (regIds.some((id) => !isValidUuid(id)) || new Set(regIds).size !== regIds.length) {
+        return {
+          success: false,
+          error: "Daftar peserta lobby tidak valid atau terdapat duplikasi peserta.",
+        };
+      }
+
+      const { data: regs } = await admin
+        .from("tournament_registrations")
+        .select("id, participant_profile_id, entry_type, roster_player_ids, coach_profile_id")
+        .eq("tournament_id", tourn.id)
+        .in("id", regIds);
+
+      if (!regs || regs.length !== regIds.length) {
+        return {
+          success: false,
+          error: "Sebagian peserta lobby tidak terdaftar pada turnamen ini.",
+        };
+      }
+
+      const regMap = new Map<string, any>(regs.map((r: any) => [r.id, r]));
+      preparedBrEntries = lobbyList.map((lr) => {
+        const r = regMap.get(lr.registrationId);
+        const players: string[] =
+          r.entry_type === "solo"
+            ? [r.participant_profile_id]
+            : Array.isArray(r.roster_player_ids) && r.roster_player_ids.length > 0
+            ? r.roster_player_ids
+            : [];
+        players.forEach((pid) => {
+          participantPlayerIds.add(pid);
+          involvedProfileIds.add(pid);
+        });
+        involvedProfileIds.add(r.participant_profile_id);
+        if (r.coach_profile_id) involvedProfileIds.add(r.coach_profile_id);
+
+        return {
+          registrationId: lr.registrationId,
+          teamProfileId: r.entry_type === "team" ? r.participant_profile_id : null,
+          playerProfileIds: players,
+          placement: Math.max(1, Math.round(Number(lr.placement) || 1)),
+          teamKills: Math.max(0, Math.round(Number(lr.kills) || 0)),
+        };
+      });
+    } else {
+      if (
+        !match.side_a_registration_id ||
+        !match.side_b_registration_id ||
+        match.side_a_registration_id === match.side_b_registration_id
+      ) {
+        return { success: false, error: "Konfigurasi peserta pada pertandingan ini tidak valid." };
+      }
+
+      const { data: regs } = await admin
+        .from("tournament_registrations")
+        .select("id, participant_profile_id, entry_type, roster_player_ids, coach_profile_id")
+        .eq("tournament_id", tourn.id)
+        .in("id", [match.side_a_registration_id, match.side_b_registration_id]);
+
+      const regA = (regs || []).find((r: any) => r.id === match.side_a_registration_id);
+      const regB = (regs || []).find((r: any) => r.id === match.side_b_registration_id);
+
+      if (!regA || !regB) {
+        return {
+          success: false,
+          error: "Peserta pertandingan tidak ditemukan pada turnamen ini.",
+        };
+      }
+
+      const playersA: string[] =
+        regA.entry_type === "solo"
+          ? [regA.participant_profile_id]
+          : Array.isArray(regA.roster_player_ids)
+          ? regA.roster_player_ids
+          : [];
+      const playersB: string[] =
+        regB.entry_type === "solo"
+          ? [regB.participant_profile_id]
+          : Array.isArray(regB.roster_player_ids)
+          ? regB.roster_player_ids
+          : [];
+
+      [...playersA, ...playersB].forEach((pid) => {
+        participantPlayerIds.add(pid);
+        involvedProfileIds.add(pid);
+      });
+      involvedProfileIds.add(regA.participant_profile_id);
+      involvedProfileIds.add(regB.participant_profile_id);
+      if (regA.coach_profile_id) involvedProfileIds.add(regA.coach_profile_id);
+      if (regB.coach_profile_id) involvedProfileIds.add(regB.coach_profile_id);
+
+      preparedH2H = {
+        sideA: {
+          registrationId: regA.id,
+          teamProfileId: regA.entry_type === "team" ? regA.participant_profile_id : null,
+          playerProfileIds: playersA,
+          score: Math.max(0, Number(input.scoreA) || 0),
+        },
+        sideB: {
+          registrationId: regB.id,
+          teamProfileId: regB.entry_type === "team" ? regB.participant_profile_id : null,
+          playerProfileIds: playersB,
+          score: Math.max(0, Number(input.scoreB) || 0),
+        },
+      };
+    }
+
+    // Validate mvpProfileId strictly belongs to participating players in this match
+    let safeMvpProfileId: string | null = null;
+    if (input.mvpProfileId && input.mvpProfileId.trim()) {
+      if (!isValidUuid(input.mvpProfileId) || !participantPlayerIds.has(input.mvpProfileId.trim())) {
+        return {
+          success: false,
+          error: "MVP pertandingan harus merupakan salah satu pemain yang bertanding pada match ini.",
+        };
+      }
+      safeMvpProfileId = input.mvpProfileId.trim();
+    }
+
     const playerStatsMap: Record<string, OptionalPlayerMatchStats> = {};
     for (const s of input.playerStats || []) {
+      if (!participantPlayerIds.has(s.profileId)) continue;
       playerStatsMap[s.profileId] = {
         kills: s.kills,
         deaths: s.deaths,
         assists: s.assists,
         objectiveScore: s.objectiveScore,
         performanceScore: s.performanceScore,
-        isMvp: s.isMvp || input.mvpProfileId === s.profileId,
+        isMvp: Boolean(s.isMvp) || safeMvpProfileId === s.profileId,
       };
     }
-    if (input.mvpProfileId && !playerStatsMap[input.mvpProfileId]) {
-      playerStatsMap[input.mvpProfileId] = { isMvp: true };
+    if (safeMvpProfileId && !playerStatsMap[safeMvpProfileId]) {
+      playerStatsMap[safeMvpProfileId] = { isMvp: true };
+    }
+
+    // ATOMIC LOCK: claim rating_processed_at BEFORE computing ratings to eliminate double-rating race conditions
+    const nowIso = new Date().toISOString();
+    const { data: claimedMatch, error: lockErr } = await admin
+      .from("tournament_matches")
+      .update({
+        rating_processed_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq("id", match.id)
+      .eq("tournament_id", tourn.id)
+      .is("rating_processed_at", null)
+      .select("id")
+      .maybeSingle();
+
+    if (lockErr || !claimedMatch) {
+      return {
+        success: false,
+        error: "Hasil pertandingan ini sudah dikunci atau sedang diproses oleh permintaan lain.",
+      };
     }
 
     let processedPlayers = 0;
 
-    if (match.match_mode === "battle_royale_lobby" && input.lobbyResults?.length) {
-      const regIds = input.lobbyResults.map((l) => l.registrationId);
-      const { data: regs } = await admin
-        .from("tournament_registrations")
-        .select("id, participant_profile_id, entry_type, roster_player_ids")
-        .in("id", regIds);
-
-      const regMap = new Map<string, any>((regs || []).map((r: any) => [r.id, r]));
-      const entries = input.lobbyResults
-        .map((lr) => {
-          const r = regMap.get(lr.registrationId);
-          if (!r) return null;
-          const players: string[] =
-            r.entry_type === "solo"
-              ? [r.participant_profile_id]
-              : Array.isArray(r.roster_player_ids) && r.roster_player_ids.length > 0
-              ? r.roster_player_ids
-              : [];
-          return {
-            registrationId: lr.registrationId,
-            teamProfileId: r.entry_type === "team" ? r.participant_profile_id : null,
-            playerProfileIds: players,
-            placement: lr.placement,
-            teamKills: lr.kills,
-          };
-        })
-        .filter(Boolean) as any[];
-
-      const res = await processBattleRoyaleLobbyRatings({
-        tournamentId: tourn.id,
-        matchId: match.id,
-        tier: effectiveTier,
-        entries,
-        playerStatsMap,
-      });
-      processedPlayers = res.processedPlayers;
-    } else if (match.side_a_registration_id && match.side_b_registration_id) {
-      const { data: regs } = await admin
-        .from("tournament_registrations")
-        .select("id, participant_profile_id, entry_type, roster_player_ids")
-        .in("id", [match.side_a_registration_id, match.side_b_registration_id]);
-
-      const regA = (regs || []).find((r: any) => r.id === match.side_a_registration_id);
-      const regB = (regs || []).find((r: any) => r.id === match.side_b_registration_id);
-
-      if (regA && regB) {
-        const playersA: string[] =
-          regA.entry_type === "solo"
-            ? [regA.participant_profile_id]
-            : Array.isArray(regA.roster_player_ids)
-            ? regA.roster_player_ids
-            : [];
-        const playersB: string[] =
-          regB.entry_type === "solo"
-            ? [regB.participant_profile_id]
-            : Array.isArray(regB.roster_player_ids)
-            ? regB.roster_player_ids
-            : [];
-
+    try {
+      if (match.match_mode === "battle_royale_lobby") {
+        const res = await processBattleRoyaleLobbyRatings({
+          tournamentId: tourn.id,
+          matchId: match.id,
+          tier: effectiveTier,
+          entries: preparedBrEntries,
+          playerStatsMap,
+        });
+        processedPlayers = res.processedPlayers;
+      } else if (preparedH2H) {
         const res = await processHeadToHeadMatchRatings({
           tournamentId: tourn.id,
           matchId: match.id,
           tier: effectiveTier,
-          sideA: {
-            registrationId: regA.id,
-            teamProfileId: regA.entry_type === "team" ? regA.participant_profile_id : null,
-            playerProfileIds: playersA,
-            score: input.scoreA,
-          },
-          sideB: {
-            registrationId: regB.id,
-            teamProfileId: regB.entry_type === "team" ? regB.participant_profile_id : null,
-            playerProfileIds: playersB,
-            score: input.scoreB,
-          },
+          sideA: preparedH2H.sideA,
+          sideB: preparedH2H.sideB,
           winnerSide: input.winnerSide,
           playerStatsMap,
         });
         processedPlayers = res.processedPlayers;
       }
+    } catch (ratingErr: any) {
+      // Release lock if calculation aborted before commit completion
+      await admin
+        .from("tournament_matches")
+        .update({ rating_processed_at: null, updated_at: new Date().toISOString() })
+        .eq("id", match.id)
+        .eq("tournament_id", tourn.id);
+      throw ratingErr;
     }
 
-    await admin
+    const winnerRegId =
+      match.match_mode === "battle_royale_lobby"
+        ? preparedBrEntries.find((e) => e.placement === 1)?.registrationId || null
+        : input.winnerSide === "A"
+        ? match.side_a_registration_id
+        : input.winnerSide === "B"
+        ? match.side_b_registration_id
+        : null;
+
+    const { error: matchUpdateErr } = await admin
       .from("tournament_matches")
       .update({
-        score_a: input.scoreA,
-        score_b: input.scoreB,
+        score_a: match.match_mode === "battle_royale_lobby" ? 0 : Math.max(0, Number(input.scoreA) || 0),
+        score_b: match.match_mode === "battle_royale_lobby" ? 0 : Math.max(0, Number(input.scoreB) || 0),
         winner_registration_id: winnerRegId,
-        is_draw: input.winnerSide === "draw",
-        lobby_results_jsonb: input.lobbyResults || [],
-        mvp_profile_id: input.mvpProfileId || null,
+        is_draw: match.match_mode !== "battle_royale_lobby" && input.winnerSide === "draw",
+        lobby_results_jsonb: match.match_mode === "battle_royale_lobby" ? input.lobbyResults || [] : [],
+        mvp_profile_id: safeMvpProfileId,
         status: "completed",
         played_at: nowIso,
-        rating_processed_at: nowIso,
         updated_at: nowIso,
       })
-      .eq("id", match.id);
+      .eq("id", match.id)
+      .eq("tournament_id", tourn.id);
 
+    if (matchUpdateErr) {
+      return { success: false, error: matchUpdateErr.message || "Gagal memperbarui status match." };
+    }
+
+    // Revalidate leaderboard, tournament, and all participant profile pages
     revalidatePath(`/tournaments/${tourn.slug}`);
     revalidatePath(`/me/organizer/tournaments/${tourn.id}`);
     revalidatePath("/leaderboard");
     revalidatePath("/explore");
     revalidatePath("/");
+    await revalidateProfilePaths(admin, Array.from(involvedProfileIds));
 
     return {
       success: true,
       processedPlayers,
       isOfficiallyRated,
       message: isOfficiallyRated
-        ? `Skor disimpan & Rating ESBR untuk ${processedPlayers} pemain (serta Tim & Pelatih terkait) berhasil diperbarui otomatis.`
+        ? `Skor disimpan dan Rating ESBR untuk ${processedPlayers} pemain (serta Tim dan Pelatih terkait) berhasil diperbarui otomatis.`
         : "Skor pertandingan berhasil disimpan (Turnamen Non-Rated: riwayat tercatat tanpa perubahan OVR resmi).",
     };
   } catch (err: any) {
@@ -703,6 +1114,9 @@ export async function finalizeTournamentPodiumAction(input: {
     const supabase = await createClient();
     const { data: auth } = await supabase.auth.getUser();
     if (!auth?.user) return { success: false, error: "Sesi tidak ditemukan." };
+    if (!isValidUuid(input.tournamentId)) {
+      return { success: false, error: "ID turnamen tidak valid." };
+    }
 
     const admin = createAdminClient() as any;
     const { data: tourn } = await admin
@@ -719,36 +1133,112 @@ export async function finalizeTournamentPodiumAction(input: {
     }
 
     const podiumRegIds = [
-      { id: input.firstRegistrationId, placement: 1 },
-      { id: input.secondRegistrationId, placement: 2 },
-      { id: input.thirdRegistrationId, placement: 3 },
+      { id: input.firstRegistrationId?.trim() || null, placement: 1 },
+      { id: input.secondRegistrationId?.trim() || null, placement: 2 },
+      { id: input.thirdRegistrationId?.trim() || null, placement: 3 },
     ].filter((x) => Boolean(x.id)) as Array<{ id: string; placement: number }>;
 
-    if (podiumRegIds.length === 0) {
+    if (podiumRegIds.length === 0 || !podiumRegIds.some((p) => p.placement === 1)) {
       return { success: false, error: "Pilih minimal Juara 1 untuk memfinalisasi podium." };
     }
 
+    if (podiumRegIds.some((p) => !isValidUuid(p.id))) {
+      return { success: false, error: "ID peserta podium tidak valid." };
+    }
+
+    // H-05: Reject duplicate 1st/2nd/3rd registration IDs
+    const uniquePodiumIds = new Set(podiumRegIds.map((p) => p.id));
+    if (uniquePodiumIds.size !== podiumRegIds.length) {
+      return {
+        success: false,
+        error: "Peserta untuk Juara 1, Juara 2, dan Juara 3 tidak boleh sama.",
+      };
+    }
+
+    // Load podium registrations strictly scoped to tourn.id
     const { data: regs } = await admin
       .from("tournament_registrations")
-      .select("id, participant_profile_id, entry_type, roster_player_ids")
+      .select("id, participant_profile_id, entry_type, roster_player_ids, coach_profile_id")
+      .eq("tournament_id", tourn.id)
       .in(
         "id",
         podiumRegIds.map((p) => p.id)
       );
+
+    if (!regs || regs.length !== podiumRegIds.length) {
+      return {
+        success: false,
+        error: "Peserta podium yang dipilih harus terdaftar pada turnamen ini.",
+      };
+    }
+
+    // Validate mvpProfileId belongs to an approved/checked_in participant in this tournament
+    let safeMvpProfileId: string | null = null;
+    if (input.mvpProfileId && input.mvpProfileId.trim()) {
+      if (!isValidUuid(input.mvpProfileId)) {
+        return { success: false, error: "ID profil MVP turnamen tidak valid." };
+      }
+      const candidateMvpId = input.mvpProfileId.trim();
+      const { data: allApprovedRegs } = await admin
+        .from("tournament_registrations")
+        .select("participant_profile_id, entry_type, roster_player_ids")
+        .eq("tournament_id", tourn.id)
+        .in("status", ["approved", "checked_in"]);
+
+      const validTournPlayerIds = new Set<string>();
+      for (const ar of allApprovedRegs || []) {
+        if (ar.entry_type === "solo") {
+          validTournPlayerIds.add(ar.participant_profile_id);
+        } else if (Array.isArray(ar.roster_player_ids)) {
+          ar.roster_player_ids.forEach((pid: string) => validTournPlayerIds.add(pid));
+        }
+      }
+
+      if (!validTournPlayerIds.has(candidateMvpId)) {
+        return {
+          success: false,
+          error: "MVP turnamen harus berasal dari daftar peserta aktif pada turnamen ini.",
+        };
+      }
+      safeMvpProfileId = candidateMvpId;
+    }
+
+    // ATOMIC LOCK on podium_finalized_at IS NULL BEFORE applying bonuses
+    const nowIso = new Date().toISOString();
+    const { data: claimedPodium, error: podiumLockErr } = await admin
+      .from("tournaments")
+      .update({
+        podium_finalized_at: nowIso,
+        updated_at: nowIso,
+      })
+      .eq("id", tourn.id)
+      .is("podium_finalized_at", null)
+      .select("id")
+      .maybeSingle();
+
+    if (podiumLockErr || !claimedPodium) {
+      return {
+        success: false,
+        error: "Podium juara turnamen ini sudah difinalisasi atau sedang diproses.",
+      };
+    }
 
     const placementsForRating: Array<{
       placement: number;
       teamProfileId?: string | null;
       playerProfileIds: string[];
     }> = [];
+    const involvedProfileIds = new Set<string>();
 
     for (const p of podiumRegIds) {
-      const reg = (regs || []).find((r: any) => r.id === p.id);
+      const reg = regs.find((r: any) => r.id === p.id);
       if (!reg) continue;
+
       await admin
         .from("tournament_registrations")
-        .update({ final_placement: p.placement })
-        .eq("id", reg.id);
+        .update({ final_placement: p.placement, updated_at: nowIso })
+        .eq("id", reg.id)
+        .eq("tournament_id", tourn.id);
 
       const players: string[] =
         reg.entry_type === "solo"
@@ -757,6 +1247,10 @@ export async function finalizeTournamentPodiumAction(input: {
           ? reg.roster_player_ids
           : [];
 
+      players.forEach((pid) => involvedProfileIds.add(pid));
+      involvedProfileIds.add(reg.participant_profile_id);
+      if (reg.coach_profile_id) involvedProfileIds.add(reg.coach_profile_id);
+
       placementsForRating.push({
         placement: p.placement,
         teamProfileId: reg.entry_type === "team" ? reg.participant_profile_id : null,
@@ -764,24 +1258,33 @@ export async function finalizeTournamentPodiumAction(input: {
       });
     }
 
+    if (safeMvpProfileId) involvedProfileIds.add(safeMvpProfileId);
+
     const isOfficiallyRated =
       Boolean(tourn.is_rated) && tourn.rating_approval_status === "approved";
-    if (isOfficiallyRated) {
-      await applyTournamentPodiumBonuses({
-        tournamentId: tourn.id,
-        tier: tourn.tier as TournamentTier,
-        placements: placementsForRating,
-        mvpProfileId: input.mvpProfileId,
-      });
+
+    try {
+      if (isOfficiallyRated) {
+        await applyTournamentPodiumBonuses({
+          tournamentId: tourn.id,
+          tier: tourn.tier as TournamentTier,
+          placements: placementsForRating,
+          mvpProfileId: safeMvpProfileId,
+        });
+      }
+    } catch (bonusErr: any) {
+      await admin
+        .from("tournaments")
+        .update({ podium_finalized_at: null, updated_at: new Date().toISOString() })
+        .eq("id", tourn.id);
+      throw bonusErr;
     }
 
-    const nowIso = new Date().toISOString();
     await admin
       .from("tournaments")
       .update({
         status: "completed",
-        mvp_profile_id: input.mvpProfileId || null,
-        podium_finalized_at: nowIso,
+        mvp_profile_id: safeMvpProfileId,
         updated_at: nowIso,
       })
       .eq("id", tourn.id);
@@ -792,11 +1295,13 @@ export async function finalizeTournamentPodiumAction(input: {
     revalidatePath(`/tournaments/${tourn.slug}`);
     revalidatePath(`/me/organizer/tournaments/${tourn.id}`);
     revalidatePath("/leaderboard");
+    revalidatePath("/");
+    await revalidateProfilePaths(admin, Array.from(involvedProfileIds));
 
     return {
       success: true,
       message: isOfficiallyRated
-        ? "Podium juara difinalisasi & Bonus Rating Juara + MVP berhasil diterapkan ke seluruh pemain, tim, dan pelatih."
+        ? "Podium juara difinalisasi dan Bonus Rating Juara + MVP berhasil diterapkan ke seluruh pemain, tim, dan pelatih."
         : "Podium juara turnamen berhasil difinalisasi.",
     };
   } catch (err: any) {

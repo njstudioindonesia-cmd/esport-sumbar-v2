@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { revalidateTag } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { verifyRevalidationSignature, RevalidationPayload } from "@esport-sumbar/domain";
+import { invalidateContentTags, clearContentCache } from "@/lib/services/content/cache";
 
 export async function POST(request: NextRequest) {
   try {
@@ -38,14 +39,35 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Eksekusi revalidasi tag di Next.js cache
+    // Eksekusi revalidasi tag & path di Next.js + in-memory content cache
     const revalidated: string[] = [];
     for (const tag of payload.tags) {
       if (typeof tag === "string" && tag.trim().length > 0) {
-        (revalidateTag as any)(tag);
-        revalidated.push(tag);
+        const cleanTag = tag.trim();
+        (revalidateTag as any)(cleanTag, "max");
+        revalidated.push(cleanTag);
+        if (cleanTag === "news" || cleanTag === "articles" || cleanTag === "content") {
+          revalidatePath("/news");
+          revalidatePath("/");
+          clearContentCache();
+        } else if (cleanTag === "banners" || cleanTag === "ads" || cleanTag === "sponsors") {
+          revalidatePath("/");
+          revalidatePath("/tournaments");
+          revalidatePath("/leaderboard");
+          revalidatePath("/explore");
+          revalidatePath("/news");
+        } else if (cleanTag === "profiles" || cleanTag === "verification") {
+          revalidatePath("/");
+          revalidatePath("/explore");
+          revalidatePath("/leaderboard");
+        } else if (cleanTag === "tournaments") {
+          revalidatePath("/");
+          revalidatePath("/tournaments");
+          revalidatePath("/leaderboard");
+        }
       }
     }
+    invalidateContentTags(revalidated);
 
     return NextResponse.json({
       success: true,

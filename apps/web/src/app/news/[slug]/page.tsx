@@ -12,6 +12,8 @@ import {
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
+import { getActiveAdsByPlacement } from "@/lib/services/ads";
 import { getArticleBySlug, getLatestArticles } from "@/lib/services/news";
 
 export const instant = false;
@@ -63,7 +65,10 @@ export default async function NewsDetailPage({
     imageUrl: sanitizedCover || "",
   };
 
-  const dbRelated = await getLatestArticles({ limit: 4 });
+  const [dbRelated, basicAds] = await Promise.all([
+    getLatestArticles({ limit: 4 }),
+    getActiveAdsByPlacement(["news_detail_basic"]),
+  ]);
   const relatedArticles = dbRelated
     .filter((n) => n.slug !== article.slug)
     .slice(0, 3)
@@ -179,6 +184,17 @@ export default async function NewsDetailPage({
                 </Link>
               </div>
             </article>
+
+            {basicAds.length > 0 && (
+              <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
+                <AdBannerSlot
+                  ads={basicAds}
+                  tier="basic"
+                  placementSlot="news_detail_basic"
+                  tone="light"
+                />
+              </div>
+            )}
           </RevealBlock>
         </section>
 

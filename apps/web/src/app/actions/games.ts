@@ -97,14 +97,32 @@ export async function saveGameAction(input: GameInput): Promise<{ success: boole
   }
 }
 
+async function verifyCatalogPlatformAdmin(): Promise<
+  { ok: true; adminId: string } | { ok: false; error: string }
+> {
+  const supabase = await createClient();
+  const { data: authData } = await supabase.auth.getUser();
+  if (!authData?.user) return { ok: false, error: "Akses ditolak" };
+
+  const admin = createAdminClient();
+  const { data: account } = await (admin.from("accounts") as any)
+    .select("role, is_active")
+    .eq("id", authData.user.id)
+    .maybeSingle();
+
+  if (!account || account.role !== "platform_admin" || account.is_active === false) {
+    return { ok: false, error: "Akses ditolak: Hanya admin platform yang berwenang." };
+  }
+  return { ok: true, adminId: authData.user.id };
+}
+
 /**
  * Server Action: Aktifkan / Nonaktifkan Game
  */
 export async function toggleGameStatusAction(gameId: string, currentStatus: boolean): Promise<{ success: boolean; error?: string }> {
   try {
-    const supabase = await createClient();
-    const { data: authData } = await supabase.auth.getUser();
-    if (!authData?.user) return { success: false, error: "Akses ditolak" };
+    const auth = await verifyCatalogPlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
 
     const admin = createAdminClient();
     const nextStatus = !currentStatus;
@@ -113,7 +131,7 @@ export async function toggleGameStatusAction(gameId: string, currentStatus: bool
     if (error) return { success: false, error: error.message };
 
     await admin.from("audit_logs").insert({
-      actor_account_id: authData.user.id,
+      actor_account_id: auth.adminId,
       actor_role: "platform_admin",
       action: "CATALOG_GAME_STATUS_TOGGLED",
       target_type: "games",
@@ -137,9 +155,8 @@ export async function toggleGameStatusAction(gameId: string, currentStatus: bool
  */
 export async function deleteGameAction(gameId: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const supabase = await createClient();
-    const { data: authData } = await supabase.auth.getUser();
-    if (!authData?.user) return { success: false, error: "Akses ditolak" };
+    const auth = await verifyCatalogPlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
 
     const admin = createAdminClient();
 
@@ -163,7 +180,7 @@ export async function deleteGameAction(gameId: string): Promise<{ success: boole
     if (delErr) return { success: false, error: delErr.message };
 
     await admin.from("audit_logs").insert({
-      actor_account_id: authData.user.id,
+      actor_account_id: auth.adminId,
       actor_role: "platform_admin",
       action: "CATALOG_GAME_DELETED",
       target_type: "games",
@@ -187,9 +204,8 @@ export async function deleteGameAction(gameId: string): Promise<{ success: boole
  */
 export async function saveGameRoleAction(input: GameRoleInput): Promise<{ success: boolean; error?: string }> {
   try {
-    const supabase = await createClient();
-    const { data: authData } = await supabase.auth.getUser();
-    if (!authData?.user) return { success: false, error: "Akses ditolak" };
+    const auth = await verifyCatalogPlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
 
     const admin = createAdminClient();
     const { error } = await admin.from("game_roles").upsert({
@@ -214,9 +230,8 @@ export async function saveGameRoleAction(input: GameRoleInput): Promise<{ succes
  */
 export async function deleteGameRoleAction(roleId: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const supabase = await createClient();
-    const { data: authData } = await supabase.auth.getUser();
-    if (!authData?.user) return { success: false, error: "Akses ditolak" };
+    const auth = await verifyCatalogPlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
 
     const admin = createAdminClient();
     const { error } = await admin.from("game_roles").delete().eq("id", roleId);
@@ -234,9 +249,8 @@ export async function deleteGameRoleAction(roleId: string): Promise<{ success: b
  */
 export async function saveGameRankAction(input: GameRankInput): Promise<{ success: boolean; error?: string }> {
   try {
-    const supabase = await createClient();
-    const { data: authData } = await supabase.auth.getUser();
-    if (!authData?.user) return { success: false, error: "Akses ditolak" };
+    const auth = await verifyCatalogPlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
 
     const admin = createAdminClient();
     const { error } = await admin.from("game_ranks").upsert({
@@ -261,9 +275,8 @@ export async function saveGameRankAction(input: GameRankInput): Promise<{ succes
  */
 export async function deleteGameRankAction(rankId: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const supabase = await createClient();
-    const { data: authData } = await supabase.auth.getUser();
-    if (!authData?.user) return { success: false, error: "Akses ditolak" };
+    const auth = await verifyCatalogPlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
 
     const admin = createAdminClient();
     const { error } = await admin.from("game_ranks").delete().eq("id", rankId);

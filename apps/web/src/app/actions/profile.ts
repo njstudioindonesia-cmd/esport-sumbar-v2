@@ -10,6 +10,19 @@ import {
   PERSONAL_ENTITY_TYPES,
   getProfileManagerRole,
 } from "@/lib/services/managed-profiles";
+import {
+  requiresAdminApproval,
+  sanitizeSafeUrl,
+  isValidUuid,
+} from "@/lib/security/hardening";
+
+export interface ProfileSocialLinksInput {
+  instagram?: string;
+  tiktok?: string;
+  youtube?: string;
+  discord?: string;
+  website?: string;
+}
 
 export interface CreateProfileInput {
   entityType: EntityType;
@@ -21,7 +34,9 @@ export interface CreateProfileInput {
   roleName?: string;
   bio?: string;
   avatarUrl?: string;
+  coverUrl?: string;
   birthDate?: string;
+  termsAccepted?: boolean;
   guardianConsent?: {
     guardianName: string;
     guardianContact: string;
@@ -38,6 +53,93 @@ export interface ProfileActionResult {
   profileId?: string;
   esportId?: string;
   slug?: string;
+  approvalStatus?: "approved" | "pending_approval";
+}
+
+/**
+ * H-09 PII Defense: Sensitive keys stripped from public profiles.attributes & metadata_jsonb
+ */
+const SENSITIVE_PII_KEYS = new Set([
+  "whatsapp",
+  "whatsapp_e164",
+  "phone",
+  "contact_email",
+  "official_whatsapp",
+  "advisor_whatsapp",
+  "team_email",
+  "business_email",
+  "guardian_name",
+  "guardian_contact",
+  "guardian_whatsapp",
+  "manager_whatsapp",
+  "birth_date",
+  "email",
+  "nik",
+  "ktp",
+  "kk",
+  "full_name",
+  "game_account_id",
+  "game_server",
+  "address_street",
+]);
+
+function stripSensitiveAttributes(source: Record<string, unknown>): Record<string, unknown> {
+  const clean: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(source)) {
+    if (!SENSITIVE_PII_KEYS.has(k.toLowerCase())) {
+      clean[k] = v;
+    }
+  }
+  return clean;
+}
+
+function sanitizeSocialEntry(
+  platform: keyof ProfileSocialLinksInput,
+  raw: string | undefined
+): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  if (platform === "website") {
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    return sanitizeSafeUrl(candidate, { allowRelative: false, requireHttps: false });
+  }
+
+  if (/^https?:\/\//i.test(trimmed)) {
+    return sanitizeSafeUrl(trimmed, { allowRelative: false, requireHttps: false });
+  }
+
+  // Reject scheme-like payloads (javascript:, data:, vbscript:)
+  if (/^[a-z][a-z0-9+.-]*:/i.test(trimmed)) {
+    return null;
+  }
+
+  const cleanHandle = trimmed
+    .replace(/[\u0000-\u001F\u007F<>'"`]/g, "")
+    .slice(0, 120)
+    .trim();
+
+  return cleanHandle || null;
+}
+
+function sanitizeSocialLinks(input?: ProfileSocialLinksInput): Record<string, string> {
+  if (!input) return {};
+  const result: Record<string, string> = {};
+  const platforms: (keyof ProfileSocialLinksInput)[] = [
+    "instagram",
+    "tiktok",
+    "youtube",
+    "discord",
+    "website",
+  ];
+  for (const platform of platforms) {
+    const cleaned = sanitizeSocialEntry(platform, input[platform]);
+    if (cleaned) {
+      result[platform] = cleaned;
+    }
+  }
+  return result;
 }
 
 export async function createProfileAction(input: CreateProfileInput): Promise<ProfileActionResult> {
@@ -61,11 +163,36 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
     return { success: false, error: "Bio profil tidak boleh melebihi 500 karakter." };
   }
 
+  const needsApproval = requiresAdminApproval(input.entityType);
+  if (needsApproval && input.termsAccepted !== true) {
+    return {
+      success: false,
+      error:
+        "Anda wajib membaca dan menyetujui Syarat & Ketentuan Organisasi, Instansi, EO, atau Venue sebelum mendaftar.",
+    };
+  }
+
+  const safeAvatarUrl = input.avatarUrl
+    ? sanitizeSafeUrl(input.avatarUrl, { allowRelative: true })
+    : null;
+  if (input.avatarUrl && !safeAvatarUrl) {
+    return { success: false, error: "URL foto profil atau logo tidak valid." };
+  }
+
+  const rawCoverInput =
+    input.coverUrl ||
+    (typeof input.metadata?.cover_url === "string" ? input.metadata.cover_url : undefined);
+  const safeCoverUrl = rawCoverInput
+    ? sanitizeSafeUrl(rawCoverInput, { allowRelative: true })
+    : null;
+  if (rawCoverInput && !safeCoverUrl) {
+    return { success: false, error: "URL foto sampul tidak valid." };
+  }
+
   try {
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
 
-    // Verifikasi otentikasi akun pengguna
     let accountId = authData?.user?.id;
     if (!accountId) {
       const isPlaceholder = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").includes("placeholder");
@@ -79,10 +206,6 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       }
     }
 
-    // 0. Penegakan Aturan V3:
-    // - Admin platform dilarang memiliki profil entitas
-    // - Maksimal 1 Profil Pribadi (player/coach) per akun
-    // - Akun tetap boleh membuat profil Organisasi (team, community, venue, campus, school) dengan hak Co-Manager
     const isPersonalEntity = PERSONAL_ENTITY_TYPES.includes(input.entityType);
     if (accountId && !accountId.startsWith("00000000")) {
       const { data: accountData } = await supabase
@@ -99,26 +222,27 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       }
 
       if (isPersonalEntity) {
-        const { data: existingPersonal } = await supabase
+        const { data: existingPersonalRows } = await supabase
           .from("profiles")
           .select("id, esport_id, entity_type")
           .eq("account_id", accountId)
           .in("entity_type", ["player", "coach"])
           .eq("is_published", true)
-          .maybeSingle();
+          .limit(1);
 
+        const existingPersonal = existingPersonalRows?.[0];
         if (existingPersonal) {
           return {
             success: false,
             error:
-              "Akun Anda sudah memiliki profil pribadi (Atlet/Pelatih). Untuk mendaftarkan Tim, Komunitas, Venue, Kampus, atau Sekolah, pilih tipe entitas organisasi.",
+              "Akun Anda sudah memiliki profil pribadi (Atlet/Pelatih). Untuk mendaftarkan Tim, Komunitas, Venue, Kampus, Sekolah, atau EO, pilih tipe entitas organisasi.",
             profileId: existingPersonal.id,
             esportId: existingPersonal.esport_id,
           };
         }
       }
 
-      // Bersihkan draf belum terbit lama dengan entity_type sama agar tidak memicu konflik unik
+      // Bersihkan draf belum terbit lama dengan entity_type sama
       try {
         await supabase
           .from("profiles")
@@ -148,19 +272,25 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       }
 
       if (age < 18) {
-        if (!input.guardianConsent || !input.guardianConsent.guardianName?.trim() || !input.guardianConsent.guardianContact?.trim()) {
+        if (
+          !input.guardianConsent ||
+          !input.guardianConsent.guardianName?.trim() ||
+          !input.guardianConsent.guardianContact?.trim()
+        ) {
           return {
             success: false,
-            error: "Pendaftaran atlet di bawah 18 tahun wajib menyertakan nama dan kontak orang tua atau wali.",
+            error:
+              "Pendaftaran atlet di bawah 18 tahun wajib menyertakan nama dan kontak orang tua atau wali.",
           };
         }
 
-        // Simpan persetujuan wali
         await supabase.from("guardian_consents").insert({
           account_id: accountId,
           guardian_name: input.guardianConsent.guardianName.trim().slice(0, 150),
           guardian_contact: input.guardianConsent.guardianContact.trim().slice(0, 100),
-          guardian_relationship: (input.guardianConsent.guardianRelationship || "Orang Tua / Wali").slice(0, 50),
+          guardian_relationship: (
+            input.guardianConsent.guardianRelationship || "Orang Tua / Wali"
+          ).slice(0, 50),
           consent_version: "v1.0-2026",
           consented_at: new Date().toISOString(),
         });
@@ -168,6 +298,17 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
     }
 
     // 2. Generator ESPORT ID Unik via RPC Database atau Standar Formula
+    const typeCodeMap: Record<string, string> = {
+      player: "PL",
+      coach: "CO",
+      team: "TM",
+      community: "CM",
+      venue: "VN",
+      campus: "CP",
+      school: "SC",
+      organizer: "EO",
+    };
+
     let esportId: string;
     try {
       const { data: rpcId } = await supabase.rpc("generate_esport_id" as any, {
@@ -177,29 +318,11 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       if (rpcId && typeof rpcId === "string") {
         esportId = rpcId;
       } else {
-        const typeCodeMap: Record<string, string> = {
-          player: "PL",
-          coach: "CO",
-          team: "TM",
-          community: "CM",
-          venue: "VN",
-          campus: "CP",
-          school: "SC",
-        };
         const typeCode = typeCodeMap[input.entityType] || "ID";
         const randomDigits = Math.floor(100000 + Math.random() * 900000);
         esportId = `ESB-${(input.regionCode || "SB").toUpperCase()}-${typeCode}-${randomDigits}`;
       }
     } catch {
-      const typeCodeMap: Record<string, string> = {
-        player: "PL",
-        coach: "CO",
-        team: "TM",
-        community: "CM",
-        venue: "VN",
-        campus: "CP",
-        school: "SC",
-      };
       const typeCode = typeCodeMap[input.entityType] || "ID";
       const randomDigits = Math.floor(100000 + Math.random() * 900000);
       esportId = `ESB-${(input.regionCode || "SB").toUpperCase()}-${typeCode}-${randomDigits}`;
@@ -210,13 +333,20 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "");
-    const slug = `${cleanName}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const slug = `${cleanName || "profil"}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    // 4. Resolusi Game Utama yang Akurat (Mendukung game_division tim, primary_game/game_focus komunitas, dan coached_games kampus/sekolah)
+    // 4. Resolusi Game Utama yang Akurat
     let resolvedMainGameId = input.mainGameId || null;
     const rawMeta = { ...(input.metadata || {}) };
 
-    if (!resolvedMainGameId || resolvedMainGameId === "game-hok" || input.entityType === "team" || input.entityType === "community" || input.entityType === "campus" || input.entityType === "school") {
+    if (
+      !resolvedMainGameId ||
+      resolvedMainGameId === "game-hok" ||
+      input.entityType === "team" ||
+      input.entityType === "community" ||
+      input.entityType === "campus" ||
+      input.entityType === "school"
+    ) {
       if (rawMeta.game_division) {
         const div = String(rawMeta.game_division).trim().toLowerCase();
         const matched = OFFICIAL_GAMES.find(
@@ -275,7 +405,10 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
         if (matched) {
           resolvedMainGameId = matched.id;
         }
-      } else if (Array.isArray(rawMeta.game_specialization) && rawMeta.game_specialization.length > 0) {
+      } else if (
+        Array.isArray(rawMeta.game_specialization) &&
+        rawMeta.game_specialization.length > 0
+      ) {
         const sId = String(rawMeta.game_specialization[0]).trim();
         const matched = OFFICIAL_GAMES.find((g) => g.id === sId || g.slug === sId);
         if (matched) {
@@ -290,7 +423,7 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       {
         display_name: cleanDisplayName,
         region_id: cleanRegionId,
-        avatar_url: input.avatarUrl,
+        avatar_url: safeAvatarUrl || undefined,
         bio: input.bio,
         main_game_id: resolvedMainGameId || undefined,
       },
@@ -303,70 +436,88 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       validatedAchievementsCount: 0,
     });
 
-    // 5. Sanitasi atribut publik (Keluarkan data kontak privat sebelum simpan ke profiles)
-    const publicAttributes: Record<string, unknown> = {};
-    const privateKeys = new Set([
-      "whatsapp",
-      "phone",
-      "email",
-      "full_name",
-      "game_account_id",
-      "game_server",
-      "address_street",
-      "guardian_whatsapp",
-      "manager_whatsapp",
-    ]);
-
-    for (const [k, v] of Object.entries(rawMeta)) {
-      if (!privateKeys.has(k)) {
-        publicAttributes[k] = v;
-      }
+    // 5. Sanitasi atribut publik (H-09: Keluarkan seluruh PII sebelum simpan ke profiles)
+    const publicAttributes = stripSensitiveAttributes(rawMeta);
+    if (safeCoverUrl) {
+      publicAttributes.cover_url = safeCoverUrl;
+    } else {
+      delete publicAttributes.cover_url;
     }
 
-    const { data: profileRecord, error: profileError } = await supabase
-      .from("profiles")
-      .insert({
-        account_id: accountId,
-        entity_type: input.entityType,
-        esport_id: esportId,
-        slug,
-        display_name: cleanDisplayName,
-        ign: input.ign?.trim() || null,
-        region_id: cleanRegionId,
-        main_game_id: resolvedMainGameId || null,
-        role_name: input.roleName || null,
-        avatar_url: input.avatarUrl || null,
-        avatar_path: input.avatarUrl || null,
-        bio: input.bio?.trim() || null,
-        attributes: publicAttributes as any,
-        metadata_jsonb: publicAttributes as any,
-        visibility_jsonb: (input.visibility || {
-          email: false,
-          phone: false,
-          realName: false,
-          history: true,
-          achievements: true,
-        }) as any,
-        verification_status: "unverified",
-        rarity_tier: rarityTier,
-        completeness_score: completeness,
-        is_published: true,
-      })
+    const approvalStatus: "approved" | "pending_approval" = needsApproval
+      ? "pending_approval"
+      : "approved";
+    const nowIso = new Date().toISOString();
+
+    const baseInsertPayload: Record<string, any> = {
+      account_id: accountId,
+      entity_type: input.entityType,
+      esport_id: esportId,
+      slug,
+      display_name: cleanDisplayName,
+      ign: input.ign?.trim() || null,
+      region_id: cleanRegionId,
+      main_game_id: resolvedMainGameId || null,
+      role_name: input.roleName || null,
+      avatar_url: safeAvatarUrl,
+      avatar_path: safeAvatarUrl,
+      cover_path: safeCoverUrl,
+      bio: input.bio?.trim() || null,
+      attributes: publicAttributes,
+      metadata_jsonb: publicAttributes,
+      visibility_jsonb: input.visibility || {
+        email: false,
+        phone: false,
+        realName: false,
+        history: true,
+        achievements: true,
+      },
+      verification_status: "unverified",
+      rarity_tier: rarityTier,
+      completeness_score: completeness,
+      is_published: true,
+    };
+
+    const v6InsertPayload: Record<string, any> = {
+      ...baseInsertPayload,
+      cover_url: safeCoverUrl,
+      approval_status: approvalStatus,
+      terms_accepted_at: nowIso,
+      terms_version: needsApproval ? "v6-org-2026" : "v1.0-2026",
+    };
+
+    let { data: profileRecord, error: profileError } = await (supabase.from("profiles") as any)
+      .insert(v6InsertPayload)
       .select("id, esport_id, slug")
       .single();
+
+    if (
+      profileError &&
+      (profileError.code === "42703" ||
+        profileError.code === "PGRST204" ||
+        String(profileError.message || "").includes("approval_status") ||
+        String(profileError.message || "").includes("cover_url"))
+    ) {
+      const retry = await (supabase.from("profiles") as any)
+        .insert(baseInsertPayload)
+        .select("id, esport_id, slug")
+        .single();
+      profileRecord = retry.data;
+      profileError = retry.error;
+    }
 
     if (profileError) {
       if ((profileError as any).code === "23505" && !isPersonalEntity) {
         return {
           success: false,
           error:
-            "Basis data masih membatasi 1 profil per akun. Jalankan migrasi SQL terbaru (20261222000002_w2_ecosystem_bidirectional_and_comanager.sql) agar satu akun dapat mengelola profil organisasi.",
+            "Basis data masih membatasi 1 profil per akun. Jalankan migrasi SQL terbaru agar satu akun dapat mengelola profil organisasi.",
         };
       }
       return { success: false, error: profileError.message };
     }
 
-    // 5b. Daftarkan pembuat sebagai owner di tabel profile_managers (graceful sebelum migrasi)
+    // 5b. Daftarkan pembuat sebagai owner di tabel profile_managers
     try {
       const admin = createAdminClient();
       await (admin as any).from("profile_managers").upsert(
@@ -388,8 +539,19 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
           profile_id: profileRecord.id,
           account_id: accountId,
           full_name: (rawMeta.full_name as string) || cleanDisplayName,
-          whatsapp_e164: (rawMeta.whatsapp as string) || (rawMeta.phone as string) || null,
-          contact_email: (rawMeta.email as string) || null,
+          whatsapp_e164:
+            (rawMeta.whatsapp as string) ||
+            (rawMeta.whatsapp_e164 as string) ||
+            (rawMeta.official_whatsapp as string) ||
+            (rawMeta.advisor_whatsapp as string) ||
+            (rawMeta.phone as string) ||
+            null,
+          contact_email:
+            (rawMeta.email as string) ||
+            (rawMeta.contact_email as string) ||
+            (rawMeta.team_email as string) ||
+            (rawMeta.business_email as string) ||
+            null,
           birth_date: input.birthDate || null,
           gender: (rawMeta.gender as any) || null,
           address_street: (rawMeta.address_street as string) || (rawMeta.address as string) || null,
@@ -408,7 +570,7 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
         { onConflict: "profile_id" }
       );
     } catch {
-      // Jangan batalkan jika tabel profile_private belum di-migrate di database target
+      // Non-blocking if profile_private table is not migrated yet
     }
 
     // 7. Catat persetujuan syarat & ketentuan ke tabel consents
@@ -417,7 +579,7 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
         {
           account_id: accountId,
           type: "terms_of_service",
-          version: "v1.0-2026",
+          version: needsApproval ? "v6-org-2026" : "v1.0-2026",
         },
         {
           account_id: accountId,
@@ -430,16 +592,25 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
     }
 
     revalidatePath("/");
+    revalidatePath("/me");
+    revalidatePath("/me/card");
     revalidatePath("/me/cards");
+    revalidatePath("/me/edit");
     revalidatePath("/me/ecosystem");
+    revalidatePath("/me/venue");
+    revalidatePath("/me/organizer");
     revalidatePath("/explore");
     revalidatePath(`/${input.entityType}/${profileRecord.slug}`);
+
     return {
       success: true,
-      message: "Profil dan Kartu Digital ESPORT ID berhasil diterbitkan!",
+      message: needsApproval
+        ? "Pendaftaran organisasi diterima dan sedang menunggu persetujuan Admin ESPORT SUMBAR."
+        : "Profil dan Kartu Digital ESPORT ID berhasil diterbitkan!",
       profileId: profileRecord.id,
       esportId: profileRecord.esport_id,
       slug: profileRecord.slug,
+      approvalStatus,
     };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : "Terjadi kesalahan pembuatan profil";
@@ -459,7 +630,10 @@ export async function updatePrivacySettingsAction(
       return { success: false, error: "Akses ditolak: Anda harus masuk ke akun Anda." };
     }
 
-    // Verifikasi Kepemilikan atau Hak Co-Manager (Mencegah IDOR)
+    if (!isValidUuid(profileId)) {
+      return { success: false, error: "Identitas profil tidak valid." };
+    }
+
     const managerRole = await getProfileManagerRole(authData.user.id, profileId);
     if (!managerRole) {
       return { success: false, error: "Akses ditolak: Anda bukan pemilik atau pengurus profil ini." };
@@ -472,12 +646,12 @@ export async function updatePrivacySettingsAction(
       .eq("id", profileId)
       .maybeSingle();
 
-    const mergedAttrs = {
+    const mergedAttrs = stripSensitiveAttributes({
       ...((targetMeta?.attributes as Record<string, unknown>) || {}),
       hide_contact: visibility.hide_contact ?? !(visibility.email || visibility.phone),
       hide_exact_location: visibility.hide_exact_location ?? true,
       allow_search_indexing: visibility.allow_search_indexing ?? true,
-    };
+    });
 
     const { error } = await admin
       .from("profiles")
@@ -528,6 +702,7 @@ export async function saveProfileDraftAction(
     const cleanRegionId = input.regionId || "reg-pdg-01";
     const entityType = input.entityType || "player";
     const draftSlug = `draft-${accountId?.slice(0, 8) || "user"}-${Date.now()}`;
+    const safeAttrs = stripSensitiveAttributes((input.metadata || {}) as Record<string, unknown>);
 
     const { data: draftRecord, error } = await supabase
       .from("profiles")
@@ -541,10 +716,10 @@ export async function saveProfileDraftAction(
           ign: input.ign?.trim() || null,
           main_game_id: input.mainGameId || null,
           role_name: input.roleName || null,
-          avatar_url: input.avatarUrl || null,
+          avatar_url: input.avatarUrl ? sanitizeSafeUrl(input.avatarUrl, { allowRelative: true }) : null,
           bio: input.bio?.trim() || null,
-          attributes: (input.metadata || {}) as any,
-          metadata_jsonb: (input.metadata || {}) as any,
+          attributes: safeAttrs as any,
+          metadata_jsonb: safeAttrs as any,
           visibility_jsonb: (input.visibility || {}) as any,
           verification_status: "unverified",
           is_published: false,
@@ -567,7 +742,7 @@ export async function saveProfileDraftAction(
 }
 
 /**
- * Server Action: Perbarui Profil Eksisting (SPEC 4.4)
+ * Server Action: Perbarui Profil Eksisting (V6 Studio Support: Cover, Avatar Sync, Tagline, Socials)
  * Menerapkan aturan verifikasi ulang otomatis bila field kunci diubah.
  */
 export async function updateProfileAction(
@@ -576,18 +751,36 @@ export async function updateProfileAction(
     displayName: string;
     ign?: string;
     bio?: string;
+    tagline?: string;
     roleName?: string;
     avatarUrl?: string;
+    coverUrl?: string;
+    socialLinks?: ProfileSocialLinksInput;
     metadata?: Record<string, unknown>;
   }
 ): Promise<{ success: boolean; message?: string; error?: string; reVerifyRequired?: boolean }> {
   try {
+    const cleanDisplayName = input.displayName?.trim();
+    if (!cleanDisplayName) {
+      return { success: false, error: "Nama tampilan profil wajib diisi." };
+    }
+    if (cleanDisplayName.length > 100) {
+      return { success: false, error: "Nama tampilan tidak boleh melebihi 100 karakter." };
+    }
+    if (input.bio && input.bio.trim().length > 500) {
+      return { success: false, error: "Bio profil tidak boleh melebihi 500 karakter." };
+    }
+
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
     const userId = authData?.user?.id;
 
     if (!userId) {
       return { success: false, error: "Akses ditolak: Anda harus masuk ke akun Anda." };
+    }
+
+    if (!isValidUuid(profileId)) {
+      return { success: false, error: "Identitas profil tidak valid." };
     }
 
     // 1. Validasi kepemilikan atau hak Co-Manager
@@ -599,7 +792,9 @@ export async function updateProfileAction(
     const admin = createAdminClient();
     const { data: existing, error: fetchErr } = await admin
       .from("profiles")
-      .select("id, account_id, entity_type, slug, region_id, display_name, ign, verification_status, attributes")
+      .select(
+        "id, account_id, entity_type, slug, region_id, display_name, ign, verification_status, attributes"
+      )
       .eq("id", profileId)
       .single();
 
@@ -607,9 +802,38 @@ export async function updateProfileAction(
       return { success: false, error: "Profil tidak ditemukan." };
     }
 
+    // Validasi URL gambar jika diberikan
+    let resolvedAvatar: string | null | undefined = undefined;
+    if (input.avatarUrl !== undefined) {
+      const trimmedAv = input.avatarUrl.trim();
+      if (!trimmedAv) {
+        resolvedAvatar = null;
+      } else {
+        const safeAv = sanitizeSafeUrl(trimmedAv, { allowRelative: true });
+        if (!safeAv) {
+          return { success: false, error: "URL foto profil atau logo tidak valid." };
+        }
+        resolvedAvatar = safeAv;
+      }
+    }
+
+    let resolvedCover: string | null | undefined = undefined;
+    if (input.coverUrl !== undefined) {
+      const trimmedCov = input.coverUrl.trim();
+      if (!trimmedCov) {
+        resolvedCover = null;
+      } else {
+        const safeCov = sanitizeSafeUrl(trimmedCov, { allowRelative: true });
+        if (!safeCov) {
+          return { success: false, error: "URL foto sampul tidak valid." };
+        }
+        resolvedCover = safeCov;
+      }
+    }
+
     // 2. Cek apakah field identitas kunci diubah saat sudah verified
     const keyFieldChanged =
-      existing.display_name !== input.displayName.trim() ||
+      existing.display_name !== cleanDisplayName ||
       (existing.ign || "") !== (input.ign?.trim() || "");
 
     const wasVerified = existing.verification_status === "verified";
@@ -620,9 +844,8 @@ export async function updateProfileAction(
       newStatus = "submitted";
       reVerifyRequired = true;
 
-      // Catat ke audit log
       try {
-        await supabase.from("audit_logs").insert({
+        await admin.from("audit_logs").insert({
           actor_account_id: userId,
           actor_role: "user",
           action: "PROFILE_KEY_FIELD_MODIFIED",
@@ -631,41 +854,51 @@ export async function updateProfileAction(
           region_id: null,
           previous_status: existing.verification_status,
           new_status: "submitted",
-          reason: "Perubahan nama atau IGN pada profil terverifikasi memicu verifikasi ulang otomatis.",
+          reason:
+            "Perubahan nama atau IGN pada profil terverifikasi memicu verifikasi ulang otomatis.",
           metadata_jsonb: {
             old_name: existing.display_name,
-            new_name: input.displayName.trim(),
+            new_name: cleanDisplayName,
             old_ign: existing.ign,
             new_ign: input.ign?.trim(),
           },
         });
       } catch {
-        // Ignored
+        // Non-blocking audit
       }
     }
 
-    // 3. Pisahkan atribut publik vs data privat
+    // 3. Pisahkan atribut publik vs data privat (H-09)
     const rawMeta = { ...(input.metadata || {}) };
-    const publicAttrs: Record<string, unknown> = { ...(existing.attributes as Record<string, unknown> || {}) };
-    const privateKeys = new Set([
-      "whatsapp",
-      "phone",
-      "email",
-      "full_name",
-      "game_account_id",
-      "game_server",
-      "address_street",
-      "guardian_whatsapp",
-      "manager_whatsapp",
-    ]);
+    const publicAttrs: Record<string, unknown> = stripSensitiveAttributes({
+      ...((existing.attributes as Record<string, unknown>) || {}),
+      ...rawMeta,
+    });
 
-    for (const [k, v] of Object.entries(rawMeta)) {
-      if (!privateKeys.has(k)) {
-        publicAttrs[k] = v;
+    if (input.tagline !== undefined) {
+      const cleanTagline = input.tagline.trim().slice(0, 140);
+      if (cleanTagline) {
+        publicAttrs.tagline = cleanTagline;
+      } else {
+        delete publicAttrs.tagline;
       }
     }
 
-    // Resolusi game bila ada perubahan game_division, primary_game, game_focus, coached_games, atau game_id di metadata
+    if (resolvedCover !== undefined) {
+      if (resolvedCover) {
+        publicAttrs.cover_url = resolvedCover;
+      } else {
+        delete publicAttrs.cover_url;
+      }
+    }
+
+    let cleanSocialLinks: Record<string, string> | undefined = undefined;
+    if (input.socialLinks !== undefined) {
+      cleanSocialLinks = sanitizeSocialLinks(input.socialLinks);
+      publicAttrs.social_media = cleanSocialLinks;
+    }
+
+    // Resolusi game bila ada perubahan di metadata
     let updatedGameId: string | undefined = undefined;
     if (rawMeta.game_division) {
       const div = String(rawMeta.game_division).trim().toLowerCase();
@@ -725,18 +958,31 @@ export async function updateProfileAction(
       if (matched) updatedGameId = matched.id;
     }
 
-    // 4. Update tabel profiles
+    // 4. Update tabel profiles (sinkronkan avatar_url + avatar_path serta cover_url + cover_path)
     const profileUpdates: Record<string, any> = {
-      display_name: input.displayName.trim(),
+      display_name: cleanDisplayName,
       ign: input.ign?.trim() || null,
       bio: input.bio?.trim() || null,
-      role_name: input.roleName || null,
-      avatar_url: input.avatarUrl || undefined,
-      attributes: publicAttrs as any,
-      metadata_jsonb: publicAttrs as any,
-      verification_status: newStatus as any,
+      role_name: input.roleName?.trim() || null,
+      attributes: publicAttrs,
+      metadata_jsonb: publicAttrs,
+      verification_status: newStatus,
       updated_at: new Date().toISOString(),
     };
+
+    if (resolvedAvatar !== undefined) {
+      profileUpdates.avatar_url = resolvedAvatar;
+      profileUpdates.avatar_path = resolvedAvatar;
+    }
+
+    if (resolvedCover !== undefined) {
+      profileUpdates.cover_url = resolvedCover;
+      profileUpdates.cover_path = resolvedCover;
+    }
+
+    if (cleanSocialLinks !== undefined) {
+      profileUpdates.social_links_jsonb = cleanSocialLinks;
+    }
 
     if (updatedGameId) {
       profileUpdates.main_game_id = updatedGameId;
@@ -758,24 +1004,44 @@ export async function updateProfileAction(
       }
     }
 
-    const { error: updateErr } = await admin
-      .from("profiles")
-      .update(profileUpdates as any)
+    let { error: updateErr } = await (admin.from("profiles") as any)
+      .update(profileUpdates)
       .eq("id", profileId);
+
+    if (
+      updateErr &&
+      (updateErr.code === "42703" ||
+        updateErr.code === "PGRST204" ||
+        String(updateErr.message || "").includes("cover_url") ||
+        String(updateErr.message || "").includes("social_links_jsonb"))
+    ) {
+      const legacyUpdates = { ...profileUpdates };
+      delete legacyUpdates.cover_url;
+      delete legacyUpdates.social_links_jsonb;
+      const retry = await (admin.from("profiles") as any)
+        .update(legacyUpdates)
+        .eq("id", profileId);
+      updateErr = retry.error;
+    }
 
     if (updateErr) {
       return { success: false, error: updateErr.message };
     }
 
-    // 5. Update tabel profile_private
+    // 5. Update tabel profile_private jika ada data kontak privat yang dikirim
     try {
       await admin.from("profile_private").upsert(
         {
           profile_id: profileId,
           account_id: existing.account_id,
-          full_name: (rawMeta.full_name as string) || input.displayName.trim(),
-          whatsapp_e164: (rawMeta.whatsapp as string) || (rawMeta.phone as string) || null,
-          contact_email: (rawMeta.email as string) || null,
+          full_name: (rawMeta.full_name as string) || cleanDisplayName,
+          whatsapp_e164:
+            (rawMeta.whatsapp as string) ||
+            (rawMeta.whatsapp_e164 as string) ||
+            (rawMeta.phone as string) ||
+            null,
+          contact_email:
+            (rawMeta.email as string) || (rawMeta.contact_email as string) || null,
           address_street: (rawMeta.address_street as string) || null,
           kecamatan: (rawMeta.kecamatan as string) || null,
           nagari_kelurahan: (rawMeta.nagari_kelurahan as string) || null,
@@ -789,20 +1055,25 @@ export async function updateProfileAction(
         { onConflict: "profile_id" }
       );
     } catch {
-      // Ignored if table not migrated yet
+      // Non-blocking if profile_private table is not migrated yet
     }
 
     revalidatePath("/");
+    revalidatePath("/me");
+    revalidatePath("/me/card");
+    revalidatePath("/me/cards");
+    revalidatePath("/me/edit");
+    revalidatePath("/me/ecosystem");
+    revalidatePath("/me/venue");
+    revalidatePath("/me/organizer");
+    revalidatePath("/explore");
     revalidatePath(`/profile/${existing.slug}`);
     revalidatePath(`/${existing.entity_type}/${existing.slug}`);
-    revalidatePath("/me/cards");
-    revalidatePath("/me/ecosystem");
-    revalidatePath("/explore");
 
     return {
       success: true,
       message: reVerifyRequired
-        ? "Perubahan berhasil disimpan. Karena nama/IGN diubah, status verifikasi dialihkan ke peninjauan ulang."
+        ? "Perubahan berhasil disimpan. Karena nama atau IGN diubah, status verifikasi dialihkan ke peninjauan ulang."
         : "Profil berhasil diperbarui!",
       reVerifyRequired,
     };
@@ -811,4 +1082,3 @@ export async function updateProfileAction(
     return { success: false, error: errorMsg };
   }
 }
-

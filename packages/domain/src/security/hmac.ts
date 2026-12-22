@@ -34,11 +34,17 @@ export function verifyRevalidationSignature(
     return { valid: false, reason: "Timestamp kedaluwarsa atau terjadi replay attack" };
   }
 
+  if (!/^[0-9a-f]{64}$/i.test(signature || "")) {
+    return { valid: false, reason: "Format tanda tangan HMAC tidak valid" };
+  }
+
   const expectedSignature = generateRevalidationSignature(payload, secret);
-  const isValid = crypto.timingSafeEqual(
-    Buffer.from(signature, "hex"),
-    Buffer.from(expectedSignature, "hex")
-  );
+  const sigBuf = Buffer.from(signature, "hex");
+  const expectedBuf = Buffer.from(expectedSignature, "hex");
+  if (sigBuf.length !== expectedBuf.length) {
+    return { valid: false, reason: "Panjang tanda tangan HMAC tidak cocok" };
+  }
+  const isValid = crypto.timingSafeEqual(sigBuf, expectedBuf);
 
   return { valid: isValid, reason: isValid ? undefined : "Tanda tangan HMAC tidak cocok" };
 }

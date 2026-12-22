@@ -1,13 +1,34 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createAdminClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { FLAGS } from "@/lib/config/flags";
 import {
   createArticle,
   updateArticle,
   deleteArticle,
 } from "@/lib/services/content";
+import { sanitizeSafeUrl } from "@/lib/security/hardening";
+
+async function requireWebPlatformAdmin(): Promise<
+  { ok: true; adminId: string } | { ok: false; error: string }
+> {
+  const supabase = await createClient();
+  const { data: authData } = await supabase.auth.getUser();
+  if (!authData?.user) {
+    return { ok: false, error: "Akses ditolak: Anda belum masuk." };
+  }
+  const admin = createAdminClient();
+  const { data: acc } = await (admin.from("accounts") as any)
+    .select("role, is_active")
+    .eq("id", authData.user.id)
+    .maybeSingle();
+
+  if (!acc || acc.role !== "platform_admin" || acc.is_active === false) {
+    return { ok: false, error: "Akses ditolak: Hanya administrator platform yang berwenang." };
+  }
+  return { ok: true, adminId: authData.user.id };
+}
 
 export interface ArticleInput {
   id?: string;
@@ -36,6 +57,12 @@ function generateSlug(title: string): string {
  */
 export async function saveArticleAction(data: ArticleInput) {
   try {
+    const auth = await requireWebPlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
+    const safeCover = data.coverImageUrl
+      ? sanitizeSafeUrl(data.coverImageUrl, { allowRelative: true, requireHttps: true }) || undefined
+      : undefined;
     const slug = data.slug || generateSlug(data.title);
 
     // Sub-langkah 7.5: Gunakan Layanan Konten jika Feature Flag aktif
@@ -48,7 +75,7 @@ export async function saveArticleAction(data: ArticleInput) {
           summary: data.summary,
           content: data.content,
           category: (data.category as any) || "umum",
-          coverImageUrl: data.coverImageUrl,
+          coverImageUrl: safeCover,
           regionId: data.regionId,
           status: data.status,
         });
@@ -169,6 +196,9 @@ export async function saveArticleAction(data: ArticleInput) {
  */
 export async function deleteArticleAction(id: string) {
   try {
+    const auth = await requireWebPlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
     if (FLAGS.USE_CONTENT_SERVICE) {
       await deleteArticle(id);
       revalidatePath("/news");

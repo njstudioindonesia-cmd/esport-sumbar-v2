@@ -1,9 +1,11 @@
 "use server";
 
+import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
-import { recordAuditLog } from "@esport-sumbar/domain";
+import { recordAuditLog, triggerTagRevalidation } from "@esport-sumbar/domain";
+import { isValidUuid, sanitizeSafeUrl } from "@/lib/security/hardening";
 
 export interface VerificationReviewInput {
   requestId: string;
@@ -21,6 +23,179 @@ export interface VerificationActionResult {
   error?: string;
   newStatus?: string;
   badgeNo?: string;
+}
+
+export interface SignedEvidenceDocument {
+  type: string;
+  title: string;
+  url: string | null;
+  fileSize: string;
+  unavailableReason?: string;
+}
+
+export interface PendingOrganizationItem {
+  id: string;
+  accountId: string;
+  displayName: string;
+  esportId: string;
+  entityType: "organizer" | "community" | "school" | "campus" | "venue";
+  region: string;
+  regionCode: string;
+  game: string;
+  bio: string;
+  avatarUrl: string | null;
+  email: string;
+  approvalStatus: "pending_approval" | "approved" | "rejected";
+  approvalNotes: string | null;
+  approvedAt: string | null;
+  termsAcceptedAt: string | null;
+  termsVersion: string | null;
+  createdAt: string;
+}
+
+const ORG_ENTITY_TYPES = ["organizer", "community", "school", "campus", "venue"] as const;
+
+function isSafeOwnerStoragePath(rawPath: string, ownerAccountId: string | null | undefined): boolean {
+  if (!ownerAccountId || !rawPath) return false;
+  const trimmed = rawPath.trim();
+  if (
+    !trimmed ||
+    trimmed.startsWith("/") ||
+    trimmed.includes("..") ||
+    trimmed.includes("\\") ||
+    /[\u0000-\u001F\u007F]/.test(trimmed)
+  ) {
+    return false;
+  }
+  return trimmed.startsWith(`${ownerAccountId}/`);
+}
+
+async function signEvidenceDocuments(
+  adminDb: ReturnType<typeof createAdminClient>,
+  evidenceFiles: any[],
+  ownerAccountId?: string | null
+): Promise<SignedEvidenceDocument[]> {
+  if (!Array.isArray(evidenceFiles) || evidenceFiles.length === 0) return [];
+
+  const signedDocs = await Promise.all(
+    evidenceFiles.map(async (f: any, idx: number): Promise<SignedEvidenceDocument> => {
+      if (f && typeof f === "object" && f.purged === true) {
+        return {
+          type: "arsip_terhapus",
+          title: `Dokumen Bukti #${idx + 1} (Terhapus sesuai retensi 90 hari UU PDP)`,
+          url: null,
+          fileSize: "Terhapus",
+          unavailableReason: "Berkas bukti telah dihapus otomatis sesuai retensi UU PDP.",
+        };
+      }
+
+      const rawValue =
+        typeof f === "string" ? f.trim() : String(f?.path || f?.url || "").trim();
+      const title = f?.title || f?.name || `Dokumen Bukti #${idx + 1}`;
+      const type = f?.type || "dokumen_bukti";
+      const fileSize = f?.size || "Berkas Privat";
+
+      if (!rawValue) {
+        return {
+          type,
+          title,
+          url: null,
+          fileSize,
+          unavailableReason: "Lokasi berkas tidak tersedia.",
+        };
+      }
+
+      // If already a remote URL, strictly allow only HTTPS URLs (never javascript:, http:, or relative paths)
+      if (/^https?:\/\//i.test(rawValue)) {
+        const safeHttps = sanitizeSafeUrl(rawValue, { allowRelative: false, requireHttps: true });
+        return {
+          type,
+          title,
+          url: safeHttps,
+          fileSize,
+          unavailableReason: safeHttps ? undefined : "Tautan berkas tidak memenuhi standar HTTPS.",
+        };
+      }
+
+      // H-01 Security Fix: storage path MUST strictly belong to ownerAccountId/ and contain no traversal
+      if (!isSafeOwnerStoragePath(rawValue, ownerAccountId)) {
+        return {
+          type,
+          title,
+          url: null,
+          fileSize,
+          unavailableReason: "Path berkas ditolak karena tidak cocok dengan folder pemilik akun.",
+        };
+      }
+
+      let signedHttpsUrl: string | null = null;
+      const candidateBuckets = ["evidence", "verification-proofs"];
+
+      for (const bucket of candidateBuckets) {
+        try {
+          const { data: signed, error } = await adminDb.storage
+            .from(bucket)
+            .createSignedUrl(rawValue, 60);
+          if (!error && signed?.signedUrl) {
+            const validated = sanitizeSafeUrl(signed.signedUrl, {
+              allowRelative: false,
+              requireHttps: true,
+            });
+            if (validated) {
+              signedHttpsUrl = validated;
+              break;
+            }
+          }
+        } catch {
+          // try next bucket
+        }
+      }
+
+      return {
+        type,
+        title,
+        url: signedHttpsUrl,
+        fileSize,
+        unavailableReason: signedHttpsUrl
+          ? undefined
+          : "Gagal membuat tautan bertanda tangan dari Supabase Storage.",
+      };
+    })
+  );
+
+  return signedDocs;
+}
+
+async function computeVerifiedRarityTier(
+  adminDb: ReturnType<typeof createAdminClient>,
+  profileId: string,
+  currentRarity?: string | null
+): Promise<"rookie" | "contender" | "elite" | "legend"> {
+  try {
+    const { data: validatedAchievements } = await (adminDb as any)
+      .from("achievements")
+      .select("level")
+      .eq("profile_id", profileId)
+      .eq("validation_status", "validated");
+
+    const list = Array.isArray(validatedAchievements) ? validatedAchievements : [];
+    const hasHighLevel = list.some(
+      (a: any) => a.level === "nasional" || a.level === "internasional"
+    );
+
+    if (list.length >= 3 || hasHighLevel || currentRarity === "legend") {
+      return "legend";
+    }
+    if (list.length >= 1 || currentRarity === "elite") {
+      return "elite";
+    }
+    return "contender";
+  } catch {
+    if (currentRarity === "legend" || currentRarity === "elite") {
+      return currentRarity;
+    }
+    return "contender";
+  }
 }
 
 export async function transitionVerificationAction(
@@ -43,8 +218,6 @@ export async function transitionVerificationAction(
       return { success: false, error: auth.error };
     }
     const reviewerId = auth.adminId;
-
-    // Use admin client with service role to execute review safely
     const adminDb = createAdminClient();
 
     // 1. Resolusi Target Profile & Request Record
@@ -52,7 +225,6 @@ export async function transitionVerificationAction(
     let targetProfileId = input.profileId;
     let targetAccountId: string | null = null;
 
-    // Cek verification_requests berdasarkan requestId
     if (input.requestId) {
       const { data: reqById } = await adminDb
         .from("verification_requests")
@@ -67,7 +239,6 @@ export async function transitionVerificationAction(
       }
     }
 
-    // Jika tidak ditemukan di verification_requests berdasarkan id, periksa apakah input.requestId adalah profile_id
     if (!requestRecord && input.requestId) {
       const { data: reqByProf } = await adminDb
         .from("verification_requests")
@@ -92,38 +263,37 @@ export async function transitionVerificationAction(
       return { success: false, error: "Profil target tidak dapat diidentifikasi." };
     }
 
-    // Ambil data profil jika account_id atau region_id belum diketahui
     let targetRegionId: string | null = null;
+    let currentRarity: string | null = null;
     const { data: profData } = await adminDb
       .from("profiles")
-      .select("id, account_id, region_id, verification_status")
+      .select("id, account_id, region_id, verification_status, rarity_tier")
       .eq("id", targetProfileId)
       .maybeSingle();
 
     if (profData) {
       targetAccountId = profData.account_id;
       targetRegionId = profData.region_id;
+      currentRarity = profData.rarity_tier;
     }
 
     // 2. Integritas Admin (Bagian 11.2): Admin dilarang memverifikasi atau mengubah status akun miliknya sendiri
     if (reviewerId && (reviewerId === targetAccountId || reviewerId === targetProfileId)) {
       return {
         success: false,
-        error: "Pelanggaran Integritas: Administrator dilarang memverifikasi atau mengubah status akun miliknya sendiri.",
+        error:
+          "Pelanggaran Integritas: Administrator dilarang memverifikasi atau mengubah status akun miliknya sendiri.",
       };
     }
 
     // 3. Eksekusi pembaruan status verifikasi langsung melalui Service Role
     const now = new Date().toISOString();
-
-    // Generate nomor lencana resmi bila disetujui
     const generatedBadgeNo =
       input.badgeNo ||
       (input.newStatus === "verified"
         ? `ESP-SB-VER-${new Date().getFullYear()}-${targetProfileId.slice(-4).toUpperCase()}`
         : null);
 
-    // Perbarui tabel profiles agar profil publik dan kartu langsung terverifikasi
     const profileUpdates: any = {
       verification_status: input.newStatus,
       updated_at: now,
@@ -132,6 +302,11 @@ export async function transitionVerificationAction(
     if (input.newStatus === "verified") {
       profileUpdates.verified_at = now;
       profileUpdates.verified_badge_no = generatedBadgeNo;
+      profileUpdates.rarity_tier = await computeVerifiedRarityTier(
+        adminDb,
+        targetProfileId,
+        currentRarity
+      );
     } else {
       profileUpdates.verified_at = null;
       profileUpdates.verified_badge_no = null;
@@ -147,7 +322,6 @@ export async function transitionVerificationAction(
       return { success: false, error: `Gagal memperbarui status profil: ${profErr.message}` };
     }
 
-    // Perbarui atau sisipkan riwayat di verification_requests
     if (requestRecord) {
       const { error: updateErr } = await adminDb
         .from("verification_requests")
@@ -164,25 +338,22 @@ export async function transitionVerificationAction(
         console.warn("Gagal memperbarui verification_requests:", updateErr);
       }
     } else {
-      // Sisipkan baris permohonan agar jejak verifikasi tercatat di tabel verification_requests
       try {
-        await adminDb
-          .from("verification_requests")
-          .insert({
-            profile_id: targetProfileId,
-            region_id: targetRegionId || "reg-pdg",
-            status: input.newStatus,
-            submitted_at: now,
-            decided_at: now,
-            current_reviewer_id: reviewerId || null,
-            notes: input.reason || input.notes || null,
-          } as any);
+        await adminDb.from("verification_requests").insert({
+          profile_id: targetProfileId,
+          region_id: targetRegionId || "reg-pdg",
+          status: input.newStatus,
+          submitted_at: now,
+          decided_at: now,
+          current_reviewer_id: reviewerId || null,
+          notes: input.reason || input.notes || null,
+        } as any);
       } catch (e: unknown) {
         console.warn("Gagal menyisipkan entri verification_requests:", e);
       }
     }
 
-    // 4. Jejak Audit Append-Only (Bagian 11.2): Seluruh aksi administratif wajib tercatat
+    // 4. Jejak Audit Append-Only
     try {
       await recordAuditLog(adminDb as any, {
         actorId: reviewerId,
@@ -198,6 +369,7 @@ export async function transitionVerificationAction(
           targetAccountId,
           previousStatus: requestRecord?.status || profData?.verification_status,
           newStatus: input.newStatus,
+          rarityTier: profileUpdates.rarity_tier || currentRarity,
           reason: input.reason || null,
           notes: input.notes || null,
           badgeNo: generatedBadgeNo,
@@ -224,6 +396,232 @@ export async function transitionVerificationAction(
   }
 }
 
+export async function getPendingOrganizationsAdminAction(): Promise<{
+  success: boolean;
+  items: PendingOrganizationItem[];
+  pendingCount: number;
+  error?: string;
+}> {
+  try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, items: [], pendingCount: 0, error: auth.error };
+    }
+
+    const adminDb = createAdminClient();
+    const { data: orgProfiles, error } = await (adminDb as any)
+      .from("profiles")
+      .select(
+        "id, account_id, display_name, esport_id, entity_type, bio, avatar_url, avatar_path, approval_status, approval_notes, approved_at, terms_accepted_at, terms_version, created_at, regions(name, code), games(name)"
+      )
+      .in("entity_type", [...ORG_ENTITY_TYPES])
+      .order("created_at", { ascending: false })
+      .limit(200);
+
+    if (error) {
+      return { success: false, items: [], pendingCount: 0, error: error.message };
+    }
+
+    const rows: any[] = Array.isArray(orgProfiles) ? orgProfiles : [];
+    const accountIds = Array.from(
+      new Set(rows.map((r) => r.account_id).filter((v): v is string => typeof v === "string"))
+    );
+
+    const emailMap = new Map<string, string>();
+    if (accountIds.length > 0) {
+      const { data: accounts } = await adminDb
+        .from("accounts")
+        .select("id, email")
+        .in("id", accountIds);
+      (accounts || []).forEach((a: any) => {
+        if (a?.id) emailMap.set(a.id, a.email || "-");
+      });
+    }
+
+    const items: PendingOrganizationItem[] = rows.map((p: any) => ({
+      id: p.id,
+      accountId: p.account_id,
+      displayName: p.display_name || "Organisasi Tanpa Nama",
+      esportId: p.esport_id || "-",
+      entityType: p.entity_type,
+      region: p.regions?.name || "Sumatera Barat",
+      regionCode: p.regions?.code || "SB",
+      game: p.games?.name || "Multi-Game",
+      bio: p.bio || "",
+      avatarUrl: sanitizeSafeUrl(p.avatar_url || p.avatar_path, { requireHttps: true }),
+      email: emailMap.get(p.account_id) || "-",
+      approvalStatus:
+        p.approval_status === "pending_approval" || p.approval_status === "rejected"
+          ? p.approval_status
+          : "approved",
+      approvalNotes: p.approval_notes || null,
+      approvedAt: p.approved_at || null,
+      termsAcceptedAt: p.terms_accepted_at || null,
+      termsVersion: p.terms_version || null,
+      createdAt: p.created_at || new Date().toISOString(),
+    }));
+
+    // Sort pending_approval to top, oldest pending first
+    items.sort((a, b) => {
+      const weight = (s: string) => (s === "pending_approval" ? 0 : s === "rejected" ? 1 : 2);
+      const diff = weight(a.approvalStatus) - weight(b.approvalStatus);
+      if (diff !== 0) return diff;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+
+    const pendingCount = items.filter((i) => i.approvalStatus === "pending_approval").length;
+    return { success: true, items, pendingCount };
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : "Gagal memuat daftar persetujuan organisasi";
+    return { success: false, items: [], pendingCount: 0, error: errorMsg };
+  }
+}
+
+export async function decideOrganizationApprovalAction(
+  profileId: string,
+  decision: "approved" | "rejected",
+  notes?: string
+): Promise<{
+  success: boolean;
+  status?: "approved" | "rejected";
+  message?: string;
+  error?: string;
+}> {
+  try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    if (!isValidUuid(profileId)) {
+      return { success: false, error: "ID profil organisasi tidak valid." };
+    }
+
+    const cleanNotes = (notes || "").trim();
+    if (decision === "rejected" && !cleanNotes) {
+      return { success: false, error: "Alasan penolakan organisasi wajib diisi." };
+    }
+
+    const adminDb = createAdminClient();
+    const { data: prof, error: fetchErr } = await (adminDb as any)
+      .from("profiles")
+      .select("id, account_id, display_name, entity_type, esport_id, approval_status")
+      .eq("id", profileId)
+      .maybeSingle();
+
+    if (fetchErr || !prof) {
+      return { success: false, error: fetchErr?.message || "Profil organisasi tidak ditemukan." };
+    }
+
+    const now = new Date().toISOString();
+    const { error: updateErr } = await (adminDb as any)
+      .from("profiles")
+      .update({
+        approval_status: decision,
+        approved_by_admin_id: auth.adminId,
+        approved_at: decision === "approved" ? now : null,
+        approval_notes: cleanNotes || null,
+        updated_at: now,
+      })
+      .eq("id", profileId);
+
+    if (updateErr) {
+      return { success: false, error: `Gagal memperbarui status persetujuan: ${updateErr.message}` };
+    }
+
+    await recordAuditLog(adminDb as any, {
+      actorId: auth.adminId,
+      actorRole: "platform_admin",
+      action: decision === "approved" ? "organization_approved" : "organization_rejected",
+      entityType: "profile",
+      entityId: profileId,
+      previousStatus: prof.approval_status || "pending_approval",
+      newStatus: decision,
+      reason:
+        cleanNotes ||
+        (decision === "approved"
+          ? `Organisasi ${prof.display_name} (${prof.entity_type}) disetujui oleh administrator.`
+          : `Organisasi ${prof.display_name} ditolak.`),
+      details: {
+        profileId,
+        accountId: prof.account_id,
+        entityType: prof.entity_type,
+        esportId: prof.esport_id,
+        decision,
+        notes: cleanNotes || null,
+      },
+    });
+
+    // Kirim notifikasi ke pemilik akun organisasi melalui public.notifications_queue
+    if (prof.account_id) {
+      const entityLabelMap: Record<string, string> = {
+        organizer: "Event Organizer (EO)",
+        community: "Komunitas",
+        school: "Sekolah",
+        campus: "Kampus",
+        venue: "Venue / Warnet",
+      };
+      const entityLabel = entityLabelMap[prof.entity_type] || prof.entity_type;
+      const notifTitle =
+        decision === "approved"
+          ? `Pendaftaran ${entityLabel} Disetujui`
+          : `Pendaftaran ${entityLabel} Memerlukan Perbaikan`;
+      const notifBody =
+        decision === "approved"
+          ? `Profil ${prof.display_name} (${prof.esport_id}) telah disetujui administrator dan kini tampil aktif di direktori publik ESPORT SUMBAR.`
+          : `Pengajuan organisasi ${prof.display_name} ditolak dengan catatan: ${cleanNotes}`;
+
+      try {
+        await adminDb.from("notifications_queue").insert({
+          id: crypto.randomUUID(),
+          account_id: prof.account_id,
+          type: decision === "approved" ? "organization_approved" : "organization_rejected",
+          payload_jsonb: {
+            channel: "in_app",
+            title: notifTitle,
+            body: notifBody,
+            actionUrl: "/dashboard",
+            is_read: false,
+            metadata: {
+              profileId,
+              entityType: prof.entity_type,
+              decision,
+              notes: cleanNotes || null,
+            },
+          },
+          status: "sent",
+          sent_at: now,
+          created_at: now,
+        } as any);
+      } catch (notifErr) {
+        console.warn("Organization approval notification notice:", notifErr);
+      }
+    }
+
+    try {
+      await triggerTagRevalidation({ tags: ["profiles", "directory"] });
+    } catch {
+      // Best-effort cross-app revalidation
+    }
+
+    revalidatePath("/verification");
+    revalidatePath("/users");
+    revalidatePath("/");
+
+    return {
+      success: true,
+      status: decision,
+      message:
+        decision === "approved"
+          ? `Organisasi "${prof.display_name}" berhasil disetujui dan dipublikasikan.`
+          : `Pengajuan organisasi "${prof.display_name}" telah ditolak.`,
+    };
+  } catch (err: unknown) {
+    const errorMsg = err instanceof Error ? err.message : "Gagal memproses persetujuan organisasi.";
+    return { success: false, error: errorMsg };
+  }
+}
+
 export async function getVerificationQueueAction() {
   try {
     const auth = await requirePlatformAdmin();
@@ -233,19 +631,32 @@ export async function getVerificationQueueAction() {
 
     const adminDb = createAdminClient();
 
-    // 1. Ambil permohonan dari tabel verification_requests
     const { data: requests, error: reqErr } = await adminDb
       .from("verification_requests")
-      .select("id, profile_id, status, submitted_at, notes, evidence_files, profiles(id, account_id, display_name, ign, entity_type, esport_id, rarity_tier, avatar_url, bio, games(name), regions(name, code))")
+      .select(
+        "id, profile_id, status, submitted_at, notes, evidence_files, profiles(id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, games(name), regions(name, code))"
+      )
       .order("submitted_at", { ascending: true });
 
     const items: any[] = [];
     const seenProfileIds = new Set<string>();
 
     if (!reqErr && requests && requests.length > 0) {
-      requests.forEach((q: any) => {
-        const prof = q.profiles || {};
+      const signedList = await Promise.all(
+        requests.map(async (q: any) => {
+          const prof = q.profiles || {};
+          const rawFiles = Array.isArray(q.evidence_files) ? q.evidence_files : [];
+          const signedDocs = await signEvidenceDocuments(adminDb, rawFiles, prof.account_id);
+          return { q, prof, signedDocs };
+        })
+      );
+
+      for (const { q, prof, signedDocs } of signedList) {
         if (q.profile_id) seenProfileIds.add(q.profile_id);
+        const safeAvatar = sanitizeSafeUrl(prof.avatar_url || prof.avatar_path, {
+          requireHttps: true,
+        });
+
         items.push({
           id: q.id,
           profileId: q.profile_id,
@@ -259,33 +670,39 @@ export async function getVerificationQueueAction() {
           status: q.status || "submitted",
           submittedDate: q.submitted_at || new Date().toISOString(),
           notes: q.notes || "",
-          documents: Array.isArray(q.evidence_files) && q.evidence_files.length > 0
-            ? q.evidence_files.map((f: any, idx: number) => ({
-                type: f.type || "dokumen_bukti",
-                title: f.title || f.name || `Dokumen Bukti #${idx + 1}`,
-                url: f.url || "/brand/og-image.png",
-                fileSize: f.size || "1.2 MB",
-              }))
-            : [
-                {
-                  type: "identitas_resmi",
-                  title: "Kartu Digital Terdaftar",
-                  url: prof.avatar_url || "/brand/og-image.png",
-                  fileSize: "100% Data Lengkap",
-                },
-              ],
+          profileData: {
+            roleName: prof.role_name || "-",
+            avatarUrl: safeAvatar,
+            rarityTier: prof.rarity_tier || "rookie",
+            bio: prof.bio || "",
+            attributes: prof.attributes || {},
+          },
+          documents:
+            signedDocs.length > 0
+              ? signedDocs
+              : [
+                  {
+                    type: "identitas_resmi",
+                    title: "Kartu Digital Terdaftar",
+                    url: safeAvatar,
+                    fileSize: safeAvatar ? "Foto Profil Publik" : "Belum ada berkas bukti",
+                    unavailableReason: safeAvatar ? undefined : "Pengaju belum mengunggah berkas bukti.",
+                  },
+                ],
         });
-      });
+      }
     }
 
-    // 2. Sertakan juga profil yang belum memiliki permohonan resmi di tabel verification_requests
     const { data: allProfiles } = await adminDb
       .from("profiles")
-      .select("id, account_id, display_name, ign, entity_type, esport_id, rarity_tier, avatar_url, bio, verification_status, created_at, games(name), regions(name, code)")
+      .select(
+        "id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, created_at, games(name), regions(name, code)"
+      )
       .order("created_at", { ascending: false });
 
     (allProfiles || []).forEach((p: any) => {
       if (!seenProfileIds.has(p.id)) {
+        const safeAvatar = sanitizeSafeUrl(p.avatar_url || p.avatar_path, { requireHttps: true });
         items.push({
           id: p.id,
           profileId: p.id,
@@ -299,12 +716,20 @@ export async function getVerificationQueueAction() {
           status: p.verification_status || "unverified",
           submittedDate: p.created_at || new Date().toISOString(),
           notes: "Profil terdaftar baru, verifikasi status langsung.",
+          profileData: {
+            roleName: p.role_name || "-",
+            avatarUrl: safeAvatar,
+            rarityTier: p.rarity_tier || "rookie",
+            bio: p.bio || "",
+            attributes: p.attributes || {},
+          },
           documents: [
             {
               type: "identitas_resmi",
               title: "Kartu Digital Terdaftar",
-              url: p.avatar_url || "/brand/og-image.png",
-              fileSize: "100% Data Lengkap",
+              url: safeAvatar,
+              fileSize: safeAvatar ? "Foto Profil Publik" : "Belum ada berkas",
+              unavailableReason: safeAvatar ? undefined : "Belum ada foto atau dokumen bukti.",
             },
           ],
         });
@@ -318,35 +743,6 @@ export async function getVerificationQueueAction() {
   }
 }
 
-async function signEvidenceDocuments(adminDb: ReturnType<typeof createAdminClient>, evidenceFiles: any[]) {
-  if (!Array.isArray(evidenceFiles) || evidenceFiles.length === 0) return [];
-  const signedDocs = await Promise.all(
-    evidenceFiles.map(async (f: any, idx: number) => {
-      const rawUrl = typeof f === "string" ? f : f?.path || f?.url || "";
-      let resolvedUrl = rawUrl || "/brand/og-image.png";
-      if (rawUrl && !rawUrl.startsWith("http://") && !rawUrl.startsWith("https://") && !rawUrl.startsWith("/")) {
-        try {
-          const { data: signed } = await adminDb.storage
-            .from("evidence")
-            .createSignedUrl(rawUrl, 60);
-          if (signed?.signedUrl) {
-            resolvedUrl = signed.signedUrl;
-          }
-        } catch {
-          // fallback raw
-        }
-      }
-      return {
-        type: f?.type || "dokumen_bukti",
-        title: f?.title || f?.name || `Dokumen Bukti #${idx + 1}`,
-        url: resolvedUrl,
-        fileSize: f?.size || "Berkas Privat",
-      };
-    })
-  );
-  return signedDocs;
-}
-
 export async function getVerificationDetailAction(id: string) {
   try {
     const auth = await requirePlatformAdmin();
@@ -354,10 +750,18 @@ export async function getVerificationDetailAction(id: string) {
       return { success: false, currentAdminId: null, item: null, error: auth.error };
     }
 
+    if (!isValidUuid(id)) {
+      return {
+        success: false,
+        currentAdminId: auth.adminId,
+        item: null,
+        error: "ID permohonan tidak valid.",
+      };
+    }
+
     const adminDb = createAdminClient();
     const currentAdminId = auth.adminId;
 
-    // 1. Cek dari permohonan verifikasi
     const { data: request } = await adminDb
       .from("verification_requests")
       .select("*, profiles(*, regions(name, code), games(name))")
@@ -369,7 +773,8 @@ export async function getVerificationDetailAction(id: string) {
       const submittedIso = request.submitted_at || request.created_at || new Date().toISOString();
       const signedDocs = await signEvidenceDocuments(
         adminDb,
-        Array.isArray(request.evidence_files) ? (request.evidence_files as any[]) : []
+        Array.isArray(request.evidence_files) ? (request.evidence_files as any[]) : [],
+        prof?.account_id
       );
       return {
         success: true,
@@ -392,7 +797,7 @@ export async function getVerificationDetailAction(id: string) {
           notes: request.notes || "",
           evidenceFiles: request.evidence_files || [],
           bio: prof?.bio,
-          avatarUrl: prof?.avatar_url,
+          avatarUrl: sanitizeSafeUrl(prof?.avatar_url || prof?.avatar_path, { requireHttps: true }),
           rarityTier: prof?.rarity_tier || "rookie",
           attributes: prof?.attributes || {},
           documents: signedDocs,
@@ -400,7 +805,6 @@ export async function getVerificationDetailAction(id: string) {
       };
     }
 
-    // 2. Fallback: ambil data profil langsung
     const { data: profile } = await adminDb
       .from("profiles")
       .select("*, regions(name, code), games(name)")
@@ -409,6 +813,9 @@ export async function getVerificationDetailAction(id: string) {
 
     if (profile) {
       const createdIso = profile.created_at || new Date().toISOString();
+      const safeAvatar = sanitizeSafeUrl(profile.avatar_url || profile.avatar_path, {
+        requireHttps: true,
+      });
       return {
         success: true,
         currentAdminId,
@@ -430,17 +837,19 @@ export async function getVerificationDetailAction(id: string) {
           notes: "Profil terdaftar baru, verifikasi status langsung.",
           evidenceFiles: [],
           bio: profile.bio,
-          avatarUrl: profile.avatar_url,
+          avatarUrl: safeAvatar,
           rarityTier: profile.rarity_tier || "rookie",
           attributes: profile.attributes || {},
-          documents: [
-            {
-              type: "identitas_resmi",
-              title: "Kartu Digital Terdaftar",
-              url: profile.avatar_url || "/brand/og-image.png",
-              fileSize: "Data Profil",
-            },
-          ],
+          documents: safeAvatar
+            ? [
+                {
+                  type: "identitas_resmi",
+                  title: "Foto Profil Terdaftar",
+                  url: safeAvatar,
+                  fileSize: "Data Profil",
+                },
+              ]
+            : [],
         },
       };
     }

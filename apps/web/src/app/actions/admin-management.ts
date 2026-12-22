@@ -34,10 +34,22 @@ export async function inviteAdminAccountAction(
   try {
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
+    if (!authData?.user) {
+      return { success: false, error: "Akses ditolak: autentikasi diperlukan." };
+    }
+
+    const { data: account } = await (supabase.from("accounts") as any)
+      .select("role, is_active")
+      .eq("id", authData.user.id)
+      .maybeSingle();
+
+    if (!account || account.role !== "platform_admin" || account.is_active === false) {
+      return { success: false, error: "Akses ditolak: hanya administrator platform yang berwenang." };
+    }
 
     // 1. Tulis log audit
     await supabase.from("audit_logs").insert({
-      actor_account_id: authData?.user?.id || null,
+      actor_account_id: authData.user.id,
       actor_role: "platform_admin",
       action: "INVITE_ADMIN_ACCOUNT",
       target_type: "admin_assignments",

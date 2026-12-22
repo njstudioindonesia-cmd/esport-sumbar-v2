@@ -7,6 +7,8 @@ import {
   ProfileViewLayout,
   EditorialEcosystemSection,
 } from "@/components/profile/ProfileViewLayout";
+import { VenueBookingWidget } from "@/components/venue/VenueBookingWidget";
+import type { VenueZoneItem } from "@/lib/services/venue-booking";
 
 export function VenueProfileTemplate({ profile }: { profile: UnifiedProfileDetail }) {
   const { attributes, gallery = [] } = profile;
@@ -16,6 +18,9 @@ export function VenueProfileTemplate({ profile }: { profile: UnifiedProfileDetai
   const businessAddress = attributes.business_address || profile.regionName;
   const operatingHours = attributes.operating_hours || "Sesuai jadwal pengelola venue";
   const facilities = Array.isArray(attributes.facilities) ? (attributes.facilities as string[]) : [];
+  const initialZones = Array.isArray(attributes.__venueZones)
+    ? (attributes.__venueZones as VenueZoneItem[])
+    : undefined;
 
   return (
     <ProfileViewLayout
@@ -68,6 +73,15 @@ export function VenueProfileTemplate({ profile }: { profile: UnifiedProfileDetai
             <span>Buka Peta</span>
           </a>
         </div>
+
+        {/* Interactive PC Rental / Warnet / Bootcamp Booking Section */}
+        <VenueBookingWidget
+          venueProfileId={profile.id}
+          venueName={profile.displayName}
+          venueSlug={profile.slug}
+          isOwner={Boolean(profile.isOwner)}
+          initialZones={initialZones}
+        />
 
         {/* Facilities Hairline List */}
         {facilities.length > 0 && (

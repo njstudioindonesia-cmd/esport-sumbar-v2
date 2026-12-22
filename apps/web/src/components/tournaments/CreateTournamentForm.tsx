@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -13,9 +13,13 @@ import {
   Calendar,
   SlidersHorizontal,
   Users,
-  Award,
   FileText,
   ArrowLeft,
+  ArrowRight,
+  Upload,
+  CheckCircle2,
+  X,
+  Lock,
 } from "lucide-react";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { REGIONS_DETAIL } from "@/data/regions";
@@ -28,11 +32,16 @@ import {
   type TournamentTier,
 } from "@esport-sumbar/domain";
 import { createTournamentAction } from "@/app/actions/tournaments";
+import { uploadTournamentBannerAction } from "@/app/actions/ad-media";
 import type { ManagedProfileSummary } from "@/lib/services/managed-profiles";
 import type { CustomRegistrationField, PrizeDistributionItem } from "@/lib/services/tournaments";
 
+export type OrganizerFormProfile = ManagedProfileSummary & {
+  approvalStatus?: string;
+};
+
 interface CreateTournamentFormProps {
-  organizerProfiles: ManagedProfileSummary[];
+  organizerProfiles: OrganizerFormProfile[];
   initialOrgId?: string;
 }
 
@@ -41,16 +50,23 @@ export function CreateTournamentForm({
   initialOrgId,
 }: CreateTournamentFormProps) {
   const router = useRouter();
-  const [organizerProfileId, setOrganizerProfileId] = useState(
-    initialOrgId && organizerProfiles.some((o) => o.id === initialOrgId)
-      ? initialOrgId
-      : organizerProfiles[0]?.id || ""
-  );
+  const bannerInputRef = useRef<HTMLInputElement>(null);
+
+  const defaultOrg =
+    (initialOrgId && organizerProfiles.find((o) => o.id === initialOrgId)) ||
+    organizerProfiles.find((o) => (o.approvalStatus || "approved") === "approved") ||
+    organizerProfiles[0];
+
+  const [organizerProfileId, setOrganizerProfileId] = useState(defaultOrg?.id || "");
 
   // 1. Identitas & Media
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [bannerUrl, setBannerUrl] = useState("");
+  const [isUploadingBanner, setIsUploadingBanner] = useState(false);
+  const [bannerStatus, setBannerStatus] = useState<{ type: "ok" | "err"; text: string } | null>(
+    null
+  );
   const [gameId, setGameId] = useState(OFFICIAL_GAMES[0]?.id || "mlbb");
   const [mode, setMode] = useState<TournamentMode>("online");
   const [regionId, setRegionId] = useState("reg-pdg");
@@ -59,6 +75,8 @@ export function CreateTournamentForm({
   // 2. Klasifikasi Kompetisi & Rating
   const selectedOrg = organizerProfiles.find((o) => o.id === organizerProfileId);
   const isVerifiedEo = selectedOrg?.verificationStatus === "verified";
+  const approvalStatus = selectedOrg?.approvalStatus || "approved";
+  const isApprovedEo = approvalStatus === "approved";
 
   const [tier, setTier] = useState<TournamentTier>(
     isVerifiedEo ? "tier_4_community" : "unrated"
@@ -101,6 +119,73 @@ export function CreateTournamentForm({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  // Auto-sync tier immediately when EO profile changes
+  const handleOrganizerChange = (nextOrgId: string) => {
+    setOrganizerProfileId(nextOrgId);
+    const nextOrg = organizerProfiles.find((o) => o.id === nextOrgId);
+    if (nextOrg?.verificationStatus === "verified") {
+      setTier((prev) => (prev === "unrated" ? "tier_4_community" : prev));
+    } else {
+      setTier("unrated");
+    }
+  };
+
+  const handleFormatChange = (nextFormat: TournamentFormat) => {
+    setFormat(nextFormat);
+    if (nextFormat === "battle_royale_points") {
+      setSeriesFormat("multi_lobby");
+    } else if (seriesFormat === "multi_lobby") {
+      setSeriesFormat("bo3");
+    }
+  };
+
+  const handleBannerFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setBannerStatus(null);
+    if (file.size > 4 * 1024 * 1024) {
+      setBannerStatus({
+        type: "err",
+        text: "Ukuran gambar melebihi batas maksimal 4 MB.",
+      });
+      e.target.value = "";
+      return;
+    }
+
+    setIsUploadingBanner(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      if (organizerProfileId) {
+        fd.append("organizerProfileId", organizerProfileId);
+      }
+
+      const res = await uploadTournamentBannerAction(fd);
+      if (!res.success || !res.url) {
+        setBannerStatus({
+          type: "err",
+          text: res.error || "Gagal mengunggah poster turnamen.",
+        });
+        return;
+      }
+
+      setBannerUrl(res.url);
+      setBannerStatus({
+        type: "ok",
+        text: "Poster turnamen berhasil diunggah dan siap dipublikasikan.",
+      });
+    } catch (err: any) {
+      setBannerStatus({
+        type: "err",
+        text: err?.message || "Terjadi kendala saat mengunggah poster.",
+      });
+    } finally {
+      setIsUploadingBanner(false);
+      e.target.value = "";
+    }
+  };
+
   const addCustomField = () => {
     setCustomFields((prev) => [
       ...prev,
@@ -117,6 +202,14 @@ export function CreateTournamentForm({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
+
+    if (!isApprovedEo) {
+      setErrorMsg(
+        "Profil Event Organizer Anda sedang menunggu persetujuan Admin ESPORT SUMBAR sebelum dapat membuat turnamen."
+      );
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -135,7 +228,7 @@ export function CreateTournamentForm({
         seriesFormat,
         maxParticipants,
         minRosterSize,
-        maxRosterSize,
+        maxRosterSize: Math.max(minRosterSize, maxRosterSize),
         maxSubs,
         allowCoachSlot,
         requireVerifiedAccount,
@@ -176,15 +269,31 @@ export function CreateTournamentForm({
           href="/me/organizer"
           className="inline-flex items-center gap-1.5 text-xs font-mono text-[#94A3B8] hover:text-white"
         >
-          <ArrowLeft className="w-4 h-4" />
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
           <span>Kembali ke Workspace EO</span>
         </Link>
       </div>
 
+      {!isApprovedEo && (
+        <div className="p-4 rounded-2xl bg-amber-500/12 border border-amber-500/40 text-xs text-amber-200 flex items-start gap-3">
+          <Lock className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" aria-hidden="true" />
+          <div className="flex flex-col gap-1">
+            <strong className="text-amber-100">
+              Profil EO Terpilih Belum Disetujui Admin ESPORT SUMBAR
+            </strong>
+            <span>
+              {approvalStatus === "pending_approval"
+                ? "Profil Event Organizer Anda sedang menunggu persetujuan Admin ESPORT SUMBAR sebelum dapat menerbitkan turnamen baru."
+                : "Profil Event Organizer ini perlu diperbaiki sesuai catatan Admin sebelum dapat menerbitkan turnamen."}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* SECTION 1: IDENTITAS EO & TURNAMEN */}
-      <section className="p-6 rounded-3xl bg-gradient-to-b from-[#131830] to-[#0B0E1D] border border-white/10 flex flex-col gap-4">
+      <section className="p-6 rounded-2xl bg-[#0D1018] border border-white/12 flex flex-col gap-4">
         <div className="flex items-center gap-2 border-b border-white/10 pb-3">
-          <Trophy className="w-5 h-5 text-[#F7D774]" />
+          <Trophy className="w-5 h-5 text-[#D8A93A]" aria-hidden="true" />
           <h2 className="font-heading text-xl font-bold uppercase text-white">
             1. Identitas Event &amp; Penyelenggara
           </h2>
@@ -192,32 +301,48 @@ export function CreateTournamentForm({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-eo-select"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Profil Event Organizer (EO) *
             </label>
             <select
+              id="tourn-eo-select"
               value={organizerProfileId}
-              onChange={(e) => setOrganizerProfileId(e.target.value)}
+              onChange={(e) => handleOrganizerChange(e.target.value)}
               required
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white outline-none focus:border-[#F7D774]"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A]"
             >
-              {organizerProfiles.map((org) => (
-                <option key={org.id} value={org.id}>
-                  {org.displayName} ({org.verificationStatus === "verified" ? "EO Terverifikasi" : "EO Terdaftar"})
-                </option>
-              ))}
+              {organizerProfiles.map((org) => {
+                const statusTag =
+                  (org.approvalStatus || "approved") !== "approved"
+                    ? "Menunggu Persetujuan Admin"
+                    : org.verificationStatus === "verified"
+                    ? "Disetujui & Terverifikasi Emas"
+                    : "Disetujui (Open EO)";
+                return (
+                  <option key={org.id} value={org.id}>
+                    {org.displayName} ({statusTag})
+                  </option>
+                );
+              })}
             </select>
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-game-select"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Cabang Game *
             </label>
             <select
+              id="tourn-game-select"
               value={gameId}
               onChange={(e) => setGameId(e.target.value)}
               required
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white outline-none focus:border-[#F7D774]"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A]"
             >
               {OFFICIAL_GAMES.map((g) => (
                 <option key={g.id} value={g.id}>
@@ -229,41 +354,53 @@ export function CreateTournamentForm({
         </div>
 
         <div>
-          <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+          <label
+            htmlFor="tourn-title"
+            className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+          >
             Nama / Judul Turnamen *
           </label>
           <input
+            id="tourn-title"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             required
             placeholder="mis. Sumbar MLBB Masters Season 1 - Padang Qualifier"
-            className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-sm text-white placeholder-[#64748B] outline-none focus:border-[#F7D774]"
+            className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-sm text-white placeholder-[#666A78] outline-none focus:border-[#D8A93A]"
           />
         </div>
 
         <div>
-          <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+          <label
+            htmlFor="tourn-desc"
+            className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+          >
             Deskripsi Singkat Turnamen
           </label>
           <textarea
+            id="tourn-desc"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}
             placeholder="Jelaskan konsep turnamen, agenda pertandingan, dan target peserta..."
-            className="w-full p-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white placeholder-[#64748B] outline-none focus:border-[#F7D774]"
+            className="w-full p-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white placeholder-[#666A78] outline-none focus:border-[#D8A93A]"
           />
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-mode"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Mode Pelaksanaan *
             </label>
             <select
+              id="tourn-mode"
               value={mode}
               onChange={(e) => setMode(e.target.value as TournamentMode)}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white outline-none focus:border-[#F7D774]"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A]"
             >
               <option value="online">Online</option>
               <option value="offline">Offline (LAN / Venue)</option>
@@ -272,13 +409,17 @@ export function CreateTournamentForm({
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-region"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Wilayah Penyelenggara
             </label>
             <select
+              id="tourn-region"
               value={regionId}
               onChange={(e) => setRegionId(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white outline-none focus:border-[#F7D774]"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A]"
             >
               <option value="">Lintas Wilayah / Seluruh Sumbar</option>
               {REGIONS_DETAIL.map((r) => (
@@ -290,64 +431,175 @@ export function CreateTournamentForm({
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-venue"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Nama Venue / Platform
             </label>
             <input
+              id="tourn-venue"
               type="text"
               value={venueName}
               onChange={(e) => setVenueName(e.target.value)}
               placeholder="mis. Gor Agus Salim / Discord"
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white placeholder-[#64748B] outline-none focus:border-[#F7D774]"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white placeholder-[#666A78] outline-none focus:border-[#D8A93A]"
             />
           </div>
         </div>
 
-        <div>
-          <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
-            URL Poster / Banner Turnamen (Opsional)
-          </label>
-          <input
-            type="url"
-            value={bannerUrl}
-            onChange={(e) => setBannerUrl(e.target.value)}
-            placeholder="https://..."
-            className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white placeholder-[#64748B] outline-none focus:border-[#F7D774]"
-          />
+        {/* DIRECT UPLOAD BANNER TURNAMEN */}
+        <div className="pt-2 border-t border-white/10 flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-xs font-mono uppercase text-[#A8ABB6] block">
+                Poster / Banner Turnamen (Opsional)
+              </span>
+              <span className="text-[11px] text-[#8B8F9C]">
+                Unggah gambar JPG, PNG, atau WebP (maksimal 4 MB, rekomendasi rasio 16:9).
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <input
+                ref={bannerInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleBannerFileChange}
+                className="sr-only"
+                aria-label="Pilih berkas poster turnamen"
+              />
+              <button
+                type="button"
+                disabled={isUploadingBanner}
+                onClick={() => bannerInputRef.current?.click()}
+                className="min-h-[42px] px-4 py-2 rounded-lg bg-[#D8A93A] hover:bg-[#E5BE5E] disabled:opacity-60 text-[#0B0C10] text-xs font-extrabold inline-flex items-center gap-2 transition-colors cursor-pointer"
+              >
+                {isUploadingBanner ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    <span>Mengunggah Banner...</span>
+                  </>
+                ) : (
+                  <>
+                    <Upload className="w-4 h-4" aria-hidden="true" />
+                    <span>Upload Banner Turnamen</span>
+                  </>
+                )}
+              </button>
+              {bannerUrl && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBannerUrl("");
+                    setBannerStatus(null);
+                  }}
+                  aria-label="Hapus poster turnamen"
+                  className="min-h-[42px] px-3 py-2 rounded-lg bg-white/8 hover:bg-white/14 border border-white/15 text-xs font-bold text-[#F7F6F2] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Hapus</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {bannerStatus && (
+            <div
+              className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+                bannerStatus.type === "ok"
+                  ? "bg-[#2BB673]/12 border-[#2BB673]/35 text-[#6EE7B7]"
+                  : "bg-rose-500/12 border-rose-500/35 text-rose-200"
+              }`}
+            >
+              {bannerStatus.type === "ok" ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              )}
+              <span>{bannerStatus.text}</span>
+            </div>
+          )}
+
+          {bannerUrl && (
+            <div className="w-full max-w-lg aspect-[16/9] rounded-xl overflow-hidden border border-white/15 bg-[#070A12]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={bannerUrl}
+                alt="Pratinjau poster turnamen"
+                width={640}
+                height={360}
+                className="w-full h-full object-cover"
+              />
+            </div>
+          )}
+
+          <div>
+            <label
+              htmlFor="tourn-banner-url"
+              className="text-[11px] font-mono text-[#8B8F9C] block mb-1"
+            >
+              Atau tempel URL HTTPS poster secara manual
+            </label>
+            <input
+              id="tourn-banner-url"
+              type="url"
+              value={bannerUrl}
+              onChange={(e) => setBannerUrl(e.target.value)}
+              placeholder="https://..."
+              className="w-full h-10 px-3.5 rounded-xl bg-[#070A12] border border-white/12 text-xs text-white placeholder-[#666A78] outline-none focus:border-[#D8A93A]"
+            />
+          </div>
         </div>
       </section>
 
       {/* SECTION 2: KLASIFIKASI KOMPETISI & BOBOT RATING */}
-      <section className="p-6 rounded-3xl bg-gradient-to-b from-[#131830] to-[#0B0E1D] border border-white/10 flex flex-col gap-4">
+      <section className="p-6 rounded-2xl bg-[#0D1018] border border-white/12 flex flex-col gap-4">
         <div className="flex items-center gap-2 border-b border-white/10 pb-3">
-          <SlidersHorizontal className="w-5 h-5 text-[#FF4D79]" />
+          <SlidersHorizontal className="w-5 h-5 text-[#FF4D79]" aria-hidden="true" />
           <h2 className="font-heading text-xl font-bold uppercase text-white">
             2. Klasifikasi Kompetisi &amp; Bobot Rating ESBR
           </h2>
         </div>
 
         {!isVerifiedEo && (
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-200 flex items-start gap-2.5">
-            <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-            <span>
-              Profil EO Anda saat ini berstatus <strong>Terdaftar (Belum Terverifikasi Emas)</strong>.
-              Anda tetap dapat langsung membuat dan menjalankan turnamen lengkap sebagai{" "}
-              <strong>Open / Non-Rated Event</strong>. Ajukan verifikasi EO untuk mengaktifkan
-              perhitungan Rating OVR Resmi (Tier 1-4).
-            </span>
+          <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/35 text-xs text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5">
+              <AlertCircle
+                className="w-4 h-4 text-amber-400 shrink-0 mt-0.5"
+                aria-hidden="true"
+              />
+              <span>
+                Profil EO terpilih saat ini berstatus{" "}
+                <strong>Open EO (Belum Terverifikasi Emas)</strong>. Anda tetap dapat membuat
+                turnamen lengkap sebagai <strong>Open / Non-Rated Event</strong>. Ajukan Verifikasi
+                Emas EO untuk mengaktifkan perhitungan Rating OVR Resmi (Tier 1 sampai 4).
+              </span>
+            </div>
+            <Link
+              href={`/me/verification?profile=${organizerProfileId}`}
+              className="shrink-0 min-h-[38px] px-3.5 py-2 rounded-lg bg-[#D8A93A] hover:bg-[#E5BE5E] text-[#0B0C10] text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span>Ajukan Verifikasi Emas EO</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
           </div>
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-tier"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Tier / Kelas Turnamen *
             </label>
             <select
+              id="tourn-tier"
               value={isVerifiedEo ? tier : "unrated"}
               onChange={(e) => setTier(e.target.value as TournamentTier)}
               disabled={!isVerifiedEo}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white outline-none focus:border-[#F7D774] disabled:opacity-60"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A] disabled:opacity-60"
             >
               {Object.values(TOURNAMENT_TIER_CONFIG).map((spec) => (
                 <option key={spec.id} value={spec.id}>
@@ -359,13 +611,17 @@ export function CreateTournamentForm({
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-entry-type"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Tipe Peserta *
             </label>
             <select
+              id="tourn-entry-type"
               value={entryType}
               onChange={(e) => setEntryType(e.target.value as TournamentEntryType)}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white outline-none focus:border-[#F7D774]"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A]"
             >
               <option value="team">Tim / Squad (Pendaftaran Profil Tim + Roster)</option>
               <option value="solo">Solo / Individu (Pendaftaran Profil Atlet)</option>
@@ -376,13 +632,17 @@ export function CreateTournamentForm({
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-format"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Format Bagan / Sistem *
             </label>
             <select
+              id="tourn-format"
               value={format}
-              onChange={(e) => setFormat(e.target.value as TournamentFormat)}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white outline-none focus:border-[#F7D774]"
+              onChange={(e) => handleFormatChange(e.target.value as TournamentFormat)}
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A]"
             >
               <option value="single_elimination">Single Elimination (Gugur Tunggal)</option>
               <option value="double_elimination">Double Elimination (Upper/Lower)</option>
@@ -394,13 +654,17 @@ export function CreateTournamentForm({
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-series"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Format Seri Pertandingan *
             </label>
             <select
+              id="tourn-series"
               value={seriesFormat}
               onChange={(e) => setSeriesFormat(e.target.value as SeriesFormat)}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white outline-none focus:border-[#F7D774]"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A]"
             >
               <option value="bo1">Best of 1 (BO1)</option>
               <option value="bo3">Best of 3 (BO3)</option>
@@ -411,17 +675,21 @@ export function CreateTournamentForm({
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-max-part"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Maksimum Kuota Slot *
             </label>
             <input
+              id="tourn-max-part"
               type="number"
               min={2}
               max={512}
               value={maxParticipants}
               onChange={(e) => setMaxParticipants(Number(e.target.value))}
               required
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white font-mono outline-none focus:border-[#F7D774]"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white font-mono outline-none focus:border-[#D8A93A]"
             />
           </div>
         </div>
@@ -429,45 +697,61 @@ export function CreateTournamentForm({
         {entryType !== "solo" && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-white/10">
             <div>
-              <label className="text-[11px] font-mono text-[#94A3B8] block mb-1">
+              <label
+                htmlFor="tourn-min-roster"
+                className="text-[11px] font-mono text-[#A8ABB6] block mb-1"
+              >
                 Min Pemain Inti
               </label>
               <input
+                id="tourn-min-roster"
                 type="number"
                 min={1}
                 max={10}
                 value={minRosterSize}
-                onChange={(e) => setMinRosterSize(Number(e.target.value))}
-                className="w-full h-10 px-3 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white font-mono"
+                onChange={(e) => {
+                  const v = Number(e.target.value);
+                  setMinRosterSize(v);
+                  if (maxRosterSize < v) setMaxRosterSize(v);
+                }}
+                className="w-full h-10 px-3 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white font-mono"
               />
             </div>
             <div>
-              <label className="text-[11px] font-mono text-[#94A3B8] block mb-1">
+              <label
+                htmlFor="tourn-max-roster"
+                className="text-[11px] font-mono text-[#A8ABB6] block mb-1"
+              >
                 Maks Pemain Inti
               </label>
               <input
+                id="tourn-max-roster"
                 type="number"
-                min={1}
+                min={minRosterSize}
                 max={12}
                 value={maxRosterSize}
                 onChange={(e) => setMaxRosterSize(Number(e.target.value))}
-                className="w-full h-10 px-3 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white font-mono"
+                className="w-full h-10 px-3 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white font-mono"
               />
             </div>
             <div>
-              <label className="text-[11px] font-mono text-[#94A3B8] block mb-1">
+              <label
+                htmlFor="tourn-max-subs"
+                className="text-[11px] font-mono text-[#A8ABB6] block mb-1"
+              >
                 Maks Cadangan
               </label>
               <input
+                id="tourn-max-subs"
                 type="number"
                 min={0}
                 max={5}
                 value={maxSubs}
                 onChange={(e) => setMaxSubs(Number(e.target.value))}
-                className="w-full h-10 px-3 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white font-mono"
+                className="w-full h-10 px-3 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white font-mono"
               />
             </div>
-            <label className="flex items-center gap-2 text-xs text-white cursor-pointer self-end h-10 px-3 rounded-xl bg-[#070A16] border border-white/12">
+            <label className="flex items-center gap-2 text-xs text-white cursor-pointer self-end h-10 px-3 rounded-xl bg-[#070A12] border border-white/15">
               <input
                 type="checkbox"
                 checked={allowCoachSlot}
@@ -481,9 +765,9 @@ export function CreateTournamentForm({
       </section>
 
       {/* SECTION 3: SYARAT KELAYAKAN PESERTA */}
-      <section className="p-6 rounded-3xl bg-gradient-to-b from-[#131830] to-[#0B0E1D] border border-white/10 flex flex-col gap-4">
+      <section className="p-6 rounded-2xl bg-[#0D1018] border border-white/12 flex flex-col gap-4">
         <div className="flex items-center gap-2 border-b border-white/10 pb-3">
-          <Users className="w-5 h-5 text-[#38BDF8]" />
+          <Users className="w-5 h-5 text-[#38BDF8]" aria-hidden="true" />
           <h2 className="font-heading text-xl font-bold uppercase text-white">
             3. Klasifikasi Syarat &amp; Kelayakan Peserta
           </h2>
@@ -491,13 +775,17 @@ export function CreateTournamentForm({
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-age-cat"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Kategori Peserta
             </label>
             <select
+              id="tourn-age-cat"
               value={ageCategory}
               onChange={(e) => setAgeCategory(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white"
+              className="w-full h-11 px-3 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white"
             >
               <option value="open">Umum / Open</option>
               <option value="pelajar_sma">Pelajar SMP/SMA/SMK</option>
@@ -508,13 +796,17 @@ export function CreateTournamentForm({
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-region-restrict"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Batas Domisili Wilayah
             </label>
             <select
+              id="tourn-region-restrict"
               value={regionRestrictionId}
               onChange={(e) => setRegionRestrictionId(e.target.value)}
-              className="w-full h-11 px-3 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white"
+              className="w-full h-11 px-3 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white"
             >
               <option value="">Terbuka (Semua Wilayah)</option>
               {REGIONS_DETAIL.map((r) => (
@@ -526,37 +818,45 @@ export function CreateTournamentForm({
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-min-ovr"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Min OVR (Opsional)
             </label>
             <input
+              id="tourn-min-ovr"
               type="number"
               min={40}
               max={99}
               value={minOvr}
               onChange={(e) => setMinOvr(e.target.value)}
               placeholder="Bebas"
-              className="w-full h-11 px-3 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white font-mono"
+              className="w-full h-11 px-3 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white font-mono"
             />
           </div>
 
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-max-ovr"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Maks OVR (mis. Rookie Cup)
             </label>
             <input
+              id="tourn-max-ovr"
               type="number"
               min={40}
               max={99}
               value={maxOvr}
               onChange={(e) => setMaxOvr(e.target.value)}
               placeholder="Bebas"
-              className="w-full h-11 px-3 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white font-mono"
+              className="w-full h-11 px-3 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white font-mono"
             />
           </div>
         </div>
 
-        <label className="flex items-center gap-2.5 text-xs text-[#CBD5E1] cursor-pointer p-3.5 rounded-xl bg-[#070A16] border border-white/10">
+        <label className="flex items-center gap-2.5 text-xs text-[#CBD5E1] cursor-pointer p-3.5 rounded-xl bg-[#070A12] border border-white/12">
           <input
             type="checkbox"
             checked={requireVerifiedAccount}
@@ -571,9 +871,9 @@ export function CreateTournamentForm({
       </section>
 
       {/* SECTION 4: JADWAL, BIAYA & HADIAH */}
-      <section className="p-6 rounded-3xl bg-gradient-to-b from-[#131830] to-[#0B0E1D] border border-white/10 flex flex-col gap-4">
+      <section className="p-6 rounded-2xl bg-[#0D1018] border border-white/12 flex flex-col gap-4">
         <div className="flex items-center gap-2 border-b border-white/10 pb-3">
-          <Calendar className="w-5 h-5 text-[#2BB673]" />
+          <Calendar className="w-5 h-5 text-[#2BB673]" aria-hidden="true" />
           <h2 className="font-heading text-xl font-bold uppercase text-white">
             4. Jadwal, Biaya Pendaftaran &amp; Prize Pool
           </h2>
@@ -581,63 +881,79 @@ export function CreateTournamentForm({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-start"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Waktu Mulai Turnamen *
             </label>
             <input
+              id="tourn-start"
               type="datetime-local"
               value={startAt}
               onChange={(e) => setStartAt(e.target.value)}
               required
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white"
             />
           </div>
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-reg-close"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Batas Tutup Pendaftaran (Opsional)
             </label>
             <input
+              id="tourn-reg-close"
               type="datetime-local"
               value={registrationCloseAt}
               onChange={(e) => setRegistrationCloseAt(e.target.value)}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-entry-fee"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Biaya Pendaftaran (Rp, 0 = Gratis)
             </label>
             <input
+              id="tourn-entry-fee"
               type="number"
               min={0}
               step={5000}
               value={entryFeeIdr}
               onChange={(e) => setEntryFeeIdr(Number(e.target.value))}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white font-mono"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white font-mono"
             />
           </div>
           <div>
-            <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+            <label
+              htmlFor="tourn-prize-pool"
+              className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+            >
               Total Prize Pool (Rp)
             </label>
             <input
+              id="tourn-prize-pool"
               type="number"
               min={0}
               step={50000}
               value={prizePoolIdr}
               onChange={(e) => setPrizePoolIdr(Number(e.target.value))}
-              className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white font-mono"
+              className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white font-mono"
             />
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {prizeDistribution.map((item, idx) => (
-            <div key={idx} className="p-3 rounded-xl bg-[#070A16] border border-white/10">
-              <span className="text-[11px] font-mono text-[#F7D774] block mb-1">{item.label}</span>
+            <div key={idx} className="p-3 rounded-xl bg-[#070A12] border border-white/12">
+              <span className="text-[11px] font-mono text-[#D8A93A] block mb-1">{item.label}</span>
               <input
                 type="number"
                 min={0}
@@ -649,7 +965,7 @@ export function CreateTournamentForm({
                   setPrizeDistribution(next);
                 }}
                 placeholder="Nominal Rp"
-                className="w-full h-9 px-2.5 rounded-lg bg-[#11152A] border border-white/10 text-xs text-white font-mono"
+                className="w-full h-9 px-2.5 rounded-lg bg-[#13151C] border border-white/10 text-xs text-white font-mono"
               />
             </div>
           ))}
@@ -657,37 +973,45 @@ export function CreateTournamentForm({
       </section>
 
       {/* SECTION 5: REGULASI & FORM PENDAFTARAN KUSTOM EO */}
-      <section className="p-6 rounded-3xl bg-gradient-to-b from-[#131830] to-[#0B0E1D] border border-white/10 flex flex-col gap-4">
+      <section className="p-6 rounded-2xl bg-[#0D1018] border border-white/12 flex flex-col gap-4">
         <div className="flex items-center gap-2 border-b border-white/10 pb-3">
-          <FileText className="w-5 h-5 text-[#F7D774]" />
+          <FileText className="w-5 h-5 text-[#D8A93A]" aria-hidden="true" />
           <h2 className="font-heading text-xl font-bold uppercase text-white">
             5. Regulasi &amp; Pertanyaan Kustom Pendaftaran
           </h2>
         </div>
 
         <div>
-          <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+          <label
+            htmlFor="tourn-contact-link"
+            className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+          >
             Tautan Grup Koordinasi (WhatsApp / Discord Panitia)
           </label>
           <input
+            id="tourn-contact-link"
             type="url"
             value={contactLink}
             onChange={(e) => setContactLink(e.target.value)}
             placeholder="https://chat.whatsapp.com/... atau https://discord.gg/..."
-            className="w-full h-11 px-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white"
+            className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white"
           />
         </div>
 
         <div>
-          <label className="text-xs font-mono uppercase text-[#94A3B8] block mb-1.5">
+          <label
+            htmlFor="tourn-rules"
+            className="text-xs font-mono uppercase text-[#A8ABB6] block mb-1.5"
+          >
             Ringkasan Peraturan &amp; Teknis Pertandingan
           </label>
           <textarea
+            id="tourn-rules"
             value={rulesMarkdown}
             onChange={(e) => setRulesMarkdown(e.target.value)}
             rows={4}
-            placeholder="1. Mode Custom Draft Pick / Tournament Lobby.&#10;2. Toleransi keterlambatan maksimal 10 menit.&#10;3. Keputusan wasit & panitia EO bersifat mutlak."
-            className="w-full p-3.5 rounded-xl bg-[#070A16] border border-white/12 text-xs text-white placeholder-[#64748B]"
+            placeholder="1. Mode Custom Draft Pick / Tournament Lobby.&#10;2. Toleransi keterlambatan maksimal 10 menit.&#10;3. Keputusan wasit dan panitia EO bersifat mutlak."
+            className="w-full p-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white placeholder-[#666A78]"
           />
         </div>
 
@@ -697,16 +1021,16 @@ export function CreateTournamentForm({
               <span className="text-xs font-bold text-white block">
                 Kolom Form Pendaftaran Tambahan (Opsional)
               </span>
-              <span className="text-[11px] text-[#94A3B8]">
+              <span className="text-[11px] text-[#A8ABB6]">
                 Misal: Bukti Transfer Registrasi, ID Discord Kapten, atau Nomor WA Cadangan.
               </span>
             </div>
             <button
               type="button"
               onClick={addCustomField}
-              className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Tambah Kolom</span>
             </button>
           </div>
@@ -714,7 +1038,7 @@ export function CreateTournamentForm({
           {customFields.map((field, idx) => (
             <div
               key={field.id}
-              className="p-3 rounded-xl bg-[#070A16] border border-white/10 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
+              className="p-3 rounded-xl bg-[#070A12] border border-white/12 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center"
             >
               <input
                 type="text"
@@ -725,7 +1049,7 @@ export function CreateTournamentForm({
                   setCustomFields(next);
                 }}
                 placeholder="Label pertanyaan (mis. Link Bukti Transfer)"
-                className="sm:col-span-6 h-9 px-3 rounded-lg bg-[#11152A] border border-white/10 text-xs text-white"
+                className="sm:col-span-6 h-9 px-3 rounded-lg bg-[#13151C] border border-white/10 text-xs text-white"
               />
               <select
                 value={field.type}
@@ -734,7 +1058,7 @@ export function CreateTournamentForm({
                   next[idx] = { ...field, type: e.target.value as any };
                   setCustomFields(next);
                 }}
-                className="sm:col-span-3 h-9 px-2.5 rounded-lg bg-[#11152A] border border-white/10 text-xs text-white"
+                className="sm:col-span-3 h-9 px-2.5 rounded-lg bg-[#13151C] border border-white/10 text-xs text-white"
               >
                 <option value="text">Teks Singkat</option>
                 <option value="url">Tautan / URL</option>
@@ -758,7 +1082,7 @@ export function CreateTournamentForm({
                 aria-label="Hapus kolom"
                 className="sm:col-span-1 h-9 rounded-lg bg-rose-500/15 text-rose-400 flex items-center justify-center cursor-pointer"
               >
-                <Trash2 className="w-4 h-4" />
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           ))}
@@ -766,8 +1090,8 @@ export function CreateTournamentForm({
       </section>
 
       {errorMsg && (
-        <div className="p-4 rounded-2xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+        <div className="p-4 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-200 flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" aria-hidden="true" />
           <span>{errorMsg}</span>
         </div>
       )}
@@ -781,17 +1105,22 @@ export function CreateTournamentForm({
         </Link>
         <button
           type="submit"
-          disabled={isSubmitting}
-          className="min-h-[46px] px-7 py-2.5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-2 shadow-[0_8px_24px_rgba(217,17,71,0.35)] cursor-pointer"
+          disabled={isSubmitting || !isApprovedEo || isUploadingBanner}
+          className="min-h-[46px] px-7 py-2.5 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-2 cursor-pointer"
         >
           {isSubmitting ? (
             <>
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
               <span>Menerbitkan Turnamen...</span>
+            </>
+          ) : !isApprovedEo ? (
+            <>
+              <Lock className="w-4 h-4" aria-hidden="true" />
+              <span>Menunggu Persetujuan Admin EO</span>
             </>
           ) : (
             <>
-              <ShieldCheck className="w-4 h-4" />
+              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
               <span>Terbitkan Turnamen Sekarang</span>
             </>
           )}

@@ -16,6 +16,9 @@ import {
   Edit3,
   Plus,
   Building2,
+  Trophy,
+  Monitor,
+  CalendarCheck,
 } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 
@@ -126,7 +129,9 @@ export function UserProfileDropdown({
   };
 
   if (isLoading) {
-    return <div className="w-10 h-10 rounded-xl bg-[#14143A] animate-pulse border border-[#242456]" />;
+    return (
+      <div className="w-10 h-10 rounded-lg bg-[#14161D] animate-pulse border border-white/12" />
+    );
   }
 
   if (!user) return null;
@@ -143,16 +148,12 @@ export function UserProfileDropdown({
     if (onClose) onClose();
   };
 
-  const primaryUrl = primaryProfile
-    ? `/${primaryProfile.entityType}/${primaryProfile.slug}`
-    : "/onboarding";
-
   const menuContent = (
     <div className="flex flex-col text-left font-sans">
       {/* Header Identity */}
-      <div className="p-4 border-b border-[#242456] bg-[#14143A]">
+      <div className="p-4 border-b border-white/12 bg-[#14161D]">
         <div className="flex items-start gap-3">
-          <div className="relative w-11 h-11 rounded-xl overflow-hidden border border-[#242456] bg-[#05051A] shrink-0">
+          <div className="relative w-11 h-11 rounded-lg overflow-hidden border border-white/14 bg-[#0B0C10] shrink-0">
             {avatarSrc ? (
               <Image
                 src={avatarSrc}
@@ -170,14 +171,14 @@ export function UserProfileDropdown({
 
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="font-bold text-sm text-white truncate">
+              <span className="font-bold text-sm text-[#F7F6F2] truncate">
                 {primaryProfile?.displayName || user.fullName || "Akun Terdaftar"}
               </span>
               {primaryProfile?.verificationStatus === "verified" && (
-                <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
+                <ShieldCheck className="w-4 h-4 text-[#D8A93A] shrink-0" aria-hidden="true" />
               )}
             </div>
-            <p className="text-xs font-mono text-[#8E97B4] truncate">
+            <p className="text-xs font-mono text-[#A8ABB6] truncate">
               {primaryProfile?.esportId || user.email}
             </p>
           </div>
@@ -185,123 +186,146 @@ export function UserProfileDropdown({
       </div>
 
       {/* Main Links */}
-      <div className="p-2 flex flex-col gap-1">
+      <div className="p-2 flex flex-col gap-0.5">
         <Link
-          href={primaryUrl}
+          href={primaryProfile ? "/me/card" : "/onboarding"}
           onClick={closeAll}
-          className="min-h-[40px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-white hover:bg-[#14143A] transition-colors"
+          className="min-h-[40px] flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-[#F7F6F2] hover:bg-white/[0.06] transition-colors"
         >
           <span className="flex items-center gap-2.5">
-            <User className="w-4 h-4 text-[#FF4D79]" />
-            <span>{primaryProfile ? "Profil & Kartu Saya" : "Buat Kartu Profil"}</span>
+            <User className="w-4 h-4 text-[#FF4D79]" aria-hidden="true" />
+            <span>{primaryProfile ? "Profil & Kartu Saya" : "Buat Kartu ESPORT ID"}</span>
           </span>
-          <ExternalLink className="w-3.5 h-3.5 text-[#8E97B4]" />
+          <ExternalLink className="w-3.5 h-3.5 text-[#A8ABB6]" aria-hidden="true" />
         </Link>
+
+        {primaryProfile && (
+          <Link
+            href={`/me/edit?profile=${primaryProfile.id}`}
+            onClick={closeAll}
+            className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#F7F6F2] hover:bg-white/[0.06] transition-colors"
+          >
+            <Edit3 className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
+            <span>Edit Profil &amp; Sampul</span>
+          </Link>
+        )}
 
         <Link
           href="/me/ecosystem"
           onClick={closeAll}
-          className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-white hover:bg-[#14143A] transition-colors"
+          className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
         >
-          <Network className="w-4 h-4 text-[#2BB673]" />
-          <span>Pusat Ekosistem &amp; Roster</span>
+          <Network className="w-4 h-4 text-[#2BB673]" aria-hidden="true" />
+          <span>Hub Ekosistem</span>
+        </Link>
+
+        <Link
+          href={primaryProfile ? `/me/verification?profile=${primaryProfile.id}` : "/me/verification"}
+          onClick={closeAll}
+          className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
+        >
+          <ShieldCheck className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
+          <span>Verifikasi 1 Pintu</span>
+        </Link>
+
+        <Link
+          href="/me/bookings"
+          onClick={closeAll}
+          className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
+        >
+          <CalendarCheck className="w-4 h-4 text-[#A8ABB6]" aria-hidden="true" />
+          <span>Riwayat Booking Saya</span>
         </Link>
 
         {primaryProfile && (
-          <>
-            <Link
-              href={`${primaryUrl}?action=edit`}
-              onClick={closeAll}
-              className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#C8CEEA] hover:text-white hover:bg-[#14143A] transition-colors"
-            >
-              <Edit3 className="w-4 h-4 text-[#8E97B4]" />
-              <span>Edit Data &amp; Foto</span>
-            </Link>
-            <Link
-              href={`${primaryUrl}?action=verify`}
-              onClick={closeAll}
-              className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#C8CEEA] hover:text-white hover:bg-[#14143A] transition-colors"
-            >
-              <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
-              <span>Status Verifikasi Resmi</span>
-            </Link>
-            <Link
-              href={`${primaryUrl}?action=privacy`}
-              onClick={closeAll}
-              className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-medium text-[#C8CEEA] hover:text-white hover:bg-[#14143A] transition-colors"
-            >
-              <Lock className="w-4 h-4 text-[#8E97B4]" />
-              <span>Privasi &amp; Izin Data</span>
-            </Link>
-          </>
+          <Link
+            href={`/me/privacy?profile=${primaryProfile.id}`}
+            onClick={closeAll}
+            className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#A8ABB6] hover:text-white hover:bg-white/[0.06] transition-colors"
+          >
+            <Lock className="w-4 h-4 text-[#A8ABB6]" aria-hidden="true" />
+            <span>Privasi &amp; Izin Data</span>
+          </Link>
         )}
 
-        {/* Co-Managed Organizations Switcher */}
-        <div className="pt-2 mt-1 border-t border-[#242456]">
-          <span className="px-3 py-1 block text-[11px] font-mono uppercase tracking-wider text-[#8E97B4]">
-            Organisasi yang Dikelola
+        {/* Workspaces & Co-Managed Organizations */}
+        <div className="pt-2 mt-1 border-t border-white/12">
+          <span className="px-3 py-1 block text-[10px] font-mono uppercase tracking-wider text-[#A8ABB6]">
+            Workspace &amp; Organisasi
           </span>
+
+          <Link
+            href="/me/organizer"
+            onClick={closeAll}
+            className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#D8A93A] hover:bg-white/[0.06] transition-colors"
+          >
+            <Trophy className="w-4 h-4" aria-hidden="true" />
+            <span>Workspace EO</span>
+          </Link>
+
+          <Link
+            href="/me/venue"
+            onClick={closeAll}
+            className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#F7F6F2] hover:bg-white/[0.06] transition-colors"
+          >
+            <Monitor className="w-4 h-4 text-[#FF4D79]" aria-hidden="true" />
+            <span>Kelola Booking Venue</span>
+          </Link>
+
           {orgProfiles.map((org) => (
             <Link
               key={org.id}
-              href={`/${org.entityType}/${org.slug}`}
+              href={`/me/card?profile=${org.id}`}
               onClick={closeAll}
-              className="min-h-[40px] flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs text-[#C8CEEA] hover:text-white hover:bg-[#14143A] transition-colors"
+              className="min-h-[38px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
             >
               <span className="flex items-center gap-2 min-w-0">
-                <Building2 className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+                <Building2 className="w-3.5 h-3.5 text-[#D8A93A] shrink-0" aria-hidden="true" />
                 <span className="truncate font-semibold">{org.displayName}</span>
               </span>
-              <span className="text-[11px] font-mono text-[#8E97B4] shrink-0">
+              <span className="text-[10px] font-mono text-[#A8ABB6] shrink-0">
                 {ENTITY_LABEL[org.entityType] || org.entityType}
               </span>
             </Link>
           ))}
-          <Link
-            href="/me/organizer"
-            onClick={closeAll}
-            className="min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#F7D774] hover:bg-[#14143A] transition-colors"
-          >
-            <Building2 className="w-4 h-4" />
-            <span>Workspace Event Organizer</span>
-          </Link>
+
           <Link
             href="/onboarding?mode=org"
             onClick={closeAll}
-            className="min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-[#FF4D79] hover:bg-[#14143A] transition-colors"
+            className="min-h-[40px] flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-[#FF4D79] hover:bg-white/[0.06] transition-colors"
           >
-            <Plus className="w-4 h-4" />
-            <span>Daftarkan Organisasi / EO</span>
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>Daftarkan Organisasi / EO / Venue</span>
           </Link>
         </div>
 
         {/* Admin Portal External Link (only for platform_admin) */}
         {isAdmin && (
-          <div className="pt-2 mt-1 border-t border-[#242456]">
+          <div className="pt-2 mt-1 border-t border-white/12">
             <a
               href={ADMIN_PORTAL_URL}
               target="_blank"
               rel="noopener noreferrer"
               onClick={closeAll}
-              className="min-h-[40px] flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs font-bold text-[#D4AF37] hover:bg-[#14143A] transition-colors"
+              className="min-h-[40px] flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-xs font-bold text-[#D8A93A] hover:bg-white/[0.06] transition-colors"
             >
               <span className="flex items-center gap-2">
-                <ShieldAlert className="w-4 h-4" />
+                <ShieldAlert className="w-4 h-4" aria-hidden="true" />
                 <span>Portal Admin Resmi</span>
               </span>
-              <ExternalLink className="w-3.5 h-3.5" />
+              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
             </a>
           </div>
         )}
 
         {/* Sign Out */}
-        <div className="pt-2 mt-1 border-t border-[#242456]">
+        <div className="pt-2 mt-1 border-t border-white/12">
           <button
             type="button"
             onClick={handleSignOut}
-            className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-[#F87171] hover:bg-[#F04438]/10 transition-colors cursor-pointer"
+            className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-semibold text-[#FF6B63] hover:bg-[#D92D20]/15 transition-colors cursor-pointer"
           >
-            <LogOut className="w-4 h-4" />
+            <LogOut className="w-4 h-4" aria-hidden="true" />
             <span>Keluar Akun</span>
           </button>
         </div>
@@ -311,7 +335,7 @@ export function UserProfileDropdown({
 
   if (isMobileDrawer) {
     return (
-      <div className="w-full rounded-2xl bg-[#0C0C26] border border-[#242456] overflow-hidden">
+      <div className="w-full rounded-xl bg-[#0E1016] border border-white/12 overflow-hidden">
         {menuContent}
       </div>
     );
@@ -322,11 +346,11 @@ export function UserProfileDropdown({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 p-1.5 pl-2 pr-3 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] transition-colors min-h-[40px] cursor-pointer"
+        className="flex items-center gap-2 p-1.5 pl-2 pr-3 rounded-lg bg-[#14161D] hover:bg-[#1C1F29] border border-white/14 transition-colors min-h-[40px] cursor-pointer"
         aria-label="Menu akun dan profil"
         aria-expanded={isOpen}
       >
-        <div className="relative w-7 h-7 rounded-lg overflow-hidden border border-[#242456] bg-[#05051A] shrink-0">
+        <div className="relative w-7 h-7 rounded-md overflow-hidden border border-white/14 bg-[#0B0C10] shrink-0">
           {avatarSrc ? (
             <Image
               src={avatarSrc}
@@ -342,19 +366,20 @@ export function UserProfileDropdown({
           )}
         </div>
 
-        <span className="text-xs font-bold text-white truncate max-w-[120px]">
+        <span className="text-xs font-bold text-[#F7F6F2] truncate max-w-[120px]">
           {primaryProfile?.displayName || user.fullName || user.email.split("@")[0]}
         </span>
 
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[#8E97B4] transition-transform duration-150 ${
+          className={`w-3.5 h-3.5 text-[#A8ABB6] transition-transform duration-150 ${
             isOpen ? "rotate-180" : ""
           }`}
+          aria-hidden="true"
         />
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-76 rounded-2xl bg-[#0C0C26] border border-[#242456] shadow-2xl overflow-hidden z-50">
+        <div className="absolute right-0 mt-2 w-80 rounded-xl bg-[#0E1016] border border-white/14 shadow-2xl overflow-hidden z-50">
           {menuContent}
         </div>
       )}

@@ -23,6 +23,7 @@ export interface AdminUserItem {
 export async function getAdminUsersAction(): Promise<{
   success: boolean;
   users: AdminUserItem[];
+  currentAdminId?: string;
   error?: string;
 }> {
   try {
@@ -73,7 +74,7 @@ export async function getAdminUsersAction(): Promise<{
       };
     });
 
-    return { success: true, users };
+    return { success: true, users, currentAdminId: auth.adminId };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : "Gagal memuat pengguna";
     return { success: false, users: [], error: errorMsg };
