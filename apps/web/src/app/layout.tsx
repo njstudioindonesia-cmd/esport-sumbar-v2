@@ -35,7 +35,7 @@ export const metadata: Metadata = {
     template: "%s | ESPORT SUMBAR",
   },
   description:
-    "Platform pusat data, kartu identitas digital resmi (ESPORT ID), dan ekosistem 7 bidang olahraga elektronik Sumatera Barat oleh ESPORT SUMBAR.",
+    "Platform pusat data, kartu identitas digital resmi (ESPORT ID), sistem rating ESBR, turnamen, dan ekosistem 8 bidang olahraga elektronik Sumatera Barat oleh ESPORT SUMBAR.",
   keywords: [
     "Esport Sumbar",
     "ESPORT SUMBAR",
@@ -70,7 +70,7 @@ export const metadata: Metadata = {
     siteName: "ESPORT SUMBAR",
     title: "ESPORT SUMBAR | Pusat Data & Identitas Digital Esport Sumatera Barat",
     description:
-      "Platform pusat data, kartu identitas digital resmi (ESPORT ID), dan ekosistem 7 bidang olahraga elektronik Sumatera Barat.",
+      "Platform pusat data, kartu identitas digital resmi (ESPORT ID), sistem rating ESBR, turnamen, dan ekosistem 8 bidang olahraga elektronik Sumatera Barat.",
     images: [
       {
         url: "/brand/og-image.png",

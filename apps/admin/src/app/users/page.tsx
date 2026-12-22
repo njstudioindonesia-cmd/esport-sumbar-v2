@@ -252,7 +252,7 @@ export default function AdminUsersPage() {
                 Manajemen Pengguna &amp; Anggota
               </h1>
               <p className="text-xs text-white/50 mt-1">
-                Direktori akun terdaftar lintas 7 bidang resmi se-Sumatera Barat langsung dari Supabase Live.
+                Direktori akun terdaftar lintas 8 bidang resmi se-Sumatera Barat langsung dari Supabase Live.
               </p>
             </div>
 

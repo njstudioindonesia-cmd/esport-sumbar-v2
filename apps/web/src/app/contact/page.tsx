@@ -73,7 +73,7 @@ export default function ContactPage() {
             Hubungi Tim ESPORT SUMBAR
           </h1>
           <p className="text-sm sm:text-base text-[#8E97B4] max-w-2xl leading-relaxed">
-            Sampaikan pertanyaan seputar kartu ESPORT ID, kendala verifikasi, koneksi 7 entitas,
+            Sampaikan pertanyaan seputar kartu ESPORT ID, kendala verifikasi, koneksi 8 entitas,
             atau permohonan hak perlindungan data pribadi (UU PDP).
           </p>
         </header>

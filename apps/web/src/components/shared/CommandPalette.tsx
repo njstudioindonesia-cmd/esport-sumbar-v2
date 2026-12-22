@@ -67,7 +67,7 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
         id: "nav-explore",
         category: "Navigasi",
         title: "Jelajah Roster & Ekosistem",
-        subtitle: "Direktori lengkap 7 pilar entitas esport Sumatera Barat",
+        subtitle: "Direktori lengkap 8 pilar entitas esport Sumatera Barat",
         href: "/explore",
         icon: Compass,
       },

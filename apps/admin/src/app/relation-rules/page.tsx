@@ -71,7 +71,7 @@ export default function AdminRelationRulesPage() {
           <div>
             <h1 className="font-heading text-2xl sm:text-3xl font-bold uppercase text-white flex items-center gap-2.5">
               <Network className="w-7 h-7 text-[#FF4D79]" />
-              <span>Aturan Relasi 7 Entitas (Live)</span>
+              <span>Aturan Relasi 8 Entitas (Live)</span>
             </h1>
             <p className="text-xs text-[#8E97B4] mt-1">
               Kelola kuota maksimal, wajib cocok game, dan status aktif seluruh aturan interkoneksi di tabel public.relation_rules.

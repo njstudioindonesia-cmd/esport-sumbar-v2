@@ -374,7 +374,7 @@ export function EcosystemHubClient() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <div className="rounded-2xl bg-[#0C0C26] border border-[#242456] p-10 flex flex-col items-center justify-center gap-3 text-center">
           <Loader2 className="w-7 h-7 animate-spin text-[#FF4D79]" />
-          <p className="text-sm text-[#8E97B4]">Memuat Pusat Ekosistem 7 Entitas...</p>
+          <p className="text-sm text-[#8E97B4]">Memuat Pusat Ekosistem 8 Entitas...</p>
         </div>
       </div>
     );
@@ -414,7 +414,7 @@ export function EcosystemHubClient() {
           </h1>
           <p className="text-sm text-[#8E97B4] max-w-md leading-relaxed">
             Anda belum memiliki kartu profil terdaftar. Buat profil Atlet, Pelatih, atau Organisasi
-            untuk mulai terhubung dengan Tim, Komunitas, Venue, Kampus, dan Sekolah di Sumatera Barat.
+            untuk mulai terhubung dengan Tim, Komunitas, Event Organizer, Venue, Kampus, dan Sekolah di Sumatera Barat.
           </p>
           <Link
             href="/onboarding"
@@ -446,7 +446,7 @@ export function EcosystemHubClient() {
             Pusat Ekosistem Terpadu
           </span>
           <h1 className="font-heading text-3xl sm:text-4xl font-bold uppercase tracking-tight text-white mt-1">
-            Koneksi 7 Entitas &amp; Roster
+            Koneksi 8 Entitas &amp; Roster
           </h1>
           <p className="text-sm text-[#8E97B4] mt-1 max-w-2xl">
             Kelola pengajuan gabung, undangan roster, afiliasi komunitas, kemitraan venue, serta hak
@@ -909,7 +909,7 @@ export function EcosystemHubClient() {
               <div className="flex items-center gap-2">
                 <BookOpen className="w-4 h-4 text-[#D4AF37]" />
                 <h2 className="font-heading text-base font-bold uppercase tracking-wide text-white">
-                  Panduan Aturan 7 Entitas
+                  Panduan Aturan 8 Entitas
                 </h2>
               </div>
               {guideOpen ? (

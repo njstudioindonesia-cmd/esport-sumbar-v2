@@ -234,7 +234,7 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
             </div>
             <div className="p-3 rounded-xl bg-[#14143A] border border-[#242456] text-center">
               <Users className="w-4 h-4 text-[#2BB673] mx-auto mb-1.5" />
-              <span className="text-xs font-bold text-white block">7 Entitas</span>
+              <span className="text-xs font-bold text-white block">8 Entitas</span>
               <span className="text-xs text-[#8E97B4] block">Koneksi 2 Arah</span>
             </div>
           </div>
@@ -291,7 +291,7 @@ export function UnifiedAuthView({ initialMode = "login" }: UnifiedAuthViewProps)
               </h1>
               <p className="text-xs text-[#8E97B4] mt-1 leading-relaxed">
                 {mode === "login"
-                  ? "Kelola kartu identitas digital, verifikasi, dan koneksi 7 entitas Anda."
+                  ? "Kelola kartu identitas digital, verifikasi, dan koneksi 8 entitas Anda."
                   : "Satu akun untuk kartu pribadi (Atlet/Pelatih) sekaligus pengelolaan profil organisasi."}
               </p>
             </div>

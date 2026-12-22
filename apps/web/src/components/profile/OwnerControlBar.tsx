@@ -85,7 +85,7 @@ export function OwnerControlBar({
                 </span>
               </div>
               <p className="text-xs text-[#8E97B4] mt-0.5">
-                Perbarui profil, ajukan verifikasi resmi, atur koneksi 7 entitas, atau kelola privasi data.
+                Perbarui profil, ajukan verifikasi resmi, atur koneksi 8 entitas, atau kelola privasi data.
               </p>
             </div>
           </div>

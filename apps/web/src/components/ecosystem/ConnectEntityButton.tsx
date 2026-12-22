@@ -459,9 +459,9 @@ export function ConnectEntityButton({
                       {ENTITY_LABEL[targetProfile.entityType] || targetProfile.entityType}.
                     </p>
                     <p className="text-xs text-[#8E97B4] mt-1 leading-relaxed">
-                      Sesuai aturan 7 entitas ESPORT SUMBAR, sesama Atlet atau Pelatih tidak terhubung
+                      Sesuai aturan 8 entitas ESPORT SUMBAR, sesama Atlet atau Pelatih tidak terhubung
                       langsung tanpa wadah organisasi. Anda dapat mendaftarkan profil Tim, Komunitas,
-                      Venue, Kampus, atau Sekolah menggunakan akun yang sama (Co-Manager).
+                      Event Organizer, Venue, Kampus, atau Sekolah menggunakan akun yang sama (Co-Manager).
                     </p>
                   </div>
                 </div>

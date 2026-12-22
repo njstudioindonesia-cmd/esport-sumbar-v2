@@ -17,7 +17,7 @@ export default function AdminSettingsPage() {
     legalEntityName: "ESPORT SUMBAR",
     tagline: "Pusat Data & Identitas Esport Sumatera Barat",
     mission:
-      "Membangun ekosistem kartu identitas digital 7 entitas yang mandiri, transparan, dan terverifikasi untuk 19 kota/kabupaten Sumatera Barat.",
+      "Membangun ekosistem kartu identitas digital 8 entitas yang mandiri, transparan, dan terverifikasi untuk 19 kota/kabupaten Sumatera Barat.",
     contactEmail: "halo@esportsumbar.id",
     address: "Sumatera Barat, Indonesia",
     foundingYear: "2026",

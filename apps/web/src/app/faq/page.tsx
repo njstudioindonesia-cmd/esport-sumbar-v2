@@ -83,7 +83,7 @@ export default function FaqPage() {
             Pertanyaan yang Sering Diajukan
           </h1>
           <p className="text-sm sm:text-base text-[#8E97B4] max-w-xl leading-relaxed">
-            Jawaban ringkas seputar kartu digital ESPORT ID, aturan ekosistem 7 entitas, dan
+            Jawaban ringkas seputar kartu digital ESPORT ID, aturan ekosistem 8 entitas, dan
             verifikasi satu pintu ESPORT SUMBAR.
           </p>
 
