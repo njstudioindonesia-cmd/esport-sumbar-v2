@@ -1,6 +1,7 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/server";
+import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 
 export interface AuditLogItem {
   id: string;
@@ -19,6 +20,11 @@ export async function getAuditLogsAction(): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, logs: [], error: auth.error };
+    }
+
     const admin = createAdminClient();
     const { data: logs, error } = await admin
       .from("audit_logs")

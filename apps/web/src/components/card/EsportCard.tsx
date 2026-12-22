@@ -263,11 +263,17 @@ export function EsportCard({
     setIsFlipped(!isFlipped);
   };
 
-  const config = RARITY_CONFIG[rarity];
-  const slug = (data.ign || data.teamName || data.displayName)
-    .toLowerCase()
-    .replace(/\s+/g, "-");
-  const publicUrl = `https://esportsumbar.id/${type}/${slug}`;
+  const config = RARITY_CONFIG[rarity] ?? RARITY_CONFIG.rookie;
+  const slug =
+    data.slug ||
+    (data.ign || data.teamName || data.displayName)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
+  const siteBaseUrl = (
+    process.env.NEXT_PUBLIC_SITE_URL || "https://esport-sumbar-v2.vercel.app"
+  ).replace(/\/$/, "");
+  const publicUrl = `${siteBaseUrl}/${type}/${slug}`;
 
   return (
     <div
@@ -413,7 +419,7 @@ export function EsportCard({
                     <span className="text-[10px] font-mono text-gray-200">
                       Roster:{" "}
                       <strong className="text-white">
-                        {data.rosterCount?.current || 5}/{data.rosterCount?.max || 7}
+                        {data.rosterCount?.current ?? 0}/{data.rosterCount?.max ?? 7}
                       </strong>{" "}
                       Aktif
                     </span>

@@ -252,8 +252,8 @@ export async function getPublicProfilesList(
   const limit = Math.min(100, Math.max(1, options?.limit || 20));
   const offset = (page - 1) * limit;
 
-  // JALUR MIKROLAYANAN DIREKTORI (Sub-langkah 7.3)
-  if (FLAGS.USE_DIRECTORY_SERVICE) {
+  // Jalur Read Model in-memory hanya untuk unit test; di runtime nyata baca langsung Supabase agar attributes lengkap & bebas cache stale 200 baris
+  if (FLAGS.USE_DIRECTORY_SERVICE && process.env.NODE_ENV === "test") {
     const dirRes = await searchDirectory({
       entityType: options?.entityType,
       regionCode: options?.regionCode,

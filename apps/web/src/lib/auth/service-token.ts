@@ -10,7 +10,15 @@ export interface ServiceTokenPayload {
   scopes?: string[];
 }
 
-const DEFAULT_SECRET = process.env.SERVICE_TOKEN_SECRET || process.env.SUPABASE_JWT_SECRET || "esport-sumbar-v3-internal-service-secret-2026";
+function resolveServiceSecret(customSecret?: string): string | null {
+  if (customSecret) return customSecret;
+  const envSecret = process.env.SERVICE_TOKEN_SECRET || process.env.SUPABASE_JWT_SECRET;
+  if (envSecret) return envSecret;
+  if (process.env.NODE_ENV === "test") {
+    return "test-only-service-token-secret";
+  }
+  return null;
+}
 const TOKEN_TTL_SECONDS = 300; // 5 menit (short-lived)
 
 /**
@@ -58,7 +66,10 @@ export function issueServiceToken(
   const encodedPayload = base64UrlEncode(JSON.stringify(payload));
   const signatureInput = `${encodedHeader}.${encodedPayload}`;
 
-  const secret = customSecret || DEFAULT_SECRET;
+  const secret = resolveServiceSecret(customSecret);
+  if (!secret) {
+    throw new Error("SERVICE_TOKEN_SECRET tidak terkonfigurasi di lingkungan produksi.");
+  }
   const signature = crypto
     .createHmac("sha256", secret)
     .update(signatureInput)
@@ -85,7 +96,10 @@ export function verifyServiceToken(
 
   const [encodedHeader, encodedPayload, signature] = parts;
   const signatureInput = `${encodedHeader}.${encodedPayload}`;
-  const secret = customSecret || DEFAULT_SECRET;
+  const secret = resolveServiceSecret(customSecret);
+  if (!secret) {
+    return { valid: false, error: "Konfigurasi kunci layanan internal tidak tersedia." };
+  }
 
   const expectedSignature = crypto
     .createHmac("sha256", secret)

@@ -105,12 +105,21 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       }
     }
 
-    // 1. Validasi perlindungan anak < 18 tahun (UU PDP)
+    // 1. Validasi perlindungan anak < 18 tahun (UU PDP) - tolak tanggal masa depan
     if (input.birthDate) {
       const birth = new Date(input.birthDate);
-      const ageDiffMs = Date.now() - birth.getTime();
-      const ageDate = new Date(ageDiffMs);
-      const age = Math.abs(ageDate.getUTCFullYear() - 1970);
+      if (Number.isNaN(birth.getTime()) || birth.getTime() > Date.now()) {
+        return {
+          success: false,
+          error: "Tanggal lahir tidak valid.",
+        };
+      }
+      const today = new Date();
+      let age = today.getUTCFullYear() - birth.getUTCFullYear();
+      const monthDiff = today.getUTCMonth() - birth.getUTCMonth();
+      if (monthDiff < 0 || (monthDiff === 0 && today.getUTCDate() < birth.getUTCDate())) {
+        age--;
+      }
 
       if (age < 18) {
         if (!input.guardianConsent || !input.guardianConsent.guardianName?.trim() || !input.guardianConsent.guardianContact?.trim()) {

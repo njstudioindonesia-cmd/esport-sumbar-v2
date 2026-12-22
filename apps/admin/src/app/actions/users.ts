@@ -1,6 +1,7 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/server";
+import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 import { revalidatePath } from "next/cache";
 
 export interface AdminUserItem {
@@ -25,6 +26,11 @@ export async function getAdminUsersAction(): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, users: [], error: auth.error };
+    }
+
     const admin = createAdminClient();
 
     const [accountsRes, profilesRes] = await Promise.all([
@@ -46,7 +52,9 @@ export async function getAdminUsersAction(): Promise<{
     const users: AdminUserItem[] = (accountsRes.data || []).map((acc: any) => {
       const p = profilesByAccount.get(acc.id);
       const email = acc.email || "-";
-      const isStaging = email.includes("staging") || email.endsWith("@esportsumbar.id") || email.startsWith("test");
+      const isStaging =
+        acc.role !== "platform_admin" &&
+        (email.includes("staging") || email.startsWith("test+") || email.startsWith("test."));
 
       return {
         id: acc.id,
@@ -74,6 +82,11 @@ export async function getAdminUsersAction(): Promise<{
 
 export async function getAdminUserDetailAction(id: string) {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, user: null, error: auth.error };
+    }
+
     const admin = createAdminClient();
     const { data: account, error: accError } = await admin
       .from("accounts")
@@ -141,8 +154,21 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, message: auth.error, error: "UNAUTHORIZED" };
+    }
+
     if (!accountId) {
       return { success: false, message: "ID akun wajib disertakan.", error: "MISSING_ID" };
+    }
+
+    if (accountId === auth.adminId) {
+      return {
+        success: false,
+        message: "Administrator tidak dapat menghapus akun miliknya sendiri.",
+        error: "SELF_DELETE_FORBIDDEN",
+      };
     }
 
     const admin = createAdminClient();
@@ -159,12 +185,12 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
       return { success: false, message: "Akun tidak ditemukan di database Supabase.", error: accErr?.message };
     }
 
-    // Proteksi akun Super Admin Utama
-    if (account.email === "sano@gmail.com") {
+    // Proteksi akun Super Admin / platform_admin
+    if (account.role === "platform_admin") {
       return {
         success: false,
-        message: "Akun Super Administrator Utama (sano@gmail.com) dilindungi dan tidak dapat dihapus.",
-        error: "PROTECTED_SUPER_ADMIN",
+        message: "Akun Administrator Platform dilindungi dan tidak dapat dihapus langsung.",
+        error: "PROTECTED_PLATFORM_ADMIN",
       };
     }
 
@@ -195,8 +221,10 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
       // Hapus data prestasi atlet/tim
       await admin.from("achievements").delete().in("profile_id", profileIds);
 
-      // Hapus relasi keanggotaan (memberships)
+      // Hapus relasi ekosistem (V3) & keanggotaan warisan (V2)
       for (const pid of profileIds) {
+        await admin.from("entity_relations").delete().eq("source_profile_id", pid);
+        await admin.from("entity_relations").delete().eq("target_profile_id", pid);
         await admin.from("memberships").delete().eq("member_profile_id", pid);
         await admin.from("memberships").delete().eq("org_profile_id", pid);
       }
@@ -253,6 +281,7 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
     // 7. Catat ke audit log
     try {
       await admin.from("audit_logs").insert({
+        actor_account_id: auth.adminId,
         actor_role: "platform_admin",
         action: "user_deleted",
         target_type: "account",
@@ -295,22 +324,30 @@ export async function purgeStagingAccountsAction(): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, count: 0, message: auth.error, error: "UNAUTHORIZED" };
+    }
+
     const admin = createAdminClient();
 
-    // Cari akun-akun staging aktif
+    // Cari akun-akun pengujian / staging (kecualikan seluruh platform_admin dan akun resmi @esportsumbar.id)
     const { data: accounts, error: fetchErr } = await admin
       .from("accounts")
-      .select("id, email, is_active")
+      .select("id, email, role, is_active")
       .neq("is_active", false)
-      .or("email.ilike.%staging%,email.ilike.%@esportsumbar.id%,email.ilike.test@%");
+      .neq("role", "platform_admin")
+      .or("email.ilike.%staging%,email.ilike.test+@%,email.ilike.test.%@%");
 
     if (fetchErr) {
       throw new Error(fetchErr.message);
     }
 
-    // Filter keluar sano@gmail.com
     const stagingAccounts = (accounts || []).filter(
-      (a) => a.email !== "sano@gmail.com" && (a.email.includes("staging") || a.email.endsWith("@esportsumbar.id") || a.email.startsWith("test"))
+      (a) =>
+        a.role !== "platform_admin" &&
+        !a.email.endsWith("@esportsumbar.id") &&
+        (a.email.includes("staging") || a.email.startsWith("test+") || a.email.startsWith("test."))
     );
 
     let deletedCount = 0;

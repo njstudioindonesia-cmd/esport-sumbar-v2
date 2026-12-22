@@ -1,6 +1,7 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/server";
+import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 
 export interface StorageBucketInfo {
   name: string;
@@ -27,6 +28,25 @@ export async function getSystemStorageAction(): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return {
+        success: false,
+        data: {
+          totalUsedBytes: 0,
+          formattedTotalUsed: "0 Bytes",
+          limitBytes: 10 * 1024 * 1024 * 1024,
+          formattedLimit: "10 GB",
+          percentUsed: 0,
+          proofBucketBytes: 0,
+          proofBucketFileCount: 0,
+          formattedProofSize: "0 Bytes (0 berkas)",
+          buckets: [],
+        },
+        error: auth.error,
+      };
+    }
+
     const admin = createAdminClient();
     const { data: buckets, error: bErr } = await admin.storage.listBuckets();
     if (bErr || !buckets) {

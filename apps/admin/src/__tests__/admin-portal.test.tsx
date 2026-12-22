@@ -24,6 +24,23 @@ vi.mock("next/navigation", () => ({
 // Mock Supabase server clients
 vi.mock("@/lib/supabase/server", () => {
   const mockFrom = vi.fn().mockImplementation((table: string) => {
+    if (table === "accounts") {
+      return {
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            maybeSingle: vi.fn().mockResolvedValue({
+              data: {
+                id: "admin-user-123",
+                email: "admin@esportsumbar.id",
+                role: "platform_admin",
+                is_active: true,
+              },
+              error: null,
+            }),
+          }),
+        }),
+      };
+    }
     if (table === "verification_requests") {
       return {
         select: vi.fn().mockReturnValue({

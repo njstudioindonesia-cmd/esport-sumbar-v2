@@ -43,20 +43,33 @@ export async function submitVerificationAction(
       return { success: false, error: "Akses ditolak: Anda harus masuk ke akun untuk mengajukan verifikasi." };
     }
 
-    // Verifikasi kepemilikan profil (Mencegah pengajuan atas nama atlet lain)
+    // Verifikasi kepemilikan profil & status (mencegah pengajuan atas nama lain atau akun ditangguhkan)
     let entityType = "player";
+    let resolvedRegionId = regionId;
     if (userId) {
       const { data: profileRecord } = await supabase
         .from("profiles")
-        .select("account_id, entity_type")
+        .select("account_id, entity_type, region_id, verification_status")
         .eq("id", profileId)
         .single();
 
-      if (profileRecord && profileRecord.account_id !== userId) {
+      if (!profileRecord || profileRecord.account_id !== userId) {
         return { success: false, error: "Akses ditolak: Anda tidak memiliki hak atas profil ini." };
       }
-      if (profileRecord?.entity_type) {
+      if (profileRecord.verification_status === "suspended") {
+        return {
+          success: false,
+          error: "Profil sedang ditangguhkan oleh pengurus. Hubungi halo@esportsumbar.id untuk banding.",
+        };
+      }
+      if (profileRecord.verification_status === "verified") {
+        return { success: false, error: "Profil ini sudah berstatus terverifikasi." };
+      }
+      if (profileRecord.entity_type) {
         entityType = profileRecord.entity_type;
+      }
+      if (profileRecord.region_id) {
+        resolvedRegionId = profileRecord.region_id;
       }
     }
 
@@ -66,7 +79,7 @@ export async function submitVerificationAction(
         profileId,
         accountId: userId || "placeholder-user",
         entityType,
-        regionId,
+        regionId: resolvedRegionId,
         notes,
         evidenceFiles,
       });
@@ -149,8 +162,30 @@ export async function transitionVerificationAction(
     const { data: authData } = await supabase.auth.getUser();
     const reviewerId = authData?.user?.id;
 
+    if (!reviewerId) {
+      return { success: false, error: "Akses ditolak: Anda harus masuk sebagai Administrator Platform." };
+    }
+
+    // Wajib verifikasi peran platform_admin aktif dari tabel accounts
+    const { data: reviewerAccount } = await supabase
+      .from("accounts")
+      .select("role, is_active")
+      .eq("id", reviewerId)
+      .maybeSingle();
+
+    if (
+      !reviewerAccount ||
+      reviewerAccount.role !== "platform_admin" ||
+      (reviewerAccount as any).is_active === false
+    ) {
+      return {
+        success: false,
+        error: "Akses ditolak: Hanya Administrator Platform aktif yang berwenang menetapkan keputusan verifikasi.",
+      };
+    }
+
     // Jalur Layanan Baru jika Feature Flag aktif (Sub-langkah 7.4)
-    if (FLAGS.USE_VERIFICATION_SERVICE && reviewerId) {
+    if (FLAGS.USE_VERIFICATION_SERVICE) {
       const decisionResult = await reviewVerificationDecision({
         requestId: input.requestId,
         reviewerId,

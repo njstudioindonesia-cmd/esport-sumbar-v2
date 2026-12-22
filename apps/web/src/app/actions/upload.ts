@@ -454,7 +454,7 @@ export async function uploadEvidenceAction(formData: FormData): Promise<{
     const ext = file.name.slice(((file.name.lastIndexOf(".") - 1) >>> 0) + 1).toLowerCase();
     const allowedExts = ["jpg", "jpeg", "png", "webp", "pdf"];
 
-    if (!allowedExts.includes(ext) && !allowedTypes.includes(file.type)) {
+    if (!allowedExts.includes(ext) || (file.type && !allowedTypes.includes(file.type))) {
       return {
         success: false,
         error: "Format berkas tidak diizinkan. Harap unggah berkas PDF, JPG, PNG, atau WebP.",
@@ -526,9 +526,29 @@ export async function getEvidenceSignedUrlAction(storagePath: string): Promise<{
       return { success: false, error: "Akses ditolak." };
     }
 
+    const userId = authData.user.id;
+    const normalizedPath = storagePath.replace(/^\/+/, "");
+    const isOwnerPath =
+      normalizedPath.startsWith(`${userId}/`) && !normalizedPath.includes("..");
+
+    if (!isOwnerPath) {
+      const { data: acc } = await supabase
+        .from("accounts")
+        .select("role, is_active")
+        .eq("id", userId)
+        .maybeSingle();
+
+      if (!acc || acc.role !== "platform_admin" || (acc as any).is_active === false) {
+        return {
+          success: false,
+          error: "Akses ditolak: Anda tidak berwenang membuka berkas bukti pengguna lain.",
+        };
+      }
+    }
+
     const { data, error } = await supabase.storage
       .from("evidence")
-      .createSignedUrl(storagePath, 3600);
+      .createSignedUrl(normalizedPath, 60);
 
     if (error || !data?.signedUrl) {
       return { success: false, error: error?.message || "Gagal menghasilkan tautan aman berkas." };

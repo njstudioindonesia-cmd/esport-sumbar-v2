@@ -1,6 +1,7 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/server";
+import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 import {
   CmsService,
   triggerTagRevalidation,
@@ -30,6 +31,9 @@ export async function getAdminBannersAction(): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, banners: [], error: auth.error };
+
     const supabase = createAdminClient() as any;
     const { data: banners, error } = await supabase
       .from("banners")
@@ -67,6 +71,9 @@ export async function saveAdminBannerAction(
   data: CreateBannerInput & { id?: string }
 ): Promise<{ success: boolean; data?: Banner; error?: string; warnings?: string[] }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
     const supabase = createAdminClient() as any;
     const result = await CmsService.saveBanner(supabase, data);
 
@@ -76,8 +83,8 @@ export async function saveAdminBannerAction(
 
       // Catat jejak audit (append-only)
       await recordAuditLog(supabase, {
-        actorId: "admin-system",
-        actorRole: "admin",
+        actorId: auth.adminId,
+        actorRole: "platform_admin",
         action: data.id ? "banner_updated" : "banner_created",
         entityType: "banner",
         entityId: data.id || result.data?.id || "unknown",
@@ -93,6 +100,9 @@ export async function saveAdminBannerAction(
 
 export async function deleteAdminBannerAction(id: string): Promise<{ success: boolean; error?: string }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
     const supabase = createAdminClient() as any;
     const { error } = await supabase.from("banners").delete().eq("id", id);
     if (error) return { success: false, error: error.message };
@@ -100,8 +110,8 @@ export async function deleteAdminBannerAction(id: string): Promise<{ success: bo
     await triggerTagRevalidation({ tags: ["cms:banners"] });
 
     await recordAuditLog(supabase, {
-      actorId: "admin-system",
-      actorRole: "admin",
+      actorId: auth.adminId,
+      actorRole: "platform_admin",
       action: "banner_deleted",
       entityType: "banner",
       entityId: id,
@@ -123,6 +133,9 @@ export async function getAdminContentBlocksAction(page = "home"): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, blocks: [], error: auth.error };
+
     const supabase = createAdminClient() as any;
     const { data: blocks, error } = await supabase
       .from("content_blocks")
@@ -163,6 +176,9 @@ export async function saveAdminContentBlockAction(
   input: UpdateContentBlockInput
 ): Promise<{ success: boolean; data?: ContentBlock; error?: string }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
     const supabase = createAdminClient() as any;
     const result = await CmsService.saveContentBlock(supabase, input);
 
@@ -181,6 +197,9 @@ export async function rollbackAdminContentBlockAction(
   targetVersion: number
 ): Promise<{ success: boolean; data?: ContentBlock; error?: string }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
     const supabase = createAdminClient() as any;
     const result = await CmsService.rollbackContentBlock(supabase, { blockId, targetVersion });
 
@@ -203,6 +222,9 @@ export async function getAdminSiteSettingsAction(): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, settings: DEFAULT_SITE_SETTINGS, error: auth.error };
+
     const supabase = createAdminClient() as any;
     const settings = await CmsService.getSiteSettings(supabase);
     return { success: true, settings };
@@ -215,6 +237,9 @@ export async function updateAdminSiteSettingsAction(
   input: UpdateSiteSettingsInput
 ): Promise<{ success: boolean; data?: SiteSettings; error?: string }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
     const supabase = createAdminClient() as any;
     const result = await CmsService.updateSiteSettings(supabase, input);
 
@@ -237,6 +262,9 @@ export async function getAdminNavItemsAction(): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, items: [], error: auth.error };
+
     const supabase = createAdminClient() as any;
     const { data, error } = await supabase
       .from("nav_items")
@@ -254,6 +282,9 @@ export async function saveAdminNavItemAction(
   item: Partial<NavItem> & { label: string; href: string; location: string }
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
     const supabase = createAdminClient() as any;
     let res;
     if (item.id) {
@@ -272,6 +303,9 @@ export async function saveAdminNavItemAction(
 
 export async function deleteAdminNavItemAction(id: string): Promise<{ success: boolean; error?: string }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
     const supabase = createAdminClient() as any;
     const { error } = await supabase.from("nav_items").delete().eq("id", id);
     if (error) return { success: false, error: error.message };
@@ -292,6 +326,9 @@ export async function getAdminLegalPagesAction(): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, pages: [], error: auth.error };
+
     const supabase = createAdminClient() as any;
     const { data, error } = await supabase
       .from("legal_pages")
@@ -309,6 +346,9 @@ export async function saveAdminLegalPageAction(
   input: UpdateLegalPageInput & { slug: string; title: string; content_markdown: string }
 ): Promise<{ success: boolean; data?: LegalPage; error?: string }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
     const supabase = createAdminClient() as any;
     const result = await CmsService.saveLegalPage(supabase, input);
 
@@ -331,6 +371,9 @@ export async function getAdminFaqItemsAction(): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, items: [], error: auth.error };
+
     const supabase = createAdminClient() as any;
     const { data, error } = await supabase
       .from("faq_items")
@@ -348,6 +391,9 @@ export async function saveAdminFaqItemAction(
   input: CreateFaqItemInput & { id?: string }
 ): Promise<{ success: boolean; error?: string }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
     const supabase = createAdminClient() as any;
     let res;
     if (input.id) {
@@ -366,6 +412,9 @@ export async function saveAdminFaqItemAction(
 
 export async function deleteAdminFaqItemAction(id: string): Promise<{ success: boolean; error?: string }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, error: auth.error };
+
     const supabase = createAdminClient() as any;
     const { error } = await supabase.from("faq_items").delete().eq("id", id);
     if (error) return { success: false, error: error.message };
@@ -385,6 +434,9 @@ export async function triggerManualRevalidationAction(tags: string[]): Promise<{
   message: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) return { success: false, message: auth.error };
+
     return await triggerTagRevalidation({ tags });
   } catch (err: any) {
     return { success: false, message: err.message };

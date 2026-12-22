@@ -198,55 +198,59 @@ export function HomePageClient({
   const brandArchetypeCards = [
     {
       id: "archetype-player",
-      slug: "register",
+      slug: "",
       type: "player" as const,
       rarity: "elite" as const,
       verification: "verified" as const,
+      isPlaceholder: true,
       data: {
-        slug: "register",
-        displayName: "Pemain Esport",
-        ign: "ATLET_SUMBAR",
+        slug: "",
+        displayName: "Contoh Kartu Atlet",
+        ign: "CONTOH_ATLET",
         role: "Atlet Terdaftar",
-        game: "Esport Sumbar",
-        region: { name: "Sumatera Barat", code: "SB" },
-        esportId: "ESB-SB-PL-100001",
-        badgeNumber: "ESP-SB-VER-2026-0001",
+        game: "Mobile Legends: Bang Bang",
+        region: { name: "Kota Padang", code: "PDG" },
+        esportId: "ESB-PDG-PL-CONTOH",
+        badgeNumber: undefined,
         avatarUrl: undefined,
       },
     },
     {
       id: "archetype-team",
-      slug: "register",
+      slug: "",
       type: "team" as const,
-      rarity: "master" as const,
+      rarity: "contender" as const,
       verification: "verified" as const,
+      isPlaceholder: true,
       data: {
-        slug: "register",
-        displayName: "Klub Esport",
-        ign: "TIM_SUMBAR",
-        role: "Roster Tim",
-        game: "Esport Sumbar",
-        region: { name: "Sumatera Barat", code: "SB" },
-        esportId: "ESB-SB-TM-100001",
-        badgeNumber: "ESP-SB-VER-2026-0002",
+        slug: "",
+        displayName: "Contoh Kartu Tim",
+        ign: "CONTOH_TIM",
+        role: "Divisi Utama",
+        game: "PUBG Mobile",
+        region: { name: "Kota Padang", code: "PDG" },
+        esportId: "ESB-PDG-TM-CONTOH",
+        badgeNumber: undefined,
         avatarUrl: undefined,
+        rosterCount: { current: 0, max: 7 },
       },
     },
     {
-      id: "archetype-campus",
-      slug: "register",
-      type: "campus" as const,
-      rarity: "contender" as const,
-      verification: "verified" as const,
+      id: "archetype-community",
+      slug: "",
+      type: "community" as const,
+      rarity: "rookie" as const,
+      verification: "unverified" as const,
+      isPlaceholder: true,
       data: {
-        slug: "register",
-        displayName: "UKM Komunitas",
-        ign: "KOMUNITAS_SUMBAR",
-        role: "Divisi Kampus",
-        game: "Esport Sumbar",
+        slug: "",
+        displayName: "Contoh Komunitas",
+        ign: "KOMUNITAS",
+        role: "Komunitas",
+        game: "Honor of Kings",
         region: { name: "Sumatera Barat", code: "SB" },
-        esportId: "ESB-SB-CP-100001",
-        badgeNumber: "ESP-SB-VER-2026-0003",
+        esportId: "ESB-SB-CM-CONTOH",
+        badgeNumber: undefined,
         avatarUrl: undefined,
       },
     },
@@ -258,6 +262,7 @@ export function HomePageClient({
         ...mapProfileToCardVariantItem(currentUserProfile),
         slug: currentUserProfile.slug || "",
         isMyCard: true,
+        isPlaceholder: false,
       }
     : null;
 
@@ -270,9 +275,10 @@ export function HomePageClient({
     ...mapProfileToCardVariantItem(p),
     slug: p.slug || "",
     isMyCard: false,
+    isPlaceholder: false,
   }));
 
-  // 3. Rakit heroCards: Kartu pengguna selalu menjadi kartu utama di indeks 0
+  // 3. Rakit heroCards: Prioritaskan 100% profil nyata dari database; hanya tampilkan kartu contoh bila DB benar-benar kosong
   let heroCards: Array<{
     id: string;
     slug: string;
@@ -280,30 +286,16 @@ export function HomePageClient({
     rarity: any;
     verification: any;
     isMyCard: boolean;
+    isPlaceholder?: boolean;
     data: any;
   }> = [];
 
   if (myHeroCard) {
     heroCards = [myHeroCard, ...communityCards.slice(0, 2)];
-    if (heroCards.length < 3) {
-      const needed = 3 - heroCards.length;
-      const archetypesToAdd = brandArchetypeCards.slice(0, needed).map((a) => ({
-        ...a,
-        isMyCard: false,
-      }));
-      heroCards.push(...archetypesToAdd);
-    }
+  } else if (communityCards.length > 0) {
+    heroCards = communityCards.slice(0, 3);
   } else {
-    const cards: any[] = communityCards.slice(0, 3).map((c) => ({ ...c, isMyCard: false }));
-    if (cards.length > 0 && cards.length < 3) {
-      const needed = 3 - cards.length;
-      const archetypesToAdd = brandArchetypeCards.slice(0, needed).map((a) => ({
-        ...a,
-        isMyCard: false,
-      }));
-      cards.push(...archetypesToAdd);
-    }
-    heroCards = cards.length > 0 ? cards : brandArchetypeCards.map((a) => ({ ...a, isMyCard: false }));
+    heroCards = brandArchetypeCards.map((a) => ({ ...a, isMyCard: false }));
   }
 
   // News bento articles (hanya dari database berita nyata)
@@ -588,11 +580,17 @@ export function HomePageClient({
                   href={
                     currentHeroCard.isMyCard
                       ? "/me"
-                      : `/${currentHeroCard.type || "player"}/${currentHeroCard.slug || (currentHeroCard.data as any).slug || currentHeroCard.data.ign?.toLowerCase() || "profile"}`
+                      : currentHeroCard.isPlaceholder || !currentHeroCard.slug
+                      ? "/register"
+                      : `/${currentHeroCard.type || "player"}/${currentHeroCard.slug}`
                   }
-                  className="text-[11px] text-pink-300 hover:text-pink-200 flex items-center gap-1 font-semibold transition-colors group"
+                  className="text-xs text-[#FF4D7D] hover:text-white flex items-center gap-1 font-semibold transition-colors group"
                 >
-                  {currentHeroCard.isMyCard ? "Kelola Profil Saya" : "Buka Profil"}
+                  {currentHeroCard.isMyCard
+                    ? "Kelola Profil Saya"
+                    : currentHeroCard.isPlaceholder || !currentHeroCard.slug
+                    ? "Buat Kartu Anda"
+                    : "Buka Profil"}
                   <ChevronRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
                 </Link>
               </div>

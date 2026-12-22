@@ -45,12 +45,20 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  // Terapkan Header Keamanan Standar Industri (OWASP Recommended)
-  response.headers.set("x-request-id", requestId);
-  response.headers.set("X-Content-Type-Options", "nosniff");
-  response.headers.set("X-Frame-Options", "DENY");
-  response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  response.headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
+  const applySecurityHeaders = (res: NextResponse) => {
+    res.headers.set("x-request-id", requestId);
+    res.headers.set("X-Content-Type-Options", "nosniff");
+    res.headers.set("X-Frame-Options", "DENY");
+    res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+    res.headers.set(
+      "Strict-Transport-Security",
+      "max-age=31536000; includeSubDomains; preload"
+    );
+    if (isNonProduction) {
+      res.headers.set("X-Robots-Tag", "noindex, nofollow");
+    }
+    return res;
+  };
 
   // Proteksi Non-Produksi: Cegah pengindeksan mesin pencari pada domain Staging / Preview
   const host = request.headers.get("host") || "";
@@ -60,9 +68,7 @@ export async function middleware(request: NextRequest) {
     host.includes("staging") ||
     (host.includes("vercel.app") && !host.includes("esport-sumbar-v2.vercel.app"));
 
-  if (isNonProduction) {
-    response.headers.set("X-Robots-Tag", "noindex, nofollow");
-  }
+  applySecurityHeaders(response);
 
   // Jika permintaan menuju endpoint API (/api/*), terapkan header CORS ketat
   if (path.startsWith("/api")) {
@@ -89,6 +95,7 @@ export async function middleware(request: NextRequest) {
         cookiesToSet.forEach(({ name, value, options }) =>
           response.cookies.set(name, value, options)
         );
+        applySecurityHeaders(response);
       },
     },
   });
@@ -116,17 +123,20 @@ export async function middleware(request: NextRequest) {
     return NextResponse.redirect(targetUrl, 301);
   }
 
-  // 4. Proteksi Rute Member / Autentikasi Pengguna UI
-  const protectedUserRoutes = ["/dashboard", "/wizard", "/profile/edit", "/verification", "/ecosystem"];
-  if (protectedUserRoutes.some((route) => path.startsWith(route))) {
+  // 4. Proteksi Rute Member / Autentikasi Pengguna UI (pencocokan segmen persis agar /verification-standard & /ecosystem publik tidak terblokir)
+  const protectedUserRoutes = ["/dashboard", "/me", "/onboarding"];
+  const isProtected = protectedUserRoutes.some(
+    (route) => path === route || path.startsWith(`${route}/`)
+  );
+  if (isProtected) {
     if (!user) {
       const loginUrl = new URL("/login", request.url);
       loginUrl.searchParams.set("redirectTo", path);
-      return NextResponse.redirect(loginUrl);
+      return applySecurityHeaders(NextResponse.redirect(loginUrl));
     }
   }
 
-  return response;
+  return applySecurityHeaders(response);
 }
 
 export const config = {

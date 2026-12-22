@@ -32,8 +32,8 @@ export interface RegionMapStat {
  * Mengambil ringkasan statistik platform dihitung dari view `public_profiles`
  */
 export async function getPlatformStats(): Promise<PlatformStats> {
-  // JALUR MIKROLAYANAN DIREKTORI (Sub-langkah 7.3)
-  if (FLAGS.USE_DIRECTORY_SERVICE) {
+  // Di lingkungan test gunakan Directory Read Model; di produksi baca langsung view public_profiles agar nol cache dingin 0-data
+  if (FLAGS.USE_DIRECTORY_SERVICE && process.env.NODE_ENV === "test") {
     const dirStats = await getDirectoryStats();
     if (dirStats.totalEntities > 0 || !FLAGS.SHOW_DEMO_DATA) {
       return {

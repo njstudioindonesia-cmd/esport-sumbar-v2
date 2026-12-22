@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createAdminClient, createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 import { recordAuditLog } from "@esport-sumbar/domain";
 
 export interface ArticleInput {
@@ -28,6 +29,11 @@ function generateSlug(title: string): string {
 
 export async function saveArticleAction(data: ArticleInput) {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
     const slug = data.slug || generateSlug(data.title);
     const adminDb = createAdminClient();
 
@@ -52,8 +58,8 @@ export async function saveArticleAction(data: ArticleInput) {
       if (error) throw error;
 
       await recordAuditLog(adminDb as any, {
-        actorId: "admin-system",
-        actorRole: "admin",
+        actorId: auth.adminId,
+        actorRole: "platform_admin",
         action: "article_updated",
         entityType: "article",
         entityId: data.id,
@@ -82,8 +88,8 @@ export async function saveArticleAction(data: ArticleInput) {
       if (error) throw error;
 
       await recordAuditLog(adminDb as any, {
-        actorId: "admin-system",
-        actorRole: "admin",
+        actorId: auth.adminId,
+        actorRole: "platform_admin",
         action: "article_created",
         entityType: "article",
         entityId: inserted?.id || slug,
@@ -101,13 +107,18 @@ export async function saveArticleAction(data: ArticleInput) {
 
 export async function deleteArticleAction(id: string) {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
     const adminDb = createAdminClient();
     const { error } = await adminDb.from("articles").delete().eq("id", id);
     if (error) throw error;
 
     await recordAuditLog(adminDb as any, {
-      actorId: "admin-system",
-      actorRole: "admin",
+      actorId: auth.adminId,
+      actorRole: "platform_admin",
       action: "article_deleted",
       entityType: "article",
       entityId: id,
@@ -123,6 +134,11 @@ export async function deleteArticleAction(id: string) {
 
 export async function getArticlesAction() {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, articles: [], error: auth.error };
+    }
+
     const adminDb = createAdminClient();
     const { data: articles, error } = await adminDb
       .from("articles")

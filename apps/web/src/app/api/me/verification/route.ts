@@ -123,10 +123,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Profile ID required" }, { status: 400 });
     }
 
-    // Verifikasi bahwa user adalah pemilik profil
+    // Verifikasi bahwa user adalah pemilik profil & cek status kelayakan
     const { data: profile } = await supabase
       .from("profiles")
-      .select("id, region_id")
+      .select("id, region_id, verification_status")
       .eq("id", profileId)
       .eq("account_id", authData.user.id)
       .single();
@@ -135,7 +135,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Profile not found or access denied" }, { status: 403 });
     }
 
-    const effectiveRegionId = regionId || profile.region_id;
+    if (profile.verification_status === "suspended") {
+      return NextResponse.json(
+        { error: "Profil sedang ditangguhkan dan tidak dapat mengajukan verifikasi." },
+        { status: 403 }
+      );
+    }
+    if (["submitted", "under_review", "verified"].includes(profile.verification_status || "")) {
+      return NextResponse.json(
+        { error: "Profil sudah terverifikasi atau sedang dalam antrean telaah." },
+        { status: 409 }
+      );
+    }
+
+    const effectiveRegionId = profile.region_id || regionId;
 
     // Masukkan ke verification_requests
     const { data: inserted, error: insertErr } = await supabase

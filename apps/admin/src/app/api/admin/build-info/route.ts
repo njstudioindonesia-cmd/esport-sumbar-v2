@@ -1,18 +1,23 @@
 import { NextResponse } from "next/server";
+import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 
 export async function GET() {
+  const auth = await requirePlatformAdmin();
+  if (!auth.ok) {
+    return NextResponse.json({ success: false, error: auth.error }, { status: auth.status });
+  }
+
   return NextResponse.json({
     app: "ESPORT SUMBAR ADMIN",
     version: "3.0.0",
-    commitHash: "9deae7a",
-    commitBranch: "main",
+    commitHash: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || "local",
+    commitBranch: process.env.VERCEL_GIT_COMMIT_REF || "main",
     buildTime: new Date().toISOString(),
-    environment: process.env.NODE_ENV || "production",
+    environment: process.env.VERCEL_ENV || process.env.NODE_ENV || "production",
     nodeVersion: process.version,
     nextVersion: "16.4.5",
     authenticatedAdmin: {
-      userId: "ec36111c-9800-42b6-b30c-be7461a38aa3",
-      email: "sano@gmail.com",
+      role: auth.role,
     },
   });
 }

@@ -1,6 +1,7 @@
 "use server";
 
 import { createAdminClient } from "@/lib/supabase/server";
+import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 
 export interface DashboardMetrics {
   pendingVerifications: number;
@@ -30,6 +31,23 @@ export async function getDashboardMetricsAction(): Promise<{
   error?: string;
 }> {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return {
+        success: false,
+        data: {
+          pendingVerifications: 0,
+          verifiedProfiles: 0,
+          totalArticles: 0,
+          totalReports: 0,
+          totalAccounts: 0,
+          totalProfiles: 0,
+          recentQueue: [],
+        },
+        error: auth.error,
+      };
+    }
+
     const admin = createAdminClient();
 
     const [

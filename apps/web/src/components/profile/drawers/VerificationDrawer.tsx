@@ -1,21 +1,19 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import {
   X,
   ShieldCheck,
-  Clock,
   AlertTriangle,
   Upload,
   CheckCircle2,
   Loader2,
   FileText,
-  Shield,
-  HelpCircle,
 } from "lucide-react";
 import { Button, Input, Textarea, StatusBadge } from "@esport-sumbar/ui";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import { submitVerificationAction } from "@/app/actions/verification";
+import { uploadEvidenceAction } from "@/app/actions/upload";
 
 export interface VerificationDrawerProps {
   isOpen: boolean;
@@ -32,9 +30,10 @@ export function VerificationDrawer({
 }: VerificationDrawerProps) {
   const [notes, setNotes] = useState("");
   const [evidenceName, setEvidenceName] = useState("");
-  const [evidenceUrl, setEvidenceUrl] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isOpen) return null;
 
@@ -43,11 +42,15 @@ export function VerificationDrawer({
     profile.verificationStatus === "under_review" ||
     profile.verificationStatus === "submitted";
   const isRevision = profile.verificationStatus === "revision_requested";
+  const isSuspended = profile.verificationStatus === "suspended";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!evidenceUrl.trim()) {
-      setMessage({ type: "error", text: "Tautan berkas bukti verifikasi wajib diisi." });
+    if (!selectedFile) {
+      setMessage({
+        type: "error",
+        text: "Silakan pilih berkas bukti (JPG, PNG, WebP, atau PDF maks. 10 MB) terlebih dahulu.",
+      });
       return;
     }
 
@@ -55,15 +58,29 @@ export function VerificationDrawer({
     setMessage(null);
 
     try {
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      formData.append("profileId", profile.id);
+
+      const uploadRes = await uploadEvidenceAction(formData);
+      if (!uploadRes.success || !uploadRes.path) {
+        setMessage({
+          type: "error",
+          text: uploadRes.error || "Gagal mengunggah berkas bukti ke penyimpanan privat.",
+        });
+        setIsSubmitting(false);
+        return;
+      }
+
       const result = await submitVerificationAction(
         profile.id,
-        profile.regionCode || "PDG",
+        profile.regionId || "reg-pdg",
         notes,
         [
           {
-            name: evidenceName || "Bukti Akun In-Game & Identitas",
-            url: evidenceUrl,
-            size: "1.2 MB",
+            name: evidenceName.trim() || uploadRes.name || selectedFile.name,
+            url: uploadRes.path,
+            size: uploadRes.size || `${Math.max(1, Math.round(selectedFile.size / 1024))} KB`,
           },
         ]
       );
@@ -71,8 +88,9 @@ export function VerificationDrawer({
       if (result.success) {
         setMessage({
           type: "success",
-          text: "Permohonan verifikasi berhasil diajukan untuk telaah pengurus!",
+          text: "Berkas bukti berhasil diunggah secara privat dan dikirim ke antrean telaah pengurus.",
         });
+        setSelectedFile(null);
         if (onSuccess) onSuccess();
         setTimeout(() => {
           onClose();
@@ -92,36 +110,40 @@ export function VerificationDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      {/* Backdrop */}
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="verification-drawer-title"
+      className="fixed inset-0 z-50 flex justify-end"
+    >
       <div
-        className="fixed inset-0 bg-black/70 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-black/75 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
-      {/* Drawer Surface */}
       <div className="relative w-full max-w-lg bg-[#0C0C26] border-l border-white/10 h-full overflow-y-auto flex flex-col z-10 shadow-2xl p-6 sm:p-8">
-        {/* Header */}
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-5 mb-6">
           <div className="flex flex-col gap-1">
-            <span className="text-[10px] font-mono text-[#D4AF37] font-bold uppercase tracking-wider">
-              Status Verifikasi Resmi
+            <span className="text-xs font-mono text-[#D4AF37] font-bold uppercase tracking-wider">
+              Verifikasi Resmi ESPORT SUMBAR
             </span>
-            <h2 className="text-xl font-extrabold text-white">Lencana &amp; Verifikasi Profil</h2>
+            <h2 id="verification-drawer-title" className="text-xl font-extrabold text-white">
+              Lencana &amp; Verifikasi Profil
+            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-white/60 hover:text-white transition-colors cursor-pointer"
+            aria-label="Tutup panel verifikasi"
+            className="p-2 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-[#B8B9C7] hover:text-white transition-colors cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Current Verification Status Card */}
-        <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/[0.08] mb-6 flex flex-col gap-3">
+        <div className="p-5 rounded-2xl bg-[#14143A] border border-white/[0.08] mb-6 flex flex-col gap-3">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-white/70">Status Saat Ini:</span>
+            <span className="text-xs font-bold text-[#B8B9C7]">Status Saat Ini:</span>
             <StatusBadge
               status={
                 isVerified
@@ -137,89 +159,126 @@ export function VerificationDrawer({
           </div>
 
           {isVerified ? (
-            <div className="pt-2 border-t border-white/[0.06] flex flex-col gap-1.5">
+            <div className="pt-2 border-t border-white/[0.08] flex flex-col gap-1.5">
               <div className="flex items-center gap-2 text-xs text-[#D4AF37] font-mono font-bold">
-                <ShieldCheck className="w-4 h-4" />
-                <span>Nomor Lencana: {profile.verifiedBadgeNo || "ESP-SB-VER-2026-0001"}</span>
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                <span>Nomor Lencana: {profile.verifiedBadgeNo || "-"}</span>
               </div>
-              <p className="text-[11px] text-white/50 leading-relaxed">
-                Kartu dan identitas resmi Anda telah melalui verifikasi berkas dan terafiliasi resmi
-                sebagai atlet/entitas Sumatera Barat.
+              <p className="text-xs text-[#B8B9C7] leading-relaxed">
+                Identitas Anda telah diverifikasi oleh tim pengurus ESPORT SUMBAR.
               </p>
             </div>
           ) : isPending ? (
-            <div className="pt-2 border-t border-white/[0.06] flex flex-col gap-1 text-[11px] text-white/60 leading-relaxed">
-              <span className="text-[#F2A33A] font-bold">Sedang Ditelaah Pengurus</span>
+            <div className="pt-2 border-t border-white/[0.08] flex flex-col gap-1 text-xs text-[#B8B9C7] leading-relaxed">
+              <span className="text-[#FBBF24] font-bold">Sedang Ditelaah Pengurus</span>
               <p>
-                Permohonan dan dokumen bukti verifikasi Anda sedang dalam antrean pemeriksaan tim
-                verifikator. Keputusan akan diberitahukan lewat notifikasi.
+                Dokumen bukti Anda sedang dalam antrean pemeriksaan. Hasil telaah akan muncul pada
+                notifikasi dan profil ini.
+              </p>
+            </div>
+          ) : isSuspended ? (
+            <div className="pt-2 border-t border-white/[0.08] flex flex-col gap-1 text-xs text-[#F87171] leading-relaxed">
+              <span className="font-bold">Profil Ditangguhkan</span>
+              <p className="text-[#B8B9C7]">
+                Hubungi tim pengurus di halo@esportsumbar.id untuk peninjauan ulang status profil.
               </p>
             </div>
           ) : (
-            <div className="pt-2 border-t border-white/[0.06] flex flex-col gap-1 text-[11px] text-white/60 leading-relaxed">
-              <span className="text-white/80 font-bold">Belum Terverifikasi</span>
+            <div className="pt-2 border-t border-white/[0.08] flex flex-col gap-1 text-xs text-[#B8B9C7] leading-relaxed">
+              <span className="text-white font-bold">Belum Terverifikasi</span>
               <p>
-                Dapatkan lencana emas resmi dan legitimasi kejuaraan dengan mengunggah bukti kepemilikan
-                akun game resmi dan identitas diri.
+                Unggah tangkapan layar akun in-game (menampilkan IGN &amp; ID) atau bukti non-KTP
+                lainnya (kartu pelajar/mahasiswa, surat keterangan tim/komunitas/venue). Kami tidak
+                pernah meminta KTP atau NIK.
               </p>
             </div>
           )}
         </div>
 
-        {/* Action Form when not verified */}
-        {!isVerified && (
+        {!isVerified && !isSuspended && (
           <form onSubmit={handleSubmit} className="flex flex-col gap-5 flex-1">
-            <h3 className="text-xs font-mono uppercase tracking-wider text-white/60">
+            <h3 className="text-xs font-mono uppercase tracking-wider text-[#B8B9C7]">
               {isRevision ? "Unggah Perbaikan Berkas" : "Ajukan Verifikasi Resmi"}
             </h3>
 
             {message && (
               <div
+                role="alert"
                 className={`p-3.5 rounded-xl text-xs flex items-center gap-2 ${
                   message.type === "success"
-                    ? "bg-[#2BB673]/15 border border-[#2BB673]/30 text-[#2BB673]"
-                    : "bg-[#F04438]/15 border border-[#F04438]/30 text-[#F04438]"
+                    ? "bg-[#34D399]/15 border border-[#34D399]/30 text-[#34D399]"
+                    : "bg-[#F87171]/15 border border-[#F87171]/30 text-[#F87171]"
                 }`}
               >
                 {message.type === "success" ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                 ) : (
-                  <AlertTriangle className="w-4 h-4 shrink-0" />
+                  <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 )}
                 <span>{message.text}</span>
               </div>
             )}
 
             <div className="flex flex-col gap-2">
-              <label className="text-xs font-bold text-white/80">Judul Berkas Bukti</label>
+              <label htmlFor="evidence-title" className="text-xs font-bold text-[#B8B9C7]">
+                Judul Berkas Bukti
+              </label>
               <Input
+                id="evidence-title"
                 value={evidenceName}
                 onChange={(e) => setEvidenceName(e.target.value)}
-                placeholder="Contoh: Tangkapan Layar Profil MLBB & KTP/Kartu Pelajar"
+                placeholder="Contoh: Tangkapan Layar Profil MLBB atau Surat Keterangan Tim"
                 required
               />
             </div>
 
             <div className="flex flex-col gap-2">
-              <label className="text-xs font-bold text-white/80">Tautan Gambar / URL Dokumen Bukti</label>
-              <Input
-                value={evidenceUrl}
-                onChange={(e) => setEvidenceUrl(e.target.value)}
-                placeholder="https://storage... atau Google Drive URL"
-                required
+              <label htmlFor="evidence-file" className="text-xs font-bold text-[#B8B9C7]">
+                Unggah Berkas Bukti Privat (JPG, PNG, WebP, atau PDF maks. 10 MB)
+              </label>
+              <input
+                ref={fileInputRef}
+                id="evidence-file"
+                type="file"
+                accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                className="sr-only"
               />
-              <span className="text-[10px] text-white/40">
-                Pastikan tangkapan layar menampilkan IGN dan ID angka yang cocok dengan data profil Anda.
-              </span>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full p-4 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-dashed border-white/20 text-left flex items-center gap-3 transition-colors cursor-pointer"
+              >
+                <div className="w-10 h-10 rounded-lg bg-white/[0.06] flex items-center justify-center shrink-0">
+                  {selectedFile ? (
+                    <FileText className="w-5 h-5 text-[#D4AF37]" aria-hidden="true" />
+                  ) : (
+                    <Upload className="w-5 h-5 text-[#B8B9C7]" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="flex flex-col min-w-0">
+                  <span className="text-xs font-semibold text-white truncate">
+                    {selectedFile ? selectedFile.name : "Pilih berkas bukti dari perangkat Anda"}
+                  </span>
+                  <span className="text-xs text-[#8E92AD]">
+                    {selectedFile
+                      ? `${Math.max(1, Math.round(selectedFile.size / 1024))} KB siap diunggah ke penyimpanan privat`
+                      : "Jangan unggah KTP atau NIK. Berkas hanya dapat diakses oleh pengurus verifikasi."}
+                  </span>
+                </div>
+              </button>
             </div>
 
             <div className="flex flex-col gap-2">
-              <label className="text-xs font-bold text-white/80">Catatan Tambahan untuk Verifikator</label>
+              <label htmlFor="evidence-notes" className="text-xs font-bold text-[#B8B9C7]">
+                Catatan Tambahan untuk Verifikator
+              </label>
               <Textarea
+                id="evidence-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
-                placeholder="Tuliskan informasi pendukung atau riwayat turnamen resmi..."
+                placeholder="Tuliskan ID in-game atau keterangan pendukung lainnya..."
               />
             </div>
 
@@ -237,16 +296,16 @@ export function VerificationDrawer({
                 type="submit"
                 variant="primary"
                 disabled={isSubmitting}
-                className="flex-1 bg-[#D4AF37] hover:bg-[#B89628] text-black font-extrabold"
+                className="flex-1 bg-[#D60F44] hover:bg-[#BF0D3D] text-white font-bold"
               >
                 {isSubmitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin mr-1.5" />
-                    <span>Mengajukan...</span>
+                    <Loader2 className="w-4 h-4 animate-spin mr-1.5" aria-hidden="true" />
+                    <span>Mengunggah...</span>
                   </>
                 ) : (
                   <>
-                    <Upload className="w-4 h-4 mr-1.5" />
+                    <Upload className="w-4 h-4 mr-1.5" aria-hidden="true" />
                     <span>Kirim Bukti</span>
                   </>
                 )}

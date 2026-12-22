@@ -17,11 +17,11 @@ export default async function HomePage() {
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();
 
-  const [stats, articles, profilesResult, topBanners, middleBanners, homeBlocks, myProfile] =
+  const [stats, articles, allProfilesResult, topBanners, middleBanners, homeBlocks, myProfile] =
     await Promise.all([
       getPlatformStats(),
       getLatestArticles({ limit: 4 }),
-      getPublicProfilesList({ limit: 8, verificationStatus: "verified" }),
+      getPublicProfilesList({ limit: 8 }),
       getActiveBanners("home_top"),
       getActiveBanners("home_middle"),
       getContentBlocks("home"),
@@ -34,7 +34,7 @@ export default async function HomePage() {
     <HomePageClient
       stats={stats}
       articles={articles}
-      profiles={profilesResult.profiles}
+      profiles={allProfilesResult.profiles}
       topBanners={topBanners}
       middleBanners={middleBanners}
       heroBlock={heroBlock}

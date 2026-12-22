@@ -36,19 +36,22 @@ export async function GET(request: NextRequest) {
 
     const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error && data?.user) {
-      // 1. Pastikan akun tersinkronisasi di tabel accounts
+      // 1. Pastikan akun tersinkronisasi di tabel accounts TANPA menimpa role admin yang sudah ada
       try {
-        await supabase
+        const { data: existingAcc } = await supabase
           .from("accounts")
-          .upsert(
-            {
-              id: data.user.id,
-              email: data.user.email || "",
-              role: "user",
-              is_active: true,
-            },
-            { onConflict: "id" }
-          );
+          .select("id")
+          .eq("id", data.user.id)
+          .maybeSingle();
+
+        if (!existingAcc) {
+          await supabase.from("accounts").insert({
+            id: data.user.id,
+            email: data.user.email || "",
+            role: "user",
+            is_active: true,
+          });
+        }
       } catch (e) {
         console.error("Account sync error in callback:", e);
       }

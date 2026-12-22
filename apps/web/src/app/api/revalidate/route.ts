@@ -20,7 +20,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const secret = process.env.REVALIDATION_SECRET || "esport-sumbar-revalidation-secret-v3";
+    const secret =
+      process.env.REVALIDATION_SECRET ||
+      (process.env.NODE_ENV === "test" ? "test-only-revalidation-secret" : "");
+    if (!secret) {
+      return NextResponse.json(
+        { success: false, message: "Konfigurasi REVALIDATION_SECRET belum diatur di server." },
+        { status: 503 }
+      );
+    }
     const verification = verifyRevalidationSignature(payload, signature, secret, 300);
 
     if (!verification.valid) {

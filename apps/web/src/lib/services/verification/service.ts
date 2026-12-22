@@ -119,8 +119,9 @@ export async function submitVerification(
   };
   inMemoryRequests.set(requestId, reqRecord);
 
-  // Perbarui status profil in-memory jika ada
+  // Catat status sebelumnya SEBELUM mutasi in-memory
   const existingProf = inMemoryProfiles.get(submission.profileId);
+  const previousStatus = existingProf?.verificationStatus || "unverified";
   if (existingProf) {
     existingProf.verificationStatus = "submitted";
   }
@@ -132,7 +133,7 @@ export async function submitVerification(
   if (!isTest && !isPlaceholder) {
     try {
       const admin = createAdminClient();
-      await (admin.from("verification_requests") as any).insert({
+      const { error: insertErr } = await (admin.from("verification_requests") as any).insert({
         id: requestId,
         profile_id: submission.profileId,
         region_id: submission.regionId,
@@ -142,14 +143,32 @@ export async function submitVerification(
         submitted_at: submittedAt,
       });
 
-      await (admin.from("profiles") as any)
+      if (insertErr) {
+        return {
+          success: false,
+          errors: [`Gagal menyimpan permohonan verifikasi: ${insertErr.message}`],
+        };
+      }
+
+      const { error: profErr } = await (admin.from("profiles") as any)
         .update({
           verification_status: "submitted",
           updated_at: submittedAt,
         })
         .eq("id", submission.profileId);
+
+      if (profErr) {
+        return {
+          success: false,
+          errors: [`Gagal memperbarui status profil: ${profErr.message}`],
+        };
+      }
     } catch (dbErr) {
-      console.error("Gagal menyimpan permohonan verifikasi ke database:", dbErr);
+      const msg = dbErr instanceof Error ? dbErr.message : "Gagal menyimpan permohonan verifikasi ke database.";
+      return {
+        success: false,
+        errors: [msg],
+      };
     }
   }
 
@@ -160,7 +179,7 @@ export async function submitVerification(
     action: "VERIFICATION_SUBMITTED",
     targetType: "profile",
     targetId: submission.profileId,
-    previousStatus: existingProf?.verificationStatus || "unverified",
+    previousStatus,
     newStatus: "submitted",
     reason: "Pengajuan verifikasi mandiri ESPORT SUMBAR",
     metadata: {

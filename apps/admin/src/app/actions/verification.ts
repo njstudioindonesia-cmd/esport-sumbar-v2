@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/server";
+import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 import { recordAuditLog } from "@esport-sumbar/domain";
 
 export interface VerificationReviewInput {
@@ -37,9 +38,11 @@ export async function transitionVerificationAction(
   }
 
   try {
-    const supabase = await createClient();
-    const { data: authData } = await supabase.auth.getUser();
-    const reviewerId = authData?.user?.id;
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+    const reviewerId = auth.adminId;
 
     // Use admin client with service role to execute review safely
     const adminDb = createAdminClient();
@@ -182,15 +185,18 @@ export async function transitionVerificationAction(
     // 4. Jejak Audit Append-Only (Bagian 11.2): Seluruh aksi administratif wajib tercatat
     try {
       await recordAuditLog(adminDb as any, {
-        actorId: reviewerId || "admin-system",
-        actorRole: "admin",
+        actorId: reviewerId,
+        actorRole: "platform_admin",
         action: `verification_${input.newStatus}`,
         entityType: "verification_request",
         entityId: requestRecord ? requestRecord.id : targetProfileId,
+        previousStatus: requestRecord?.status || profData?.verification_status || "unverified",
+        newStatus: input.newStatus,
+        reason: input.reason || input.notes || `Keputusan verifikasi: ${input.newStatus}`,
         details: {
           targetProfileId,
           targetAccountId,
-          previousStatus: requestRecord?.status,
+          previousStatus: requestRecord?.status || profData?.verification_status,
           newStatus: input.newStatus,
           reason: input.reason || null,
           notes: input.notes || null,
@@ -220,6 +226,11 @@ export async function transitionVerificationAction(
 
 export async function getVerificationQueueAction() {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, items: [], error: auth.error };
+    }
+
     const adminDb = createAdminClient();
 
     // 1. Ambil permohonan dari tabel verification_requests
@@ -309,10 +320,13 @@ export async function getVerificationQueueAction() {
 
 export async function getVerificationDetailAction(id: string) {
   try {
+    const auth = await requirePlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, currentAdminId: null, item: null, error: auth.error };
+    }
+
     const adminDb = createAdminClient();
-    const supabase = await createClient();
-    const { data: authData } = await supabase.auth.getUser();
-    const currentAdminId = authData?.user?.id || null;
+    const currentAdminId = auth.adminId;
 
     // 1. Cek dari permohonan verifikasi
     const { data: request } = await adminDb
