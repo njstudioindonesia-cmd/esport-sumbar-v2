@@ -111,7 +111,7 @@ export function TournamentsHubClient({
       {/* BAND 1: FULL-BLEED ARENA OBSIDIAN (#0B0C10) EDITORIAL MASTHEAD   */}
       {/* ================================================================ */}
       <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10 sm:pb-12">
-        <EditorialBackdrop variant="arena" opacityClass="opacity-[0.17]" />
+        <EditorialBackdrop variant="arena" opacityClass="opacity-[0.21]" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl">

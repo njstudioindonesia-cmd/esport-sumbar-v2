@@ -9,8 +9,16 @@ interface LifecycleProgressStripProps {
   hasProfile?: boolean;
   isVerified?: boolean;
   hasRelations?: boolean;
+  activeProfileId?: string;
   tone?: "dark" | "light";
 }
+
+const PROFILE_SCOPED_PATHS = new Set([
+  "/me/card",
+  "/me/verification",
+  "/me/ecosystem",
+  "/me/organizer",
+]);
 
 const STAGES = [
   {
@@ -57,10 +65,18 @@ export function LifecycleProgressStrip({
   hasProfile = true,
   isVerified = false,
   hasRelations = false,
+  activeProfileId,
   tone = "dark",
 }: LifecycleProgressStripProps) {
   const pathname = usePathname();
   const isLight = tone === "light";
+
+  const buildStageHref = (baseHref: string) => {
+    if (activeProfileId && PROFILE_SCOPED_PATHS.has(baseHref)) {
+      return `${baseHref}?profile=${encodeURIComponent(activeProfileId)}`;
+    }
+    return baseHref;
+  };
 
   const statusIndicator = !isVerified
     ? { label: "Tahap Aktif: Ajukan Verifikasi", verified: false }
@@ -89,7 +105,7 @@ export function LifecycleProgressStrip({
             return (
               <Link
                 key={stage.num}
-                href={stage.href}
+                href={buildStageHref(stage.href)}
                 aria-current={active ? "page" : undefined}
                 className={`relative min-h-[36px] px-2.5 sm:px-3 py-1.5 text-xs font-bold whitespace-nowrap inline-flex items-center gap-2 transition-colors border-b-2 ${
                   active

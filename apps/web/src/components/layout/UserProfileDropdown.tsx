@@ -52,8 +52,31 @@ const ENTITY_LABEL: Record<string, string> = {
   venue: "Venue",
   campus: "Kampus",
   school: "Sekolah",
-  organizer: "Event Organizer",
+  organizer: "EO",
 };
+
+function getVerificationMicroStatus(status?: string | null): {
+  dot: string;
+  label: string;
+  textClass: string;
+} {
+  if (status === "verified") {
+    return { dot: "bg-[#D8A93A]", label: "Terverifikasi", textClass: "text-[#D8A93A]" };
+  }
+  if (status === "submitted" || status === "under_review") {
+    return { dot: "bg-[#E59A2D]", label: "Ditinjau", textClass: "text-[#FBBF24]" };
+  }
+  if (status === "revision_requested") {
+    return { dot: "bg-[#FF6B63]", label: "Revisi", textClass: "text-[#FF6B63]" };
+  }
+  if (status === "rejected") {
+    return { dot: "bg-[#FF6B63]", label: "Ditolak", textClass: "text-[#FF6B63]" };
+  }
+  if (status === "suspended") {
+    return { dot: "bg-[#D92D20]", label: "Ditangguhkan", textClass: "text-[#FCA5A5]" };
+  }
+  return { dot: "bg-[#6B7280]", label: "Belum", textClass: "text-[#A8ABB6]" };
+}
 
 const ADMIN_PORTAL_URL =
   process.env.NEXT_PUBLIC_ADMIN_URL || "https://urangdalamesportsumbar.vercel.app";
@@ -163,6 +186,13 @@ export function UserProfileDropdown({
     if (onClose) onClose();
   };
 
+  const hasMultipleProfiles = profiles.length > 1;
+  const primaryStatusMeta = getVerificationMicroStatus(primaryProfile?.verificationStatus);
+  const verificationHref =
+    hasMultipleProfiles || !primaryProfile
+      ? "/me/verification"
+      : `/me/verification?profile=${primaryProfile.id}`;
+
   const menuContent = (
     <div className="flex flex-col text-left font-sans">
       {/* Header Identity */}
@@ -199,9 +229,22 @@ export function UserProfileDropdown({
                 <ShieldCheck className="w-4 h-4 text-[#D8A93A] shrink-0" aria-hidden="true" />
               )}
             </div>
-            <p className="text-xs font-mono text-[#A8ABB6] truncate">
-              {primaryProfile?.esportId || user.email}
-            </p>
+            <div className="flex items-center justify-between gap-2 mt-0.5">
+              <p className="text-xs font-mono text-[#A8ABB6] truncate">
+                {primaryProfile?.esportId || user.email}
+              </p>
+              {primaryProfile && (
+                <span className="inline-flex items-center gap-1 shrink-0">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${primaryStatusMeta.dot}`}
+                    aria-hidden="true"
+                  />
+                  <span className={`text-[10px] font-mono font-bold ${primaryStatusMeta.textClass}`}>
+                    {primaryStatusMeta.label}
+                  </span>
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -209,7 +252,7 @@ export function UserProfileDropdown({
       {/* Main Links */}
       <div className="p-2 flex flex-col gap-0.5">
         <Link
-          href={primaryProfile ? "/me/card" : "/onboarding"}
+          href={primaryProfile ? `/me/card?profile=${primaryProfile.id}` : "/onboarding"}
           onClick={closeAll}
           className="min-h-[40px] flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold text-[#F7F6F2] hover:bg-white/[0.06] transition-colors"
         >
@@ -232,7 +275,7 @@ export function UserProfileDropdown({
         )}
 
         <Link
-          href="/me/ecosystem"
+          href={primaryProfile ? `/me/ecosystem?profile=${primaryProfile.id}` : "/me/ecosystem"}
           onClick={closeAll}
           className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
         >
@@ -241,12 +284,19 @@ export function UserProfileDropdown({
         </Link>
 
         <Link
-          href={primaryProfile ? `/me/verification?profile=${primaryProfile.id}` : "/me/verification"}
+          href={verificationHref}
           onClick={closeAll}
-          className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
+          className="min-h-[40px] flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
         >
-          <ShieldCheck className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
-          <span>Verifikasi 1 Pintu</span>
+          <span className="flex items-center gap-2.5">
+            <ShieldCheck className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
+            <span>Verifikasi Profil</span>
+          </span>
+          {hasMultipleProfiles && (
+            <span className="text-[10px] font-mono text-[#A8ABB6]">
+              {profiles.length} Profil
+            </span>
+          )}
         </Link>
 
         <Link
@@ -320,6 +370,7 @@ export function UserProfileDropdown({
               org.entityType === "team"
                 ? org.mainGameShort || org.divisionLabel || org.mainGameName
                 : null;
+            const orgVerMeta = getVerificationMicroStatus(org.verificationStatus);
             return (
               <Link
                 key={org.id}
@@ -337,9 +388,16 @@ export function UserProfileDropdown({
                   )}
                 </span>
                 <span className="flex items-center gap-1.5 shrink-0">
-                  {org.approvalStatus === "pending_approval" && (
-                    <span className="w-2 h-2 rounded-full bg-[#D8A93A]" title="Menunggu ACC Admin" />
-                  )}
+                  <span
+                    className={`inline-flex items-center gap-1 font-mono text-[9.5px] font-bold ${orgVerMeta.textClass}`}
+                    title={`Status verifikasi: ${orgVerMeta.label}`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${orgVerMeta.dot}`}
+                      aria-hidden="true"
+                    />
+                    <span>{orgVerMeta.label}</span>
+                  </span>
                   <span className="text-[10px] font-mono text-[#A8ABB6]">
                     {ENTITY_LABEL[org.entityType] || org.entityType}
                   </span>

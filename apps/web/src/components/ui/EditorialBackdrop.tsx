@@ -4,7 +4,7 @@ export type EditorialBackdropVariant = "arena" | "topo" | "media";
 
 interface EditorialBackdropProps {
   variant?: EditorialBackdropVariant;
-  /** Default 0.16 (16%) agar lembut sebagai pemanis tanpa mengganggu kontras teks */
+  /** Default 0.20 (20%) agar lembut sebagai pemanis tanpa mengganggu kontras teks */
   opacityClass?: string;
   className?: string;
 }
@@ -21,7 +21,7 @@ const BACKDROP_SRC: Record<EditorialBackdropVariant, string> = {
  */
 export function EditorialBackdrop({
   variant = "arena",
-  opacityClass = "opacity-[0.16]",
+  opacityClass = "opacity-[0.20]",
   className = "",
 }: EditorialBackdropProps) {
   return (
@@ -39,7 +39,7 @@ export function EditorialBackdrop({
         className={`w-full h-full object-cover object-center ${opacityClass} scale-[1.02]`}
       />
       {/* Scrim obsidian bertingkat menjaga headline dan teks kecil selalu lebih kontras */}
-      <div className="absolute inset-0 bg-gradient-to-b from-[#0B0C10]/70 via-[#0B0C10]/55 to-[#0B0C10]" />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#0B0C10]/64 via-[#0B0C10]/46 to-[#0B0C10]" />
       <div className="absolute inset-0 bg-gradient-to-r from-[#0B0C10]/80 via-transparent to-[#0B0C10]/75" />
     </div>
   );

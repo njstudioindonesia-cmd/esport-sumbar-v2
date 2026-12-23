@@ -1,6 +1,6 @@
 "use server";
 
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { FLAGS } from "@/lib/config/flags";
 import {
@@ -10,6 +10,33 @@ import {
 import { checkSlidingRateLimit, isValidUuid } from "@/lib/security/hardening";
 
 const ALLOWED_EVIDENCE_EXT_REGEX = /\.(jpg|jpeg|png|webp|pdf)$/i;
+const VERIFIED_LOCK_MESSAGE =
+  "Profil ini sudah terverifikasi Emas. Anda tidak perlu mengajukan verifikasi ulang.";
+const PENDING_LOCK_MESSAGE =
+  "Pengajuan verifikasi untuk profil ini sedang ditinjau Admin. Mohon tunggu hasil keputusan terlebih dahulu.";
+
+function isUniqueVerificationViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const record = err as { code?: string; message?: string; details?: string };
+  const code = String(record.code || "");
+  const text = `${record.message || ""} ${record.details || ""}`.toLowerCase();
+  return (
+    code === "23505" ||
+    text.includes("uq_verification_requests_one_active_per_profile") ||
+    text.includes("duplicate key")
+  );
+}
+
+function revalidateVerificationPaths(entityType?: string | null, slug?: string | null) {
+  revalidatePath("/me/verification");
+  revalidatePath("/me/card");
+  revalidatePath("/me/edit");
+  revalidatePath("/me/ecosystem");
+  revalidatePath("/");
+  if (entityType && slug) {
+    revalidatePath(`/${entityType}/${slug}`);
+  }
+}
 
 function sanitizeOwnerDocumentPath(rawPath: string | undefined, userId: string): string | null {
   if (!rawPath || typeof rawPath !== "string") return null;
@@ -107,13 +134,14 @@ export async function submitVerificationAction(
       });
     }
 
-    // Verifikasi kepemilikan profil & status (mencegah pengajuan atas nama lain atau akun ditangguhkan)
+    // Verifikasi kepemilikan profil & status (mencegah pengajuan atas nama lain, duplikasi, atau akun ditangguhkan)
     let entityType = "player";
+    let profileSlug: string | null = null;
     let resolvedRegionId = regionId;
     if (userId) {
       const { data: profileRecord } = await supabase
         .from("profiles")
-        .select("account_id, entity_type, region_id, verification_status")
+        .select("account_id, entity_type, region_id, slug, verification_status")
         .eq("id", profileId)
         .single();
 
@@ -127,10 +155,41 @@ export async function submitVerificationAction(
         };
       }
       if (profileRecord.verification_status === "verified") {
-        return { success: false, error: "Profil ini sudah berstatus terverifikasi." };
+        return { success: false, error: VERIFIED_LOCK_MESSAGE };
       }
+      if (
+        profileRecord.verification_status === "submitted" ||
+        profileRecord.verification_status === "under_review"
+      ) {
+        return { success: false, error: PENDING_LOCK_MESSAGE };
+      }
+
+      // Kunci anti-duplikasi langsung terhadap public.verification_requests sebelum insert
+      if (!isPlaceholder) {
+        const adminDb = createAdminClient();
+        const { data: activeRequests } = await (adminDb.from("verification_requests") as any)
+          .select("id, status")
+          .eq("profile_id", profileId)
+          .in("status", ["submitted", "under_review"])
+          .limit(1);
+
+        if (Array.isArray(activeRequests) && activeRequests.length > 0) {
+          await (adminDb.from("profiles") as any)
+            .update({
+              verification_status: "submitted",
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", profileId);
+
+          return { success: false, error: PENDING_LOCK_MESSAGE };
+        }
+      }
+
       if (profileRecord.entity_type) {
         entityType = profileRecord.entity_type;
+      }
+      if (profileRecord.slug) {
+        profileSlug = profileRecord.slug;
       }
       if (profileRecord.region_id) {
         resolvedRegionId = profileRecord.region_id;
@@ -149,16 +208,19 @@ export async function submitVerificationAction(
       });
 
       if (!serviceResult.success) {
+        if (serviceResult.code === "ALREADY_VERIFIED") {
+          return { success: false, error: VERIFIED_LOCK_MESSAGE };
+        }
+        if (serviceResult.code === "ALREADY_PENDING") {
+          return { success: false, error: PENDING_LOCK_MESSAGE };
+        }
         return {
           success: false,
           error: serviceResult.errors?.join(", ") || "Gagal memvalidasi berkas bukti verifikasi.",
         };
       }
 
-      revalidatePath("/verification");
-      revalidatePath("/admin/verification");
-      revalidatePath("/admin");
-      revalidatePath("/dashboard");
+      revalidateVerificationPaths(entityType, profileSlug);
 
       return {
         success: true,
@@ -180,6 +242,19 @@ export async function submitVerificationAction(
       });
 
     if (requestError && !isPlaceholder) {
+      if (isUniqueVerificationViolation(requestError)) {
+        if (userId) {
+          await supabase
+            .from("profiles")
+            .update({
+              verification_status: "submitted",
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", profileId)
+            .eq("account_id", userId);
+        }
+        return { success: false, error: PENDING_LOCK_MESSAGE };
+      }
       return { success: false, error: requestError.message };
     }
 
@@ -194,10 +269,7 @@ export async function submitVerificationAction(
         .eq("account_id", userId);
     }
 
-    revalidatePath("/verification");
-    revalidatePath("/admin/verification");
-    revalidatePath("/admin");
-    revalidatePath("/dashboard");
+    revalidateVerificationPaths(entityType, profileSlug);
 
     return {
       success: true,
@@ -205,6 +277,9 @@ export async function submitVerificationAction(
       newStatus: "submitted",
     };
   } catch (err: unknown) {
+    if (isUniqueVerificationViolation(err)) {
+      return { success: false, error: PENDING_LOCK_MESSAGE };
+    }
     const errorMsg = err instanceof Error ? err.message : "Gagal mengajukan verifikasi berkas";
     return { success: false, error: errorMsg };
   }
@@ -268,12 +343,8 @@ export async function transitionVerificationAction(
         };
       }
 
-      revalidatePath("/admin");
-      revalidatePath("/admin/verification");
-      revalidatePath("/verification");
-      revalidatePath("/dashboard");
+      revalidateVerificationPaths();
       revalidatePath("/explore");
-      revalidatePath("/");
 
       return {
         success: true,
@@ -301,10 +372,8 @@ export async function transitionVerificationAction(
     }
 
     const result = data as any;
-    revalidatePath("/admin");
-    revalidatePath("/admin/verification");
-    revalidatePath("/verification");
-    revalidatePath("/dashboard");
+    revalidateVerificationPaths();
+    revalidatePath("/explore");
 
     return {
       success: true,

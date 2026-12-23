@@ -792,6 +792,23 @@ export async function resolveReportAdminAction(input: {
       .update({ verification_status: "suspended", updated_at: now } as any)
       .eq("id", input.suspendProfileId);
 
+    // Tutup seluruh pengajuan verifikasi aktif agar tidak ada antrean hantu pada profil yang ditangguhkan
+    try {
+      await admin
+        .from("verification_requests")
+        .update({
+          status: "rejected",
+          decided_at: now,
+          current_reviewer_id: auth.adminId,
+          notes: cleanNotes || "Ditutup otomatis karena profil ditangguhkan melalui moderasi laporan.",
+          updated_at: now,
+        } as any)
+        .eq("profile_id", input.suspendProfileId)
+        .in("status", ["submitted", "under_review"]);
+    } catch {
+      // Non-blocking cleanup
+    }
+
     const { data: suspendedProf } = await admin
       .from("profiles")
       .select("id, account_id, display_name, ign")
@@ -807,7 +824,7 @@ export async function resolveReportAdminAction(input: {
         body: `Profil ${targetName} telah ditangguhkan berdasarkan hasil moderasi laporan (${reportCategory}).${
           cleanNotes ? ` Catatan Admin: ${cleanNotes}` : ""
         }`,
-        actionUrl: "/me/verification",
+        actionUrl: `/me/verification?profile=${input.suspendProfileId}`,
         metadata: {
           reportId: input.id,
           profileId: input.suspendProfileId,

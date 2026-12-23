@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useId, useState } from "react";
-import { ShieldCheck, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { getSpecialCardMeta, type SpecialCardType } from "@esport-sumbar/domain";
 
 interface SpecialCardVisualSpec {
@@ -183,8 +183,46 @@ export interface SpecialHoloCardPreviewProps {
   esportId?: string;
   avatarUrl?: string | null;
   isVerified?: boolean;
+  verified?: boolean;
   customLabel?: string | null;
   size?: "mini" | "studio";
+}
+
+function GoldVerifiedSealIcon({
+  uid,
+  className = "w-3.5 h-3.5",
+  title = "Terverifikasi Resmi ESPORT SUMBAR",
+}: {
+  uid: string;
+  className?: string;
+  title?: string;
+}) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} role="img" aria-label={title}>
+      <defs>
+        <linearGradient id={`p-gv-seal-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FFF2B2" />
+          <stop offset="40%" stopColor="#F6D776" />
+          <stop offset="80%" stopColor="#D4AF37" />
+          <stop offset="100%" stopColor="#A67C1A" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M8.59 3.78 Q12 -1 15.41 3.78 Q21.19 2.81 20.22 8.59 Q25 12 20.22 15.41 Q21.19 21.19 15.41 20.22 Q12 25 8.59 20.22 Q2.81 21.19 3.78 15.41 Q-1 12 3.78 8.59 Q2.81 2.81 8.59 3.78 Z"
+        fill={`url(#p-gv-seal-${uid})`}
+        stroke="#FFF7CC"
+        strokeWidth="0.65"
+      />
+      <path
+        d="M7.9 12.35 L10.75 15.2 L16.25 9.15"
+        fill="none"
+        stroke="#0B0C10"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
 }
 
 function resolveEntityRoleTag(role: string | null | undefined, entityType: string): string {
@@ -225,11 +263,13 @@ export function SpecialHoloCardPreview({
   esportId = "ESB-PDG-PL-00001",
   avatarUrl,
   isVerified = false,
+  verified = false,
   customLabel,
   size = "studio",
 }: SpecialHoloCardPreviewProps) {
   const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [tilt, setTilt] = useState({ rx: 0, ry: 0, gx: 50, gy: 50, active: false });
+  const showVerified = Boolean(isVerified || verified);
 
   const spec = PREVIEW_SPECS[cardType];
   const meta = getSpecialCardMeta(cardType);
@@ -441,42 +481,44 @@ export function SpecialHoloCardPreview({
           className="absolute inset-0 w-full h-full flex flex-col justify-between overflow-hidden"
           style={{ clipPath: spec.clipPolygon }}
         >
-          {/* Holographic Spectral Micro-Texture */}
+          {/* Holographic Spectral Micro-Texture (Below z-20 content to prevent verified seal washout) */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 pointer-events-none z-20"
+            className="absolute inset-0 pointer-events-none z-[15]"
             style={{
               backgroundImage: spec.holoSpectrumGradient,
               mixBlendMode: "color-dodge",
-              opacity: tilt.active ? 0.85 : 0.55,
+              opacity: tilt.active ? 0.72 : 0.45,
             }}
           />
           {/* GPU Ambient Hologram Beam */}
           <div
             aria-hidden="true"
-            className="absolute -inset-1/2 pointer-events-none z-20 esb-holo-beam"
+            className="absolute -inset-1/2 pointer-events-none z-[15] esb-holo-beam"
             style={{
               backgroundImage: spec.holoBeamGradient,
               mixBlendMode: "screen",
+              opacity: 0.82,
             }}
           />
           {/* Interactive Pointer Glare */}
           {tilt.active && (
             <div
               aria-hidden="true"
-              className="absolute inset-0 pointer-events-none z-30"
+              className="absolute inset-0 pointer-events-none z-[25]"
               style={{
-                background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.34) 0%, transparent 65%)`,
+                background: `radial-gradient(circle at ${tilt.gx}% ${tilt.gy}%, rgba(255,255,255,0.28) 0%, transparent 65%)`,
                 mixBlendMode: "overlay",
+                opacity: 0.45,
               }}
             />
           )}
 
           {/* Safe-Frame Interior Content Stack (1-to-1 Parity with EsportCard.tsx) */}
-          <div className="relative z-10 flex-1 flex flex-col justify-between min-h-0 h-full mx-[3.6%]">
+          <div className="relative z-20 flex-1 flex flex-col justify-between min-h-0 h-full mx-[3.6%]">
           {/* Top Bar */}
           <div
-            className={`relative z-10 flex items-center justify-between gap-1 shrink-0 px-[4.8%] pt-[8.2%] ${
+            className={`relative z-20 flex items-center justify-between gap-1 shrink-0 px-[4.8%] pt-[8.2%] ${
               isMini ? "pb-1" : "pb-2"
             }`}
             style={{ borderBottom: `1px solid ${spec.dividerColor}` }}
@@ -500,15 +542,12 @@ export function SpecialHoloCardPreview({
             >
               <Sparkles className={isMini ? "w-2 h-2" : "w-2.5 h-2.5"} aria-hidden="true" />
               <span>{spec.name}</span>
-              {isVerified && !isMini && (
-                <ShieldCheck className="w-2.5 h-2.5 text-[#F6D776]" aria-hidden="true" />
-              )}
             </span>
           </div>
 
           {/* Portrait + OVR Rail (Locked 41% Safe-Frame Stage Matching EsportCard 1-to-1) */}
           <div
-            className="relative z-10 h-[41%] shrink-0 flex items-stretch min-h-0 overflow-hidden pl-[7%] pr-[4.5%]"
+            className="relative z-20 h-[41%] shrink-0 flex items-stretch min-h-0 overflow-hidden pl-[7%] pr-[4.5%]"
             style={{ borderBottom: `1px solid ${spec.dividerColor}` }}
           >
             <div className="flex-1 min-w-0 h-full py-1.5 pr-1.5 flex">
@@ -537,6 +576,28 @@ export function SpecialHoloCardPreview({
                     }}
                   >
                     {heading.slice(0, 2)}
+                  </div>
+                )}
+
+                {/* Official 24K Gold Verified Seal Pill (Portrait Stage Top-Right) */}
+                {showVerified && (
+                  <div
+                    className={`absolute z-30 inline-flex items-center rounded-full bg-[#0B0C10]/92 backdrop-blur-sm border border-[#F6D776]/95 shadow-[0_2px_10px_rgba(0,0,0,0.65),0_0_8px_rgba(246,215,118,0.35)] ${
+                      isMini ? "top-1 right-1 px-1 py-[1.5px] gap-0.5" : "top-1.5 right-1.5 px-1.5 py-[2.5px] gap-1"
+                    }`}
+                    title="Profil Terverifikasi Resmi ESPORT SUMBAR"
+                  >
+                    <GoldVerifiedSealIcon
+                      uid={`${uid}-pill`}
+                      className={isMini ? "w-2.5 h-2.5 shrink-0" : "w-3.5 h-3.5 shrink-0"}
+                    />
+                    <span
+                      className={`font-mono font-extrabold uppercase tracking-wider text-[#F6D776] leading-none ${
+                        isMini ? "text-[5.5px]" : "text-[8px]"
+                      }`}
+                    >
+                      VERIFIED
+                    </span>
                   </div>
                 )}
               </div>
@@ -581,17 +642,25 @@ export function SpecialHoloCardPreview({
 
           {/* Nameplate + Prestige Label Ribbon */}
           <div
-            className={`relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center text-center overflow-hidden pl-[7%] pr-[5%] ${
+            className={`relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center text-center overflow-hidden pl-[7%] pr-[5%] ${
               isMini ? "py-1" : "py-2"
             }`}
             style={{ borderBottom: `1px solid ${spec.dividerColor}` }}
           >
-            <div
-              className={`font-heading font-extrabold uppercase tracking-wider text-white truncate leading-none max-w-full ${
-                isMini ? "text-xs" : "text-xl"
-              }`}
-            >
-              {heading}
+            <div className="inline-flex items-center justify-center gap-1 max-w-full min-w-0">
+              <div
+                className={`font-heading font-extrabold uppercase tracking-wider text-white truncate leading-none min-w-0 ${
+                  isMini ? "text-xs" : "text-xl"
+                }`}
+              >
+                {heading}
+              </div>
+              {showVerified && (
+                <GoldVerifiedSealIcon
+                  uid={`${uid}-name`}
+                  className={isMini ? "w-[11px] h-[11px] shrink-0" : "w-[15px] h-[15px] shrink-0"}
+                />
+              )}
             </div>
             <div className="mt-1 flex items-center justify-center max-w-full">
               <span

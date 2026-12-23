@@ -7,10 +7,14 @@ export const instant = false;
 
 /**
  * Smart redirector untuk navigasi "Profil Saya".
- * Mengarahkan pengguna langsung ke studio edit profil miliknya,
- * atau ke wizard pendaftaran jika belum memiliki profil.
+ * Mengarahkan pengguna langsung ke studio edit profil miliknya sambil mempertahankan ?profile=.
  */
-export default async function MyProfileRedirectPage() {
+export default async function MyProfileRedirectPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ profile?: string }>;
+}) {
+  const sp = await searchParams;
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();
 
@@ -20,12 +24,22 @@ export default async function MyProfileRedirectPage() {
 
   const managed = await getManagedProfilesForAccount(authData.user.id);
   if (managed.length > 0) {
-    redirect("/me/edit");
+    const target =
+      (sp.profile ? managed.find((p) => p.id === sp.profile) : null) || managed[0];
+    redirect(
+      sp.profile
+        ? `/me/edit?profile=${encodeURIComponent(target.id)}`
+        : "/me/edit"
+    );
   }
 
   const profile = await getProfileByAccountId(authData.user.id);
   if (profile) {
-    redirect("/me/edit");
+    redirect(
+      sp.profile
+        ? `/me/edit?profile=${encodeURIComponent(profile.id)}`
+        : "/me/edit"
+    );
   }
 
   redirect("/onboarding");

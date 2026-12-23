@@ -78,6 +78,23 @@ export function registerMockProfile(profile: InMemoryProfile): void {
   inMemoryProfiles.set(profile.id, { ...profile });
 }
 
+const VERIFIED_LOCK_MESSAGE =
+  "Profil ini sudah terverifikasi Emas. Anda tidak perlu mengajukan verifikasi ulang.";
+const PENDING_LOCK_MESSAGE =
+  "Pengajuan verifikasi untuk profil ini sedang ditinjau Admin. Mohon tunggu hasil keputusan terlebih dahulu.";
+
+function isUniqueVerificationViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const record = err as { code?: string; message?: string; details?: string };
+  const code = String(record.code || "");
+  const text = `${record.message || ""} ${record.details || ""}`.toLowerCase();
+  return (
+    code === "23505" ||
+    text.includes("uq_verification_requests_one_active_per_profile") ||
+    text.includes("duplicate key")
+  );
+}
+
 /**
  * Mengajukan permohonan verifikasi baru atau pengajuan ulang perbaikan
  */
@@ -85,6 +102,7 @@ export async function submitVerification(
   submission: VerificationSubmission
 ): Promise<{
   success: boolean;
+  code?: "ALREADY_VERIFIED" | "ALREADY_PENDING" | "SUSPENDED" | "VALIDATION_ERROR" | "DB_ERROR";
   requestId?: string;
   completenessScore?: number;
   feedback?: string[];
@@ -95,44 +113,125 @@ export async function submitVerification(
   if (!validation.isValid) {
     return {
       success: false,
+      code: "VALIDATION_ERROR",
       completenessScore: validation.completenessScore,
       feedback: validation.feedback,
       errors: validation.errors,
     };
   }
 
-  const requestId = crypto.randomUUID();
-  const submittedAt = new Date().toISOString();
-
-  // Simpan ke in-memory
-  const reqRecord: InMemoryRequest = {
-    id: requestId,
-    profileId: submission.profileId,
-    accountId: submission.accountId,
-    regionId: submission.regionId,
-    entityType: submission.entityType,
-    status: "submitted",
-    notes: submission.notes,
-    evidenceFiles: submission.evidenceFiles,
-    achievements: submission.achievements || [],
-    submittedAt,
-  };
-  inMemoryRequests.set(requestId, reqRecord);
-
-  // Catat status sebelumnya SEBELUM mutasi in-memory
-  const existingProf = inMemoryProfiles.get(submission.profileId);
-  const previousStatus = existingProf?.verificationStatus || "unverified";
-  if (existingProf) {
-    existingProf.verificationStatus = "submitted";
-  }
-
-  // 2. Persistensi ke Database Supabase jika bukan test/placeholder
   const isTest = process.env.NODE_ENV === "test";
   const isPlaceholder = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").includes("placeholder");
 
+  // 1b. Kunci anti-spam di in-memory store (test/placeholder & guard awal)
+  const existingProf = inMemoryProfiles.get(submission.profileId);
+  if (existingProf?.verificationStatus === "verified") {
+    return {
+      success: false,
+      code: "ALREADY_VERIFIED",
+      errors: [VERIFIED_LOCK_MESSAGE],
+    };
+  }
+  if (
+    existingProf?.verificationStatus === "submitted" ||
+    existingProf?.verificationStatus === "under_review"
+  ) {
+    return {
+      success: false,
+      code: "ALREADY_PENDING",
+      errors: [PENDING_LOCK_MESSAGE],
+    };
+  }
+  if (existingProf?.verificationStatus === "suspended") {
+    return {
+      success: false,
+      code: "SUSPENDED",
+      errors: ["Profil sedang ditangguhkan oleh pengurus. Hubungi esportssumbar@gmail.com untuk banding."],
+    };
+  }
+  for (const existingReq of inMemoryRequests.values()) {
+    if (
+      existingReq.profileId === submission.profileId &&
+      (existingReq.status === "submitted" || existingReq.status === "under_review")
+    ) {
+      return {
+        success: false,
+        code: "ALREADY_PENDING",
+        errors: [PENDING_LOCK_MESSAGE],
+      };
+    }
+  }
+
+  const requestId = crypto.randomUUID();
+  const submittedAt = new Date().toISOString();
+  let previousStatus: VerificationState = existingProf?.verificationStatus || "unverified";
+
+  // 2. Kunci anti-spam & persistensi ke Database Supabase jika bukan test/placeholder
   if (!isTest && !isPlaceholder) {
     try {
       const admin = createAdminClient();
+
+      // Cek status profil langsung dari database
+      const { data: dbProf } = await (admin.from("profiles") as any)
+        .select("verification_status")
+        .eq("id", submission.profileId)
+        .maybeSingle();
+
+      if (dbProf?.verification_status) {
+        previousStatus = dbProf.verification_status as VerificationState;
+      }
+
+      if (dbProf?.verification_status === "verified") {
+        return {
+          success: false,
+          code: "ALREADY_VERIFIED",
+          errors: [VERIFIED_LOCK_MESSAGE],
+        };
+      }
+      if (
+        dbProf?.verification_status === "submitted" ||
+        dbProf?.verification_status === "under_review"
+      ) {
+        return {
+          success: false,
+          code: "ALREADY_PENDING",
+          errors: [PENDING_LOCK_MESSAGE],
+        };
+      }
+      if (dbProf?.verification_status === "suspended") {
+        return {
+          success: false,
+          code: "SUSPENDED",
+          errors: ["Profil sedang ditangguhkan oleh pengurus. Hubungi esportssumbar@gmail.com untuk banding."],
+        };
+      }
+
+      // Cek pengajuan aktif di verification_requests sebelum insert
+      const { data: activeRows } = await (admin.from("verification_requests") as any)
+        .select("id, status")
+        .eq("profile_id", submission.profileId)
+        .in("status", ["submitted", "under_review"])
+        .limit(1);
+
+      if (Array.isArray(activeRows) && activeRows.length > 0) {
+        if (
+          dbProf?.verification_status !== "submitted" &&
+          dbProf?.verification_status !== "under_review"
+        ) {
+          await (admin.from("profiles") as any)
+            .update({
+              verification_status: "submitted",
+              updated_at: submittedAt,
+            })
+            .eq("id", submission.profileId);
+        }
+        return {
+          success: false,
+          code: "ALREADY_PENDING",
+          errors: [PENDING_LOCK_MESSAGE],
+        };
+      }
+
       const { error: insertErr } = await (admin.from("verification_requests") as any).insert({
         id: requestId,
         profile_id: submission.profileId,
@@ -144,8 +243,22 @@ export async function submitVerification(
       });
 
       if (insertErr) {
+        if (isUniqueVerificationViolation(insertErr)) {
+          await (admin.from("profiles") as any)
+            .update({
+              verification_status: "submitted",
+              updated_at: submittedAt,
+            })
+            .eq("id", submission.profileId);
+          return {
+            success: false,
+            code: "ALREADY_PENDING",
+            errors: [PENDING_LOCK_MESSAGE],
+          };
+        }
         return {
           success: false,
+          code: "DB_ERROR",
           errors: [`Gagal menyimpan permohonan verifikasi: ${insertErr.message}`],
         };
       }
@@ -160,16 +273,44 @@ export async function submitVerification(
       if (profErr) {
         return {
           success: false,
+          code: "DB_ERROR",
           errors: [`Gagal memperbarui status profil: ${profErr.message}`],
         };
       }
     } catch (dbErr) {
+      if (isUniqueVerificationViolation(dbErr)) {
+        return {
+          success: false,
+          code: "ALREADY_PENDING",
+          errors: [PENDING_LOCK_MESSAGE],
+        };
+      }
       const msg = dbErr instanceof Error ? dbErr.message : "Gagal menyimpan permohonan verifikasi ke database.";
       return {
         success: false,
+        code: "DB_ERROR",
         errors: [msg],
       };
     }
+  }
+
+  // Simpan ke in-memory setelah lolos validasi & kunci duplikasi
+  const reqRecord: InMemoryRequest = {
+    id: requestId,
+    profileId: submission.profileId,
+    accountId: submission.accountId,
+    regionId: submission.regionId,
+    entityType: submission.entityType,
+    status: "submitted",
+    notes: submission.notes,
+    evidenceFiles: submission.evidenceFiles,
+    achievements: submission.achievements || [],
+    submittedAt,
+  };
+  inMemoryRequests.set(requestId, reqRecord);
+
+  if (existingProf) {
+    existingProf.verificationStatus = "submitted";
   }
 
   // 3. Catat Jejak Audit Append-Only

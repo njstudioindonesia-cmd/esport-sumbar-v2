@@ -24,7 +24,7 @@ export default function TermsPage() {
       <main className="flex-1 pb-16 lg:pb-0">
         {/* Arena Obsidian Masthead */}
         <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/10 py-12 sm:py-16">
-          <EditorialBackdrop variant="media" opacityClass="opacity-[0.15]" />
+          <EditorialBackdrop variant="media" opacityClass="opacity-[0.19]" />
           <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <nav className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4] mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               <Link href="/" className="hover:text-white transition-colors">

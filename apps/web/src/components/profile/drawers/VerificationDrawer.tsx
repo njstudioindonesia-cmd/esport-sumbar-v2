@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
+import Link from "next/link";
 import {
   X,
   ShieldCheck,
@@ -9,6 +10,8 @@ import {
   CheckCircle2,
   Loader2,
   FileText,
+  Clock,
+  ArrowUpRight,
 } from "lucide-react";
 import { Button, Input, Textarea, StatusBadge } from "@esport-sumbar/ui";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
@@ -23,6 +26,17 @@ export interface VerificationDrawerProps {
   onSuccess?: () => void;
 }
 
+const ENTITY_LABELS: Record<string, string> = {
+  player: "Atlet",
+  coach: "Pelatih",
+  team: "Tim",
+  community: "Komunitas",
+  venue: "Venue",
+  campus: "Kampus",
+  school: "Sekolah",
+  organizer: "EO",
+};
+
 export function VerificationDrawer({
   isOpen,
   onClose,
@@ -33,8 +47,17 @@ export function VerificationDrawer({
   const [evidenceName, setEvidenceName] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submittedSuccessfully, setSubmittedSuccessfully] = useState(false);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setSubmittedSuccessfully(false);
+    setMessage(null);
+    setSelectedFile(null);
+    setEvidenceName("");
+    setNotes("");
+  }, [profile.id]);
 
   if (!isOpen) return null;
 
@@ -44,9 +67,22 @@ export function VerificationDrawer({
     profile.verificationStatus === "submitted";
   const isRevision = profile.verificationStatus === "revision_requested";
   const isSuspended = profile.verificationStatus === "suspended";
+  const isLockedPending = isPending || submittedSuccessfully;
+
+  const gameDivisionBadge =
+    profile.entityType === "venue"
+      ? null
+      : profile.mainGameShort ||
+        profile.divisionLabel ||
+        profile.mainGameName ||
+        null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || isVerified || isLockedPending || isSuspended) {
+      return;
+    }
+
     if (!selectedFile) {
       setMessage({
         type: "error",
@@ -88,15 +124,13 @@ export function VerificationDrawer({
       );
 
       if (result.success) {
+        setSubmittedSuccessfully(true);
+        setSelectedFile(null);
         setMessage({
           type: "success",
           text: "Berkas bukti berhasil diunggah secara privat dan dikirim ke antrean telaah pengurus.",
         });
-        setSelectedFile(null);
         if (onSuccess) onSuccess();
-        setTimeout(() => {
-          onClose();
-        }, 1500);
       } else {
         setMessage({
           type: "error",
@@ -124,7 +158,7 @@ export function VerificationDrawer({
       />
 
       <div className="relative w-full max-w-lg bg-[#0C0C26] border-l border-white/10 h-full overflow-y-auto flex flex-col z-10 shadow-2xl p-6 sm:p-8">
-        <div className="flex items-center justify-between border-b border-white/[0.08] pb-5 mb-6">
+        <div className="flex items-center justify-between border-b border-white/[0.08] pb-5 mb-5">
           <div className="flex flex-col gap-1">
             <span className="text-xs font-mono text-[#D4AF37] font-bold uppercase tracking-wider">
               Verifikasi Resmi ESPORT SUMBAR
@@ -143,6 +177,29 @@ export function VerificationDrawer({
           </button>
         </div>
 
+        {/* Target Profile Identity Banner */}
+        <div className="p-4 rounded-xl bg-[#13152E] border border-[#D8A93A]/35 mb-5 flex flex-col gap-1.5">
+          <span className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#A8ABB6]">
+            Target Profil yang Sedang Diverifikasi
+          </span>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="px-2 py-0.5 rounded bg-[#D91147]/20 border border-[#D91147]/50 text-[10px] font-mono font-bold uppercase text-[#FF8CA8]">
+              {ENTITY_LABELS[profile.entityType] || profile.entityType}
+            </span>
+            <span className="text-sm font-extrabold text-white truncate max-w-[240px]">
+              {profile.displayName}
+            </span>
+            {gameDivisionBadge && (
+              <span className="px-2 py-0.5 rounded bg-white/10 border border-white/15 text-[10px] font-mono font-bold uppercase text-[#F7F6F2]">
+                {gameDivisionBadge}
+              </span>
+            )}
+          </div>
+          <span className="text-xs font-mono text-[#D8A93A]">
+            {profile.esportId || "ESPORT ID"}
+          </span>
+        </div>
+
         <div className="p-5 rounded-2xl bg-[#14143A] border border-white/[0.08] mb-6 flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-bold text-[#B8B9C7]">Status Saat Ini:</span>
@@ -150,7 +207,7 @@ export function VerificationDrawer({
               status={
                 isVerified
                   ? "verified"
-                  : isPending
+                  : isLockedPending
                   ? "under_review"
                   : isRevision
                   ? "revision"
@@ -161,21 +218,35 @@ export function VerificationDrawer({
           </div>
 
           {isVerified ? (
-            <div className="pt-2 border-t border-white/[0.08] flex flex-col gap-1.5">
+            <div className="pt-3 border-t border-white/[0.08] flex flex-col gap-2.5">
               <div className="flex items-center gap-2 text-xs text-[#D4AF37] font-mono font-bold">
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                <span>Nomor Lencana: {profile.verifiedBadgeNo || "-"}</span>
+                <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Status: Terverifikasi Emas</span>
+              </div>
+              <div className="text-xs font-mono text-white">
+                Nomor Lencana:{" "}
+                <span className="text-[#D4AF37] font-bold">
+                  {profile.verifiedBadgeNo || "Aktif"}
+                </span>
               </div>
               <p className="text-xs text-[#B8B9C7] leading-relaxed">
-                Identitas Anda telah diverifikasi oleh tim pengurus ESPORT SUMBAR.
+                Identitas profil <strong className="text-white">{profile.displayName}</strong> telah
+                diverifikasi resmi oleh pengurus ESPORT SUMBAR. Anda tidak perlu mengajukan ulang.
               </p>
             </div>
-          ) : isPending ? (
-            <div className="pt-2 border-t border-white/[0.08] flex flex-col gap-1 text-xs text-[#B8B9C7] leading-relaxed">
-              <span className="text-[#FBBF24] font-bold">Sedang Ditelaah Pengurus</span>
+          ) : isLockedPending ? (
+            <div className="pt-3 border-t border-white/[0.08] flex flex-col gap-2 text-xs text-[#B8B9C7] leading-relaxed">
+              <div className="flex items-center gap-2 text-[#FBBF24] font-bold">
+                <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Pengajuan Sedang Ditinjau Admin</span>
+              </div>
+              <p className="text-white/90">
+                Pengajuan verifikasi untuk profil ini sudah diterima dan terkunci untuk mencegah
+                duplikasi. Anda tidak perlu mengirim ulang.
+              </p>
               <p>
-                Dokumen bukti Anda sedang dalam antrean pemeriksaan. Hasil telaah akan muncul pada
-                notifikasi dan profil ini.
+                Hasil keputusan Admin akan langsung muncul melalui notifikasi dan pada halaman
+                verifikasi profil ini.
               </p>
             </div>
           ) : isSuspended ? (
@@ -191,7 +262,9 @@ export function VerificationDrawer({
             </div>
           ) : (
             <div className="pt-2 border-t border-white/[0.08] flex flex-col gap-1 text-xs text-[#B8B9C7] leading-relaxed">
-              <span className="text-white font-bold">Belum Terverifikasi</span>
+              <span className="text-white font-bold">
+                {isRevision ? "Perlu Perbaikan Berkas" : "Belum Terverifikasi"}
+              </span>
               <p>
                 Unggah tangkapan layar akun in-game (menampilkan IGN &amp; ID) atau bukti non-KTP
                 lainnya (kartu pelajar/mahasiswa, surat keterangan tim/komunitas/venue). Kami tidak
@@ -201,7 +274,48 @@ export function VerificationDrawer({
           )}
         </div>
 
-        {!isVerified && !isSuspended && (
+        {message && (isLockedPending || isVerified) && (
+          <div
+            role="status"
+            className={`mb-5 p-3.5 rounded-xl text-xs flex items-center gap-2 ${
+              message.type === "success"
+                ? "bg-[#34D399]/15 border border-[#34D399]/30 text-[#34D399]"
+                : "bg-[#F87171]/15 border border-[#F87171]/30 text-[#F87171]"
+            }`}
+          >
+            {message.type === "success" ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>{message.text}</span>
+          </div>
+        )}
+
+        {/* Locked Footer for Verified, Pending, or Suspended */}
+        {(isVerified || isLockedPending || isSuspended) && (
+          <div className="pt-6 border-t border-white/[0.08] mt-auto flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+            <Link
+              href={`/me/verification?profile=${profile.id}`}
+              onClick={onClose}
+              className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#D60F44] hover:bg-[#BF0D3D] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <span>Lihat Status Lengkap</span>
+              <ArrowUpRight className="w-4 h-4" aria-hidden="true" />
+            </Link>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={onClose}
+              className="flex-1 min-h-[44px]"
+            >
+              Tutup
+            </Button>
+          </div>
+        )}
+
+        {/* Strict Anti-Spam Form Gate: ONLY when unverified / revision / rejected */}
+        {!isVerified && !isPending && !isSuspended && !submittedSuccessfully && (
           <form onSubmit={handleSubmit} className="flex flex-col gap-5 flex-1">
             <h3 className="text-xs font-mono uppercase tracking-wider text-[#B8B9C7]">
               {isRevision ? "Unggah Perbaikan Berkas" : "Ajukan Verifikasi Resmi"}

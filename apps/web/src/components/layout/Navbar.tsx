@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   Menu,
   X,
@@ -11,17 +11,12 @@ import {
   Trophy,
   BarChart3,
   LogIn,
-  LogOut,
   Search,
   Network,
   ShieldCheck,
   ChevronRight,
   MapPin,
   BookOpen,
-  Monitor,
-  CalendarCheck,
-  CreditCard,
-  Edit3,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand";
 import { CommandPalette } from "@/components/shared/CommandPalette";
@@ -30,7 +25,6 @@ import { NotificationPanel } from "@/components/layout/NotificationPanel";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { MarawaTopRule } from "@/components/motion/EditorialMotion";
 import { createClient } from "@/lib/supabase/client";
-import { signOutAction } from "@/app/actions/auth";
 
 /**
  * ESPORT SUMBAR V5 Editorial Top Navigation
@@ -45,18 +39,6 @@ export function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [currentUser, setCurrentUser] = useState<{ id: string; email: string } | null>(null);
   const pathname = usePathname();
-  const router = useRouter();
-
-  const handleMobileSignOut = async () => {
-    setMobileMenuOpen(false);
-    try {
-      await signOutAction();
-      router.push("/login");
-      router.refresh();
-    } catch {
-      router.push("/login");
-    }
-  };
 
   const navLinks = [
     { href: "/", label: "Beranda" },
@@ -263,18 +245,23 @@ export function Navbar() {
             </button>
           </div>
 
+          {currentUser && (
+            <div className="pt-4 pb-2">
+              <UserProfileDropdown
+                isMobileDrawer={true}
+                onClose={() => setMobileMenuOpen(false)}
+              />
+            </div>
+          )}
+
           <div className="flex flex-col divide-y divide-white/10 py-3">
             {[
-              ...(currentUser
+              ...(!currentUser
                 ? [
-                    { href: "/me/card", label: "Profil & Kartu Saya", icon: CreditCard },
-                    { href: "/me/edit", label: "Edit Profil & Sampul", icon: Edit3 },
-                    { href: "/me/bookings", label: "Riwayat Booking Saya", icon: CalendarCheck },
-                    { href: "/me/venue", label: "Kelola Booking Venue", icon: Monitor },
+                    { href: "/me/organizer", label: "Workspace Event Organizer", icon: Trophy },
+                    { href: "/me/ecosystem", label: "Hub Ekosistem & Co-Manager", icon: Network },
                   ]
                 : []),
-              { href: "/me/organizer", label: "Workspace Event Organizer", icon: Trophy },
-              { href: "/me/ecosystem", label: "Hub Ekosistem & Co-Manager", icon: Network },
               { href: "/rating-rules", label: "Ketentuan & Formula Rating ESBR", icon: BookOpen },
               { href: "/verify", label: "Cek Keaslian ESPORT ID (QR)", icon: ShieldCheck },
               { href: "/regions", label: "19 Wilayah Sumatera Barat", icon: MapPin },
@@ -299,35 +286,24 @@ export function Navbar() {
             })}
           </div>
 
-          <div className="mt-auto pt-5 border-t border-white/12 flex flex-col gap-3">
-            {currentUser ? (
-              <button
-                type="button"
-                onClick={handleMobileSignOut}
-                className="min-h-[46px] w-full px-4 py-2.5 rounded-lg border border-[#FF6B63]/35 bg-[#D92D20]/10 hover:bg-[#D92D20]/20 text-sm font-bold text-[#FF6B63] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          {!currentUser && (
+            <div className="mt-auto pt-5 border-t border-white/12 flex flex-col gap-3">
+              <Link
+                href="/register"
+                onClick={() => setMobileMenuOpen(false)}
+                className="btn-v5-primary w-full text-sm"
               >
-                <LogOut className="w-4 h-4" aria-hidden="true" />
-                <span>Keluar Akun</span>
-              </button>
-            ) : (
-              <>
-                <Link
-                  href="/register"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="btn-v5-primary w-full text-sm"
-                >
-                  Buat ESPORT ID Gratis
-                </Link>
-                <Link
-                  href="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="btn-v5-outline-dark w-full text-sm"
-                >
-                  Masuk Akun
-                </Link>
-              </>
-            )}
-          </div>
+                Buat ESPORT ID Gratis
+              </Link>
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="btn-v5-outline-dark w-full text-sm"
+              >
+                Masuk Akun
+              </Link>
+            </div>
+          )}
         </div>
       )}
 

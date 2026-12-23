@@ -15,7 +15,12 @@ export const metadata: Metadata = {
     "Kelola permintaan gabung roster, undangan tim, afiliasi komunitas, kemitraan venue, dan hak pengurus organisasi di ESPORT SUMBAR.",
 };
 
-export default async function MyEcosystemPage() {
+export default async function MyEcosystemPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ profile?: string }>;
+}) {
+  const sp = await searchParams;
   const supabase = await createClient();
   const { data: authData } = await supabase.auth.getUser();
 
@@ -24,11 +29,15 @@ export default async function MyEcosystemPage() {
   }
 
   const managed = await getManagedProfilesForAccount(authData.user.id);
-  const primaryProfile = managed[0] || null;
-  const isVerified = managed.some((p) => p.verificationStatus === "verified");
+  const activeProfile =
+    (sp.profile ? managed.find((p) => p.id === sp.profile) : null) ||
+    managed[0] ||
+    null;
+
+  const isVerified = activeProfile?.verificationStatus === "verified";
   let hasRelations = false;
-  if (primaryProfile) {
-    const eco = await getUserEcosystem(primaryProfile.id).catch(() => null);
+  if (activeProfile) {
+    const eco = await getUserEcosystem(activeProfile.id).catch(() => null);
     hasRelations = Boolean(eco && eco.active.length > 0);
   }
 
@@ -39,6 +48,7 @@ export default async function MyEcosystemPage() {
         hasProfile={managed.length > 0}
         isVerified={isVerified}
         hasRelations={hasRelations}
+        activeProfileId={activeProfile?.id}
         tone="dark"
       />
       <main className="flex-1 pb-24 lg:pb-14">

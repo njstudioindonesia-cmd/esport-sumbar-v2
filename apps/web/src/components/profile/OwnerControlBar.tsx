@@ -13,14 +13,15 @@ import {
   Monitor,
   Trophy,
   Plus,
+  Clock,
+  AlertTriangle,
+  CreditCard,
 } from "lucide-react";
-import { StatusBadge } from "@esport-sumbar/ui";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import { ProfileEditDrawer } from "./drawers/ProfileEditDrawer";
 import { VerificationDrawer } from "./drawers/VerificationDrawer";
 import { PrivacySettingsModal } from "./drawers/PrivacySettingsModal";
 import { AddTeamDivisionModal } from "@/components/team/AddTeamDivisionModal";
-import { mapVerificationToCard } from "@esport-sumbar/contracts";
 
 export interface OwnerControlBarProps {
   profile: UnifiedProfileDetail;
@@ -30,6 +31,28 @@ export interface OwnerControlBarProps {
   onProfileUpdated?: () => void;
   initialAction?: "edit" | "verify" | "privacy" | "ecosystem" | null;
 }
+
+const ENTITY_LABELS: Record<string, string> = {
+  player: "Atlet",
+  coach: "Pelatih",
+  team: "Tim",
+  community: "Komunitas",
+  venue: "Venue",
+  campus: "Kampus",
+  school: "Sekolah",
+  organizer: "EO",
+};
+
+const ENTITY_BADGE_CLASSES: Record<string, string> = {
+  player: "bg-[#D91147]/20 text-[#FF8CA8] border-[#D91147]/45",
+  coach: "bg-sky-500/20 text-sky-300 border-sky-400/40",
+  team: "bg-violet-500/20 text-violet-300 border-violet-400/40",
+  organizer: "bg-[#D8A93A]/20 text-[#F3D27A] border-[#D8A93A]/45",
+  community: "bg-emerald-500/20 text-emerald-300 border-emerald-400/40",
+  venue: "bg-cyan-500/20 text-cyan-300 border-cyan-400/40",
+  campus: "bg-indigo-500/20 text-indigo-300 border-indigo-400/40",
+  school: "bg-teal-500/20 text-teal-300 border-teal-400/40",
+};
 
 export function OwnerControlBar({
   profile,
@@ -72,16 +95,64 @@ export function OwnerControlBar({
     );
   }
 
-  const cardStatus = mapVerificationToCard(profile.verificationStatus);
+  const isVerified = profile.verificationStatus === "verified";
+  const isPending =
+    profile.verificationStatus === "submitted" ||
+    profile.verificationStatus === "under_review";
+  const isRevision = profile.verificationStatus === "revision_requested";
+  const isSuspended = profile.verificationStatus === "suspended";
+
+  const gamePill =
+    profile.entityType === "venue"
+      ? null
+      : profile.mainGameShort ||
+        profile.divisionLabel ||
+        profile.mainGameName ||
+        null;
+
+  const entityLabel = ENTITY_LABELS[profile.entityType] || profile.entityType;
+  const entityTone =
+    ENTITY_BADGE_CLASSES[profile.entityType] ||
+    "bg-white/10 text-[#F7F6F2] border-white/20";
+
+  const statusPill = isVerified
+    ? {
+        label: "Terverifikasi Emas",
+        className: "bg-[#D8A93A]/20 border-[#D8A93A]/55 text-[#F3D27A]",
+        dot: "bg-[#D8A93A]",
+      }
+    : isPending
+    ? {
+        label: "Menunggu Verifikasi",
+        className: "bg-[#E59A2D]/18 border-[#E59A2D]/50 text-[#FBBF24]",
+        dot: "bg-[#E59A2D]",
+      }
+    : isRevision
+    ? {
+        label: "Perlu Revisi",
+        className: "bg-[#D92D20]/18 border-[#D92D20]/50 text-[#FCA5A5]",
+        dot: "bg-[#FF6B63]",
+      }
+    : isSuspended
+    ? {
+        label: "Ditangguhkan",
+        className: "bg-[#D92D20]/20 border-[#D92D20]/55 text-[#FCA5A5]",
+        dot: "bg-[#D92D20]",
+      }
+    : {
+        label: "Belum Verifikasi",
+        className: "bg-white/[0.06] border-white/18 text-[#A8ABB6]",
+        dot: "bg-[#6B7280]",
+      };
 
   return (
     <>
       <div className="mb-6 bg-[#13151C] border-y sm:border border-white/12 sm:rounded-lg px-4 sm:px-6 py-4 flex flex-col gap-3.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
-          <div className="flex items-center gap-3">
-            <UserCheck className="w-5 h-5 text-[#D8A93A] shrink-0" aria-hidden="true" />
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-start gap-3 min-w-0">
+            <UserCheck className="w-5 h-5 text-[#D8A93A] shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-heading text-base font-black uppercase tracking-wide text-[#F7F6F2]">
                   Panel Pengelolaan Profil &amp; Kartu
                 </span>
@@ -89,15 +160,42 @@ export function OwnerControlBar({
                   PEMILIK / PENGURUS
                 </span>
               </div>
-              <p className="text-xs text-[#A8ABB6] mt-0.5">
-                Perbarui profil, ajukan verifikasi resmi, atur koneksi 8 entitas, atau kelola
-                privasi data.
-              </p>
+              <div className="flex flex-wrap items-center gap-2 mt-1.5 text-xs">
+                <span
+                  className={`px-2 py-0.5 rounded border font-mono text-[10px] font-bold uppercase ${entityTone}`}
+                >
+                  {entityLabel}
+                </span>
+                <span className="text-white/30" aria-hidden="true">
+                  ·
+                </span>
+                <span className="font-bold text-[#F7F6F2] truncate max-w-[240px]">
+                  {profile.displayName}
+                </span>
+                {gamePill && (
+                  <>
+                    <span className="text-white/30" aria-hidden="true">
+                      ·
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-white/10 border border-white/18 font-mono text-[10px] font-bold uppercase text-[#F7F6F2]">
+                      {gamePill}
+                    </span>
+                  </>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <StatusBadge status={cardStatus} size="sm" />
+          <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+            <span
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-mono text-[11px] font-bold uppercase ${statusPill.className}`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full shrink-0 ${statusPill.dot}`}
+                aria-hidden="true"
+              />
+              <span>{statusPill.label}</span>
+            </span>
           </div>
         </div>
 
@@ -108,6 +206,14 @@ export function OwnerControlBar({
           >
             <Edit3 className="w-3.5 h-3.5 text-[#FF4D79]" aria-hidden="true" />
             <span>Edit Profil</span>
+          </Link>
+
+          <Link
+            href={`/me/card?profile=${profile.id}`}
+            className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-white/12 text-xs font-semibold text-[#F7F6F2] transition-colors"
+          >
+            <CreditCard className="w-3.5 h-3.5 text-[#D8A93A]" aria-hidden="true" />
+            <span>Kartu Saya</span>
           </Link>
 
           {profile.entityType === "team" && (
@@ -133,7 +239,7 @@ export function OwnerControlBar({
 
           {profile.entityType === "organizer" && (
             <Link
-              href="/me/organizer"
+              href={`/me/organizer?org=${profile.id}`}
               className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-[#D8A93A]/40 text-xs font-semibold text-[#D8A93A] transition-colors"
             >
               <Trophy className="w-3.5 h-3.5" aria-hidden="true" />
@@ -141,14 +247,40 @@ export function OwnerControlBar({
             </Link>
           )}
 
-          <button
-            type="button"
-            onClick={() => setVerificationDrawerOpen(true)}
-            className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-white/12 text-xs font-semibold text-[#F7F6F2] transition-colors cursor-pointer"
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-[#D8A93A]" aria-hidden="true" />
-            <span>Verifikasi &amp; Lencana</span>
-          </button>
+          {isVerified ? (
+            <Link
+              href={`/me/verification?profile=${profile.id}`}
+              aria-label="Verifikasi & Lencana: Terverifikasi Emas"
+              className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#D8A93A]/18 hover:bg-[#D8A93A]/28 border border-[#D8A93A]/55 text-xs font-bold text-[#F3D27A] transition-colors"
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[#D8A93A]" aria-hidden="true" />
+              <span>Terverifikasi Emas</span>
+            </Link>
+          ) : isPending ? (
+            <button
+              type="button"
+              onClick={() => setVerificationDrawerOpen(true)}
+              aria-label="Verifikasi & Lencana: Menunggu Verifikasi"
+              className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#E59A2D]/15 hover:bg-[#E59A2D]/25 border border-[#E59A2D]/45 text-xs font-semibold text-[#FBBF24] transition-colors cursor-pointer"
+            >
+              <Clock className="w-3.5 h-3.5 text-[#FBBF24]" aria-hidden="true" />
+              <span>Menunggu Verifikasi</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setVerificationDrawerOpen(true)}
+              aria-label="Verifikasi & Lencana"
+              className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-white/12 text-xs font-semibold text-[#F7F6F2] transition-colors cursor-pointer"
+            >
+              {isRevision ? (
+                <AlertTriangle className="w-3.5 h-3.5 text-[#FF6B63]" aria-hidden="true" />
+              ) : (
+                <ShieldCheck className="w-3.5 h-3.5 text-[#D8A93A]" aria-hidden="true" />
+              )}
+              <span>{isRevision ? "Perbaiki Verifikasi" : "Ajukan Verifikasi"}</span>
+            </button>
+          )}
 
           <Link
             href={`/me/ecosystem?profile=${profile.id}`}
@@ -158,14 +290,13 @@ export function OwnerControlBar({
             <span>Pusat Ekosistem &amp; Roster</span>
           </Link>
 
-          <button
-            type="button"
-            onClick={() => setPrivacyModalOpen(true)}
-            className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-white/12 text-xs font-semibold text-[#F7F6F2] transition-colors cursor-pointer"
+          <Link
+            href={`/me/privacy?profile=${profile.id}`}
+            className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-white/12 text-xs font-semibold text-[#F7F6F2] transition-colors"
           >
             <Lock className="w-3.5 h-3.5 text-[#A8ABB6]" aria-hidden="true" />
             <span>Privasi Data</span>
-          </button>
+          </Link>
 
           <div className="sm:ml-auto">
             <button

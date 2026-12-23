@@ -454,22 +454,66 @@ export function ProfileEditStudio({
           {managedProfiles.length > 1 && (
             <div className="pb-4 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-2">
-                {managedProfiles.map((mp) => (
-                  <Link
-                    key={mp.id}
-                    href={`/me/edit?profile=${mp.id}`}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-2 transition-colors ${
-                      mp.id === initialProfile.id
-                        ? "bg-[#14161D] border-[#D91147] text-[#F7F6F2]"
-                        : "border-white/14 text-[#A8ABB6] hover:text-white"
-                    }`}
-                  >
-                    <span>{mp.displayName}</span>
-                    <span className="font-mono text-[10px] text-[#D8A93A]">
-                      {ENTITY_LABELS[mp.entityType] || mp.entityType}
-                    </span>
-                  </Link>
-                ))}
+                {managedProfiles.map((mp) => {
+                  const gamePill =
+                    mp.entityType === "venue"
+                      ? null
+                      : mp.mainGameShort ||
+                        (mp.entityType === "team"
+                          ? mp.divisionLabel || mp.mainGameName
+                          : mp.mainGameName);
+                  const dotClass =
+                    mp.verificationStatus === "verified"
+                      ? "bg-[#D8A93A]"
+                      : mp.verificationStatus === "submitted" ||
+                        mp.verificationStatus === "under_review"
+                      ? "bg-[#E59A2D]"
+                      : mp.verificationStatus === "revision_requested" ||
+                        mp.verificationStatus === "rejected" ||
+                        mp.verificationStatus === "suspended"
+                      ? "bg-[#FF6B63]"
+                      : "bg-[#6B7280]";
+                  const dotTitle =
+                    mp.verificationStatus === "verified"
+                      ? "Terverifikasi Emas"
+                      : mp.verificationStatus === "submitted" ||
+                        mp.verificationStatus === "under_review"
+                      ? "Sedang Ditinjau Admin"
+                      : mp.verificationStatus === "revision_requested"
+                      ? "Perlu Revisi"
+                      : mp.verificationStatus === "rejected"
+                      ? "Ditolak"
+                      : mp.verificationStatus === "suspended"
+                      ? "Ditangguhkan"
+                      : "Belum Terverifikasi";
+
+                  return (
+                    <Link
+                      key={mp.id}
+                      href={`/me/edit?profile=${mp.id}`}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-2 transition-colors ${
+                        mp.id === initialProfile.id
+                          ? "bg-[#14161D] border-[#D91147] text-[#F7F6F2]"
+                          : "border-white/14 text-[#A8ABB6] hover:text-white"
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`}
+                        title={dotTitle}
+                        aria-hidden="true"
+                      />
+                      <span>{mp.displayName}</span>
+                      {gamePill && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#D91147]/20 border border-[#D91147]/45 font-mono text-[10px] font-bold text-[#FF8CA8] uppercase">
+                          {gamePill}
+                        </span>
+                      )}
+                      <span className="font-mono text-[10px] text-[#D8A93A] uppercase">
+                        {ENTITY_LABELS[mp.entityType] || mp.entityType}
+                      </span>
+                    </Link>
+                  );
+                })}
               </div>
               <Link
                 href="/onboarding?mode=org"

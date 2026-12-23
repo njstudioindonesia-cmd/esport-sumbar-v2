@@ -156,13 +156,15 @@ export default async function EditMyProfilePage({
       <Navbar />
       <LifecycleProgressStrip
         hasProfile={true}
-        isVerified={active.verificationStatus === "verified"}
+        isVerified={initialProfile.verificationStatus === "verified"}
         hasRelations={eco.active.length > 0}
+        activeProfileId={initialProfile.id}
         tone="dark"
       />
 
       <main className="flex-1 flex flex-col">
         <ProfileEditStudio
+          key={initialProfile.id}
           managedProfiles={managed}
           initialProfile={initialProfile}
           initialGames={activeGames}

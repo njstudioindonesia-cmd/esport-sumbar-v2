@@ -161,6 +161,7 @@ export default async function MyPrivacyPage({
         hasProfile={true}
         isVerified={isVerified}
         hasRelations={hasRelations}
+        activeProfileId={active.id}
         tone="dark"
       />
 
@@ -172,22 +173,51 @@ export default async function MyPrivacyPage({
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 flex flex-col gap-5">
             {managed.length > 1 && (
               <div className="pb-4 border-b border-white/10 flex flex-wrap items-center gap-2">
-                {managed.map((mp) => (
-                  <Link
-                    key={mp.id}
-                    href={`/me/privacy?profile=${mp.id}`}
-                    className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-2 transition-colors ${
-                      mp.id === active.id
-                        ? "bg-[#13151C] border-[#D91147] text-[#F7F6F2]"
-                        : "border-white/14 text-[#A8ABB6] hover:text-white"
-                    }`}
-                  >
-                    <span>{mp.displayName}</span>
-                    <span className="font-mono text-[10px] text-[#D8A93A]">
-                      {ENTITY_LABELS[mp.entityType] || mp.entityType}
-                    </span>
-                  </Link>
-                ))}
+                {managed.map((mp) => {
+                  const gamePill =
+                    mp.entityType === "venue"
+                      ? null
+                      : mp.mainGameShort ||
+                        (mp.entityType === "team"
+                          ? mp.divisionLabel || mp.mainGameName
+                          : mp.mainGameName);
+                  const dotClass =
+                    mp.verificationStatus === "verified"
+                      ? "bg-[#D8A93A]"
+                      : mp.verificationStatus === "submitted" ||
+                        mp.verificationStatus === "under_review"
+                      ? "bg-[#E59A2D]"
+                      : mp.verificationStatus === "revision_requested" ||
+                        mp.verificationStatus === "rejected" ||
+                        mp.verificationStatus === "suspended"
+                      ? "bg-[#FF6B63]"
+                      : "bg-[#6B7280]";
+                  return (
+                    <Link
+                      key={mp.id}
+                      href={`/me/privacy?profile=${mp.id}`}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-lg border text-xs font-bold inline-flex items-center gap-2 transition-colors ${
+                        mp.id === active.id
+                          ? "bg-[#13151C] border-[#D91147] text-[#F7F6F2]"
+                          : "border-white/14 text-[#A8ABB6] hover:text-white"
+                      }`}
+                    >
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${dotClass}`}
+                        aria-hidden="true"
+                      />
+                      <span>{mp.displayName}</span>
+                      {gamePill && (
+                        <span className="px-1.5 py-0.5 rounded bg-[#D91147]/20 border border-[#D91147]/45 font-mono text-[10px] font-bold text-[#FF8CA8] uppercase">
+                          {gamePill}
+                        </span>
+                      )}
+                      <span className="font-mono text-[10px] text-[#D8A93A] uppercase">
+                        {ENTITY_LABELS[mp.entityType] || mp.entityType}
+                      </span>
+                    </Link>
+                  );
+                })}
               </div>
             )}
 
@@ -244,7 +274,7 @@ export default async function MyPrivacyPage({
                 </div>
               )}
 
-              <form action={savePrivacyFormAction} className="flex flex-col gap-6">
+              <form key={active.id} action={savePrivacyFormAction} className="flex flex-col gap-6">
                 <input type="hidden" name="profileId" value={active.id} />
 
                 <div className="border-y border-[#111216]/16 divide-y divide-[#111216]/14">

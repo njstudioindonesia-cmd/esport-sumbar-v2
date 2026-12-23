@@ -37,7 +37,7 @@ export default function PrivacyPolicyPage() {
       <main className="flex-1 pb-16 lg:pb-0">
         {/* Arena Obsidian Editorial Masthead */}
         <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/10 py-12 sm:py-16">
-          <EditorialBackdrop variant="topo" opacityClass="opacity-[0.15]" />
+          <EditorialBackdrop variant="topo" opacityClass="opacity-[0.19]" />
           <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <nav
               aria-label="Navigasi halaman"

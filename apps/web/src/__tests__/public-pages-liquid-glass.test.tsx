@@ -140,10 +140,13 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
       );
 
       expect(html).toContain("Selamat datang kembali, Randi Pratama");
+      expect(html).toContain("Terverifikasi Emas");
       expect(html).toContain("Lihat Profil Publik");
-      expect(html).toContain("Ikuti Turnamen Aktif");
+      expect(html).toContain("Kelola Ekosistem");
       expect(html).toContain('href="/player/randi-pratama"');
+      expect(html).toContain('href="/me/ecosystem?profile=prof-1"');
       expect(html).not.toContain("Buat ESPORT ID Gratis");
+      expect(html).not.toContain("Ajukan Verifikasi Emas");
     });
 
     it("tidak boleh mengandung istilah dan klaim terlarang di HTML keluaran", () => {

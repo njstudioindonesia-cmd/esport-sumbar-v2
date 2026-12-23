@@ -446,10 +446,22 @@ export function HomePageClient({
     ? getSpecialCardMeta(activeProfile.specialCardType)
     : null;
 
+  const activeProfileVerified = activeProfile?.verificationStatus === "verified";
+  const activeProfilePendingReview =
+    activeProfile?.verificationStatus === "submitted" ||
+    activeProfile?.verificationStatus === "under_review";
+  const activeProfileNeedsRevision =
+    activeProfile?.verificationStatus === "revision_requested";
+  const activeProfileQuery = activeProfile?.id
+    ? `?profile=${encodeURIComponent(activeProfile.id)}`
+    : "";
+
   // Dynamic 4-Step Journey tailored to Auth State (4 distinct routes, zero duplicate CTAs)
   const journeySteps = useMemo<JourneyStepSpec[]>(() => {
     if (isRegisteredMember && activeProfile) {
-      const isVerified = activeProfile.verificationStatus === "verified";
+      const isVerified = activeProfileVerified;
+      const isPending = activeProfilePendingReview;
+      const isRevision = activeProfileNeedsRevision;
       return [
         {
           num: "01",
@@ -470,20 +482,40 @@ export function HomePageClient({
         },
         {
           num: "02",
-          title: isVerified ? "Verifikasi Emas Aktif" : "Ajukan Verifikasi Emas",
+          title: isVerified
+            ? "Verifikasi Emas Aktif"
+            : isPending
+            ? "Status: Menunggu Verifikasi"
+            : isRevision
+            ? "Perlu Revisi Verifikasi"
+            : "Ajukan Verifikasi Emas",
           headline: isVerified
             ? "Lencana Emas resmi telah aktif pada kartu Anda"
+            : isPending
+            ? "Pengajuan Verifikasi Emas Anda sedang ditinjau tim kurator"
+            : isRevision
+            ? "Pengajuan verifikasi Anda memerlukan perbaikan berkas"
             : "Buka Lencana Emas dan akses Tier Elite serta Legend",
           description: isVerified
             ? "Status verifikasi resmi Anda sudah aktif. Kartu Anda siap mengikuti seluruh turnamen ber-rating dan menampilkan segel keaslian saat QR dipindai."
+            : isPending
+            ? "Berkas verifikasi profil Anda sudah kami terima dan masuk antrean penelaahan satu pintu. Anda tidak perlu mengirim ulang kecuali diminta revisi."
+            : isRevision
+            ? "Tim kurator memberikan catatan revisi pada berkas verifikasi profil Anda. Buka halaman verifikasi untuk memperbarui bukti pendukung."
             : "Unggah bukti identitas dan akun in-game melalui jalur verifikasi satu pintu. Lencana Emas membuka kenaikan tier kartu ke Elite 24K Gold dan Legend Carbon.",
           points: [
             "Bukti verifikasi tersimpan privat dan tidak pernah dipublikasikan",
             "Memvalidasi nomor ESPORT ID untuk turnamen Tier 1 sampai 4",
             "Syarat utama membuka kenaikan tier Elite dan Legend",
           ],
-          ctaLabel: isVerified ? "Cek Keaslian QR Publik" : "Ajukan Verifikasi Emas",
-          ctaHref: isVerified ? "/verify" : "/me/verification",
+          ctaLabel: isVerified
+            ? "Cek Keaslian QR Publik"
+            : isPending
+            ? "Status: Menunggu Verifikasi"
+            : isRevision
+            ? "Perbaiki Berkas Verifikasi"
+            : "Ajukan Verifikasi Emas",
+          ctaHref: isVerified ? "/verify" : `/me/verification${activeProfileQuery}`,
           secondaryLabel: isVerified ? "Standar Verifikasi" : "Cek Keaslian QR",
           secondaryHref: isVerified ? "/verification-standard" : "/verify",
           isCompleted: isVerified,
@@ -500,7 +532,7 @@ export function HomePageClient({
             "Kelola undangan masuk dan relasi organisasi dari satu hub",
           ],
           ctaLabel: "Buka Hub Ekosistem",
-          ctaHref: "/me/ecosystem",
+          ctaHref: `/me/ecosystem${activeProfileQuery}`,
           secondaryLabel: "Peta 19 Wilayah",
           secondaryHref: "/regions",
         },
@@ -541,7 +573,15 @@ export function HomePageClient({
     }
 
     return GUEST_JOURNEY_STEPS;
-  }, [isRegisteredMember, isProfilelessAuthenticated, activeProfile]);
+  }, [
+    isRegisteredMember,
+    isProfilelessAuthenticated,
+    activeProfile,
+    activeProfileVerified,
+    activeProfilePendingReview,
+    activeProfileNeedsRevision,
+    activeProfileQuery,
+  ]);
 
   const completedStepsCount = useMemo(
     () => journeySteps.filter((step) => step.isCompleted).length,
@@ -694,7 +734,7 @@ export function HomePageClient({
         {/* Auth-aware member status bar + architectural buttons + metrics   */}
         {/* ================================================================ */}
         <section className="relative bg-[#0B0C10] pt-10 sm:pt-14 pb-14 lg:pb-20 overflow-hidden">
-          <EditorialBackdrop variant="arena" opacityClass="opacity-[0.17]" />
+          <EditorialBackdrop variant="arena" opacityClass="opacity-[0.21]" />
           {/* Restrained warm studio rim light strictly behind card stage */}
           <div
             aria-hidden="true"
@@ -711,12 +751,18 @@ export function HomePageClient({
               <div className="lg:col-span-6 flex flex-col gap-6">
                 {/* Case 1: Logged-In WITH Profile Status Bar */}
                 {isRegisteredMember && activeProfile && (
-                  <div className="border-l-2 border-[#D8A93A] pl-3.5 py-0.5 flex flex-col gap-1">
+                  <div className="border-l-2 border-[#D8A93A] pl-3.5 py-0.5 flex flex-col gap-1.5">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                       <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span className="font-bold uppercase tracking-wider">
                         {`Selamat datang kembali, ${activeProfile.displayName}`}
                       </span>
+                      {activeProfileVerified && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#1B1509]/95 border border-[#F6D776]/85 text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#F6D776] shadow-[0_0_8px_rgba(246,215,118,0.25)]">
+                          <ShieldCheck className="w-3 h-3 shrink-0" aria-hidden="true" />
+                          <span>Terverifikasi Emas</span>
+                        </span>
+                      )}
                       {activeProfileSpecialMeta && (
                         <span
                           className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border"
@@ -732,8 +778,12 @@ export function HomePageClient({
                     </div>
                     <p className="text-[11px] font-mono text-[#C4C8D4] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                       {`${activeProfile.esportId} · ${
-                        activeProfile.verificationStatus === "verified"
-                          ? "Terverifikasi"
+                        activeProfileVerified
+                          ? "Terverifikasi Resmi"
+                          : activeProfilePendingReview
+                          ? "Status: Menunggu Verifikasi"
+                          : activeProfileNeedsRevision
+                          ? "Perlu Revisi Verifikasi"
                           : "Belum Verifikasi"
                       }`}
                     </p>
@@ -774,19 +824,33 @@ export function HomePageClient({
                         <span>Lihat Profil Publik</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
-                      {activeProfile.verificationStatus !== "verified" ? (
+                      {activeProfileVerified ? (
                         <Link
-                          href="/me/verification"
+                          href={`/me/ecosystem${activeProfileQuery}`}
                           className="btn-v5-outline-dark text-xs sm:text-sm"
                         >
-                          <span>Ajukan Verifikasi Emas</span>
+                          <span>Kelola Ekosistem</span>
+                        </Link>
+                      ) : activeProfilePendingReview ? (
+                        <Link
+                          href={`/me/verification${activeProfileQuery}`}
+                          className="btn-v5-outline-dark text-xs sm:text-sm"
+                        >
+                          <span>Status: Menunggu Verifikasi</span>
+                        </Link>
+                      ) : activeProfileNeedsRevision ? (
+                        <Link
+                          href={`/me/verification${activeProfileQuery}`}
+                          className="btn-v5-outline-dark text-xs sm:text-sm"
+                        >
+                          <span>Perbaiki Verifikasi Emas</span>
                         </Link>
                       ) : (
                         <Link
-                          href="/tournaments"
+                          href={`/me/verification${activeProfileQuery}`}
                           className="btn-v5-outline-dark text-xs sm:text-sm"
                         >
-                          <span>Ikuti Turnamen Aktif</span>
+                          <span>Ajukan Verifikasi Emas</span>
                         </Link>
                       )}
                     </>
@@ -1401,7 +1465,7 @@ export function HomePageClient({
           id="peta-sumbar"
           className="relative overflow-hidden bg-[#0B0C10] text-[#F7F6F2] py-16 sm:py-20 border-b border-white/10 scroll-mt-16"
         >
-          <EditorialBackdrop variant="topo" opacityClass="opacity-[0.15]" />
+          <EditorialBackdrop variant="topo" opacityClass="opacity-[0.19]" />
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 [&_p]:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
             <SectionErrorBoundary sectionName="Peta Persebaran Sumatera Barat" tone="dark">
               <SumbarInteractiveMap initialMapStats={mapStats} />

@@ -357,28 +357,114 @@ export async function transitionVerificationAction(
         .update({
           status: input.newStatus,
           decided_at: now,
+          reviewed_at: now,
           current_reviewer_id: reviewerId || null,
           notes: input.reason || input.notes || null,
           updated_at: now,
         } as any)
         .eq("id", requestRecord.id);
 
-      if (updateErr) {
+      if (updateErr && updateErr.code === "42703") {
+        await adminDb
+          .from("verification_requests")
+          .update({
+            status: input.newStatus,
+            decided_at: now,
+            current_reviewer_id: reviewerId || null,
+            notes: input.reason || input.notes || null,
+            updated_at: now,
+          } as any)
+          .eq("id", requestRecord.id);
+      } else if (updateErr) {
         console.warn("Gagal memperbarui verification_requests:", updateErr);
       }
-    } else {
+
+      // Tutup seluruh baris aktif sisa (submitted / under_review) untuk profile_id yang sama secara atomik
       try {
-        await adminDb.from("verification_requests").insert({
-          profile_id: targetProfileId,
-          region_id: targetRegionId || "reg-pdg",
-          status: input.newStatus,
-          submitted_at: now,
-          decided_at: now,
-          current_reviewer_id: reviewerId || null,
-          notes: input.reason || input.notes || null,
-        } as any);
-      } catch (e: unknown) {
-        console.warn("Gagal menyisipkan entri verification_requests:", e);
+        const { error: closeRestErr } = await adminDb
+          .from("verification_requests")
+          .update({
+            status: "expired",
+            decided_at: now,
+            reviewed_at: now,
+            current_reviewer_id: reviewerId || null,
+            notes: "Pengajuan duplikat ditutup otomatis bersamaan dengan keputusan verifikasi utama.",
+            updated_at: now,
+          } as any)
+          .eq("profile_id", targetProfileId)
+          .in("status", ["submitted", "under_review"])
+          .neq("id", requestRecord.id);
+
+        if (closeRestErr && closeRestErr.code === "42703") {
+          await adminDb
+            .from("verification_requests")
+            .update({
+              status: "expired",
+              decided_at: now,
+              current_reviewer_id: reviewerId || null,
+              notes: "Pengajuan duplikat ditutup otomatis bersamaan dengan keputusan verifikasi utama.",
+              updated_at: now,
+            } as any)
+            .eq("profile_id", targetProfileId)
+            .in("status", ["submitted", "under_review"])
+            .neq("id", requestRecord.id);
+        }
+      } catch (closeErr) {
+        console.warn("Gagal menutup sisa pengajuan aktif duplikat:", closeErr);
+      }
+    } else {
+      // Tutup seluruh pengajuan aktif yang mungkin masih terbuka untuk targetProfileId sebelum insert fallback
+      let closedExisting = false;
+      try {
+        const { data: closedRows, error: closeAllErr } = await adminDb
+          .from("verification_requests")
+          .update({
+            status: input.newStatus,
+            decided_at: now,
+            reviewed_at: now,
+            current_reviewer_id: reviewerId || null,
+            notes: input.reason || input.notes || null,
+            updated_at: now,
+          } as any)
+          .eq("profile_id", targetProfileId)
+          .in("status", ["submitted", "under_review"])
+          .select("id");
+
+        if (closeAllErr && closeAllErr.code === "42703") {
+          const { data: fallbackClosed } = await adminDb
+            .from("verification_requests")
+            .update({
+              status: input.newStatus,
+              decided_at: now,
+              current_reviewer_id: reviewerId || null,
+              notes: input.reason || input.notes || null,
+              updated_at: now,
+            } as any)
+            .eq("profile_id", targetProfileId)
+            .in("status", ["submitted", "under_review"])
+            .select("id");
+          closedExisting = Array.isArray(fallbackClosed) && fallbackClosed.length > 0;
+        } else {
+          closedExisting = Array.isArray(closedRows) && closedRows.length > 0;
+        }
+      } catch (closeErr) {
+        console.warn("Gagal menutup pengajuan aktif terbuka:", closeErr);
+      }
+
+      if (!closedExisting) {
+        try {
+          await adminDb.from("verification_requests").insert({
+            profile_id: targetProfileId,
+            region_id: targetRegionId || "reg-pdg",
+            status: input.newStatus,
+            submitted_at: now,
+            decided_at: now,
+            current_reviewer_id: reviewerId || null,
+            notes: input.reason || input.notes || null,
+          } as any);
+        } catch (e: unknown) {
+          console.warn("Gagal menyisipkan entri verification_requests:", e);
+        }
       }
     }
 
@@ -424,21 +510,21 @@ export async function transitionVerificationAction(
         notifBody = `Pengajuan verifikasi untuk ${targetDisplayName} memerlukan revisi: ${
           cleanNote || "Harap periksa kelengkapan berkas bukti Anda."
         }`;
-        actionUrl = "/me/verification";
+        actionUrl = `/me/verification?profile=${targetProfileId}`;
       } else if (input.newStatus === "rejected") {
         notifType = "verification_rejected";
         notifTitle = "Pengajuan Verifikasi Ditolak";
         notifBody = `Pengajuan verifikasi untuk ${targetDisplayName} belum dapat disetujui Admin. Alasan: ${
           cleanNote || "Berkas belum memenuhi syarat verifikasi."
         }`;
-        actionUrl = "/me/verification";
+        actionUrl = `/me/verification?profile=${targetProfileId}`;
       } else if (input.newStatus === "suspended") {
         notifType = "verification_suspended";
         notifTitle = "Status Profil Ditangguhkan Admin";
         notifBody = `Profil ${targetDisplayName} ditangguhkan sementara oleh Admin ESPORT SUMBAR. Alasan: ${
           cleanNote || "Evaluasi moderasi platform."
         }`;
-        actionUrl = "/me/verification";
+        actionUrl = `/me/verification?profile=${targetProfileId}`;
       }
 
       await sendAdminInAppNotification(adminDb, {
@@ -779,14 +865,14 @@ export async function getVerificationQueueAction() {
       (adminDb as any)
         .from("verification_requests")
         .select(
-          "id, profile_id, status, submitted_at, notes, evidence_files, profiles(id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, special_card_type, special_card_label, approval_status, terms_accepted_at, terms_version, games(name), regions(name, code))"
+          "id, profile_id, status, submitted_at, created_at, notes, evidence_files, profiles(id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, division_label, special_card_type, special_card_label, approval_status, terms_accepted_at, terms_version, games(name, short_name), regions(name, code))"
         )
-        .order("submitted_at", { ascending: true })
-        .limit(150),
+        .order("submitted_at", { ascending: false })
+        .limit(200),
       (adminDb as any)
         .from("profiles")
         .select(
-          "id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, special_card_type, special_card_label, approval_status, terms_accepted_at, terms_version, created_at, games(name), regions(name, code)"
+          "id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, division_label, special_card_type, special_card_label, approval_status, terms_accepted_at, terms_version, created_at, games(name, short_name), regions(name, code)"
         )
         .order("created_at", { ascending: false })
         .limit(150),
@@ -796,24 +882,26 @@ export async function getVerificationQueueAction() {
       (reqRes.error &&
         (reqRes.error.code === "42703" ||
           reqRes.error.code === "PGRST204" ||
-          String(reqRes.error.message || "").includes("special_card_type"))) ||
+          String(reqRes.error.message || "").includes("special_card_type") ||
+          String(reqRes.error.message || "").includes("division_label"))) ||
       (profRes.error &&
         (profRes.error.code === "42703" ||
           profRes.error.code === "PGRST204" ||
-          String(profRes.error.message || "").includes("special_card_type")))
+          String(profRes.error.message || "").includes("special_card_type") ||
+          String(profRes.error.message || "").includes("division_label")))
     ) {
       [reqRes, profRes] = await Promise.all([
         (adminDb as any)
           .from("verification_requests")
           .select(
-            "id, profile_id, status, submitted_at, notes, evidence_files, profiles(id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, approval_status, terms_accepted_at, terms_version, games(name), regions(name, code))"
+            "id, profile_id, status, submitted_at, created_at, notes, evidence_files, profiles(id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, approval_status, terms_accepted_at, terms_version, games(name, short_name), regions(name, code))"
           )
-          .order("submitted_at", { ascending: true })
-          .limit(150),
+          .order("submitted_at", { ascending: false })
+          .limit(200),
         (adminDb as any)
           .from("profiles")
           .select(
-            "id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, approval_status, terms_accepted_at, terms_version, created_at, games(name), regions(name, code)"
+            "id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, approval_status, terms_accepted_at, terms_version, created_at, games(name, short_name), regions(name, code)"
           )
           .order("created_at", { ascending: false })
           .limit(150),
@@ -826,10 +914,39 @@ export async function getVerificationQueueAction() {
 
     const items: any[] = [];
     const seenProfileIds = new Set<string>();
+    const seenActiveProfileIds = new Set<string>();
 
     if (!reqErr && requests && requests.length > 0) {
-      for (const q of requests as any[]) {
+      // Pastikan urutan terbaru lebih dulu untuk deduplikasi pengajuan aktif per profile_id
+      const sortedRequests = [...(requests as any[])].sort((a, b) => {
+        const timeA = new Date(a.submitted_at || a.created_at || 0).getTime();
+        const timeB = new Date(b.submitted_at || b.created_at || 0).getTime();
+        if (timeB !== timeA) return timeB - timeA;
+        return String(b.id || "").localeCompare(String(a.id || ""));
+      });
+
+      for (const q of sortedRequests) {
         const prof = q.profiles || {};
+        const reqStatus = q.status || "submitted";
+        const isActiveReq = reqStatus === "submitted" || reqStatus === "under_review";
+
+        if (isActiveReq && q.profile_id) {
+          // Lewati baris aktif duplikat (pertahankan hanya 1 baris aktif terbaru per profile_id)
+          if (seenActiveProfileIds.has(q.profile_id)) {
+            continue;
+          }
+          // Lewati baris aktif basi jika profil sebenarnya sudah verified atau suspended
+          if (prof.verification_status === "verified" || prof.verification_status === "suspended") {
+            continue;
+          }
+          seenActiveProfileIds.add(q.profile_id);
+        }
+
+        // Lewati baris expired bekas deduplikasi agar antrean Admin tetap bersih
+        if (reqStatus === "expired") {
+          continue;
+        }
+
         const rawFiles = Array.isArray(q.evidence_files) ? q.evidence_files : [];
         if (q.profile_id) seenProfileIds.add(q.profile_id);
         const safeAvatar = sanitizeSafeUrl(prof.avatar_url || prof.avatar_path, {
@@ -838,6 +955,11 @@ export async function getVerificationQueueAction() {
         const validSpecial = isValidSpecialCardType(prof.special_card_type)
           ? (prof.special_card_type as SpecialCardType)
           : null;
+        const mainGameName = prof.games?.name || null;
+        const mainGameShort = prof.games?.short_name || null;
+        const divisionLabel =
+          prof.division_label ||
+          (prof.entity_type === "team" ? mainGameShort || mainGameName || null : null);
 
         // Do NOT call storage.createSignedUrl() for every row in list view (eliminates up to 80+ HTTP calls).
         // Evidence URLs are signed lazily on-demand when an admin opens the review modal.
@@ -866,10 +988,16 @@ export async function getVerificationQueueAction() {
           ign: prof.ign || "-",
           esportId: prof.esport_id || "-",
           type: prof.entity_type || "player",
-          game: prof.games?.name || (prof.entity_type === "organizer" ? "Multi-Game" : "Esport"),
+          game: mainGameName || (prof.entity_type === "organizer" ? "Multi-Game" : "Esport"),
+          main_game_name: mainGameName,
+          main_game_short: mainGameShort,
+          division_label: divisionLabel,
+          mainGameName,
+          mainGameShort,
+          divisionLabel,
           region: prof.regions?.name || "Sumatera Barat",
           regionCode: prof.regions?.code || "SB",
-          status: q.status || "submitted",
+          status: reqStatus,
           submittedDate: q.submitted_at || new Date().toISOString(),
           notes: q.notes || "",
           hasPrivateEvidence: rawFiles.length > 0,
@@ -882,6 +1010,9 @@ export async function getVerificationQueueAction() {
             approvalStatus: prof.approval_status || null,
             termsAcceptedAt: prof.terms_accepted_at || null,
             termsVersion: prof.terms_version || null,
+            mainGameName,
+            mainGameShort,
+            divisionLabel,
             bio: prof.bio || "",
             attributes: prof.attributes || {},
           },
@@ -896,6 +1027,11 @@ export async function getVerificationQueueAction() {
         const validSpecial = isValidSpecialCardType(p.special_card_type)
           ? (p.special_card_type as SpecialCardType)
           : null;
+        const mainGameName = p.games?.name || null;
+        const mainGameShort = p.games?.short_name || null;
+        const divisionLabel =
+          p.division_label ||
+          (p.entity_type === "team" ? mainGameShort || mainGameName || null : null);
         items.push({
           id: p.id,
           profileId: p.id,
@@ -903,7 +1039,13 @@ export async function getVerificationQueueAction() {
           ign: p.ign || "-",
           esportId: p.esport_id || "-",
           type: p.entity_type || "player",
-          game: p.games?.name || (p.entity_type === "organizer" ? "Multi-Game" : "Esport"),
+          game: mainGameName || (p.entity_type === "organizer" ? "Multi-Game" : "Esport"),
+          main_game_name: mainGameName,
+          main_game_short: mainGameShort,
+          division_label: divisionLabel,
+          mainGameName,
+          mainGameShort,
+          divisionLabel,
           region: p.regions?.name || "Sumatera Barat",
           regionCode: p.regions?.code || "SB",
           status: p.verification_status || "unverified",
@@ -919,6 +1061,9 @@ export async function getVerificationQueueAction() {
             approvalStatus: p.approval_status || null,
             termsAcceptedAt: p.terms_accepted_at || null,
             termsVersion: p.terms_version || null,
+            mainGameName,
+            mainGameShort,
+            divisionLabel,
             bio: p.bio || "",
             attributes: p.attributes || {},
           },

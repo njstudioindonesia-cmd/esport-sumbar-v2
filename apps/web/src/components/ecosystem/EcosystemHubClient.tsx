@@ -323,6 +323,15 @@ export function EcosystemHubClient() {
   const handleSwitchProfile = (id: string) => {
     setActiveProfileId(id);
     setToast(null);
+    if (typeof window !== "undefined") {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set("profile", id);
+      window.history.replaceState(
+        null,
+        "",
+        `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`
+      );
+    }
     loadEcosystem(id);
   };
 
@@ -689,9 +698,26 @@ export function EcosystemHubClient() {
                             {gameBadge}
                           </span>
                         )}
-                        {mp.verificationStatus === "verified" && (
-                          <ShieldCheck className="w-3.5 h-3.5 text-[#D8A93A] shrink-0" />
-                        )}
+                        {mp.verificationStatus === "verified" ? (
+                          <ShieldCheck
+                            className="w-3.5 h-3.5 text-[#D8A93A] shrink-0"
+                            aria-label="Terverifikasi Emas"
+                          />
+                        ) : mp.verificationStatus === "submitted" ||
+                          mp.verificationStatus === "under_review" ? (
+                          <span
+                            className="w-2 h-2 rounded-full bg-[#E59A2D] shrink-0"
+                            title="Menunggu Verifikasi Admin"
+                            aria-hidden="true"
+                          />
+                        ) : mp.verificationStatus === "revision_requested" ||
+                          mp.verificationStatus === "rejected" ? (
+                          <span
+                            className="w-2 h-2 rounded-full bg-[#FF6B63] shrink-0"
+                            title="Perlu Revisi / Ditolak"
+                            aria-hidden="true"
+                          />
+                        ) : null}
                       </div>
                       <div className="text-[11px] font-mono text-[#A8ABB6]">
                         {ENTITY_LABELS[mp.entityType] || mp.entityType}

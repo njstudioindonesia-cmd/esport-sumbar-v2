@@ -81,7 +81,7 @@ export default function RatingRulesPage() {
         {/* BAND 1: FULL-BLEED ARENA OBSIDIAN (#0B0C10) EDITORIAL MASTHEAD */}
         {/* ============================================================== */}
         <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10 sm:pb-12">
-          <EditorialBackdrop variant="arena" opacityClass="opacity-[0.15]" />
+          <EditorialBackdrop variant="arena" opacityClass="opacity-[0.19]" />
           <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               Dokumen Resmi Analitik Esport / ESBR V2 (4 Pilar Seimbang)

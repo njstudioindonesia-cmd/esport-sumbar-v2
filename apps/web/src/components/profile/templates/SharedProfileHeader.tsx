@@ -300,7 +300,7 @@ export function VerificationStatusBadge({
   status: string;
   badgeNo?: string | null;
 }) {
-  if (status === "verified") {
+  if (status === "verified" || status === "prov_verified") {
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#191409] border border-[#D8A93A]/60 text-[#D8A93A] text-xs font-mono font-bold">
         <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -310,11 +310,18 @@ export function VerificationStatusBadge({
     );
   }
 
-  if (status === "submitted" || status === "in_review" || status === "needs_revision") {
+  if (
+    status === "submitted" ||
+    status === "under_review" ||
+    status === "in_review" ||
+    status === "revision_requested" ||
+    status === "needs_revision"
+  ) {
+    const isRevision = status === "revision_requested" || status === "needs_revision";
     return (
       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#191409] border border-[#E59A2D]/50 text-[#E59A2D] text-xs font-mono font-semibold">
         <Clock className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-        <span>{status === "needs_revision" ? "Perlu Revisi" : "Proses Telaah"}</span>
+        <span>{isRevision ? "Perlu Revisi" : "Menunggu Peninjauan"}</span>
       </span>
     );
   }

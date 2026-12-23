@@ -172,6 +172,7 @@ export default async function MyCardPage({
         hasProfile={true}
         isVerified={isVerified}
         hasRelations={hasRelations}
+        activeProfileId={active.id}
         tone="dark"
       />
 
@@ -191,6 +192,17 @@ export default async function MyCardPage({
                       mp.entityType === "team"
                         ? mp.mainGameShort || mp.divisionLabel || mp.mainGameName
                         : null;
+                    const statusDotClass =
+                      mp.verificationStatus === "verified"
+                        ? "bg-[#D8A93A]"
+                        : mp.verificationStatus === "submitted" ||
+                          mp.verificationStatus === "under_review"
+                        ? "bg-[#E59A2D]"
+                        : mp.verificationStatus === "revision_requested" ||
+                          mp.verificationStatus === "rejected" ||
+                          mp.verificationStatus === "suspended"
+                        ? "bg-[#FF6B63]"
+                        : "bg-[#6B7280]";
                     return (
                       <Link
                         key={mp.id}
@@ -201,6 +213,10 @@ export default async function MyCardPage({
                             : "border-white/14 text-[#A8ABB6] hover:text-white hover:border-white/30"
                         }`}
                       >
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${statusDotClass}`}
+                          aria-hidden="true"
+                        />
                         <span>{mp.displayName}</span>
                         {teamGameBadge && (
                           <span className="px-1.5 py-0.5 rounded bg-[#D91147]/20 border border-[#D91147]/50 font-mono text-[10px] font-bold text-[#FF8CA8] uppercase">

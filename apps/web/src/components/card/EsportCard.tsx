@@ -9,7 +9,7 @@ import {
   useMotionTemplate,
 } from "framer-motion";
 import { QRCodeSVG } from "qrcode.react";
-import { RotateCw, ShieldCheck, Sparkles } from "lucide-react";
+import { RotateCw, Sparkles } from "lucide-react";
 import {
   ESBR_CONSTANTS,
   formatStatsForCard,
@@ -460,6 +460,43 @@ function BagonjongCrest({
         fill={`url(#bgj-${uid})`}
       />
       <path d="M16 25 L22 20 L28 25 L22 28 Z" fill={fillTop} opacity="0.9" />
+    </svg>
+  );
+}
+
+function GoldVerifiedSealIcon({
+  uid,
+  className = "w-3.5 h-3.5",
+  title = "Terverifikasi Resmi ESPORT SUMBAR",
+}: {
+  uid: string;
+  className?: string;
+  title?: string;
+}) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} role="img" aria-label={title}>
+      <defs>
+        <linearGradient id={`gv-seal-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#FFF2B2" />
+          <stop offset="40%" stopColor="#F6D776" />
+          <stop offset="80%" stopColor="#D4AF37" />
+          <stop offset="100%" stopColor="#A67C1A" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M8.59 3.78 Q12 -1 15.41 3.78 Q21.19 2.81 20.22 8.59 Q25 12 20.22 15.41 Q21.19 21.19 15.41 20.22 Q12 25 8.59 20.22 Q2.81 21.19 3.78 15.41 Q-1 12 3.78 8.59 Q2.81 2.81 8.59 3.78 Z"
+        fill={`url(#gv-seal-${uid})`}
+        stroke="#FFF7CC"
+        strokeWidth="0.65"
+      />
+      <path
+        d="M7.9 12.35 L10.75 15.2 L16.25 9.15"
+        fill="none"
+        stroke="#0B0C10"
+        strokeWidth="2.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
@@ -938,14 +975,14 @@ export function EsportCard({
     if (!specialSpec) return null;
     return (
       <>
-        {/* Layer 1: Micro-Prism Spectral Foil Texture */}
+        {/* Layer 1: Micro-Prism Spectral Foil Texture (Sits cleanly below z-20 content stack) */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 pointer-events-none z-[25]"
+          className="absolute inset-0 pointer-events-none z-[15]"
           style={{
             backgroundImage: specialSpec.holoSpectrumGradient,
             mixBlendMode: "color-dodge",
-            opacity: isHovered ? 0.82 : 0.48,
+            opacity: isHovered ? 0.72 : 0.45,
             transition: "opacity 240ms ease-out",
           }}
         />
@@ -953,21 +990,23 @@ export function EsportCard({
         {!reducedMotion && (
           <div
             aria-hidden="true"
-            className="absolute -inset-1/2 pointer-events-none z-[25] esb-holo-beam"
+            className="absolute -inset-1/2 pointer-events-none z-[15] esb-holo-beam"
             style={{
               backgroundImage: specialSpec.holoBeamGradient,
               mixBlendMode: "screen",
+              opacity: 0.82,
             }}
           />
         )}
-        {/* Layer 3: Pointer-Reactive Spectral Glare */}
+        {/* Layer 3: Pointer-Reactive Spectral Glare (Behind content to preserve text & verified seal sharpness) */}
         {!reducedMotion && interactive && !isFlipped && isHovered && (
           <motion.div
             aria-hidden="true"
-            className="absolute inset-0 pointer-events-none z-30"
+            className="absolute inset-0 pointer-events-none z-[15]"
             style={{
               background: holoPrismReactive,
               mixBlendMode: "overlay",
+              opacity: 0.75,
             }}
           />
         )}
@@ -1088,11 +1127,14 @@ export function EsportCard({
             >
               {renderHolographicOverlays()}
 
-              {/* Dynamic Pointer Sheen */}
+              {/* Dynamic Pointer Sheen (Subtle hover gloss preserving text & verified seal clarity) */}
               {!reducedMotion && interactive && !isFlipped && isHovered && (
                 <motion.div
-                  className="absolute inset-0 pointer-events-none z-30"
-                  style={{ background: glareBackground }}
+                  className="absolute inset-0 pointer-events-none z-[25]"
+                  style={{
+                    background: glareBackground,
+                    opacity: isSpecialHolo ? 0.32 : 0.62,
+                  }}
                 />
               )}
 
@@ -1155,12 +1197,6 @@ export function EsportCard({
                       <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
                     )}
                     <span>{theme.name}</span>
-                    {isVerified && (
-                      <ShieldCheck
-                        className="w-2.5 h-2.5 text-[#F6D776] shrink-0"
-                        aria-label="Terverifikasi Resmi"
-                      />
-                    )}
                   </span>
                 </div>
               </div>
@@ -1200,6 +1236,30 @@ export function EsportCard({
                           : DESIGNED_AVATAR_PLACEHOLDER;
                       }}
                     />
+
+                    {/* Official 24K Gold Verified Seal Pill (Inboard Portrait Stage Top-Right, 0px Clipping) */}
+                    {isVerified && (
+                      <div
+                        className={cn(
+                          "absolute top-1.5 right-1.5 z-30 inline-flex items-center gap-1 rounded-full bg-[#0B0C10]/92 backdrop-blur-sm border border-[#F6D776]/95 shadow-[0_2px_10px_rgba(0,0,0,0.65),0_0_8px_rgba(246,215,118,0.35)]",
+                          isCompact ? "px-1.5 py-[2px]" : "px-1.5 py-[2.5px]"
+                        )}
+                        title="Profil Terverifikasi Resmi ESPORT SUMBAR"
+                      >
+                        <GoldVerifiedSealIcon
+                          uid={`${uid}-f-pill`}
+                          className={cn("shrink-0", isCompact ? "w-3 h-3" : "w-3.5 h-3.5")}
+                        />
+                        <span
+                          className={cn(
+                            "font-mono font-extrabold uppercase tracking-wider text-[#F6D776] leading-none",
+                            isCompact ? "text-[7.5px]" : "text-[8px]"
+                          )}
+                        >
+                          VERIFIED
+                        </span>
+                      </div>
+                    )}
 
                     {/* Connected Team & Community Logo Emblems */}
                     {showAffiliationEmblems && (
@@ -1345,14 +1405,25 @@ export function EsportCard({
                 )}
                 style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
               >
-                <h3
-                  className={`font-heading font-extrabold uppercase tracking-wider leading-none truncate max-w-full ${
-                    isCompact ? "text-[17px]" : "text-[21px]"
-                  }`}
-                  style={{ color: theme.valueInk }}
-                >
-                  {primaryHeading}
-                </h3>
+                <div className="inline-flex items-center justify-center gap-1 max-w-full min-w-0">
+                  <h3
+                    className={`font-heading font-extrabold uppercase tracking-wider leading-none truncate min-w-0 ${
+                      isCompact ? "text-[17px]" : "text-[21px]"
+                    }`}
+                    style={{ color: theme.valueInk }}
+                  >
+                    {primaryHeading}
+                  </h3>
+                  {isVerified && (
+                    <GoldVerifiedSealIcon
+                      uid={`${uid}-f-name`}
+                      className={cn(
+                        "shrink-0",
+                        isCompact ? "w-[13px] h-[13px]" : "w-[15px] h-[15px]"
+                      )}
+                    />
+                  )}
+                </div>
                 <p
                   className="text-[9.5px] sm:text-[10px] font-medium truncate max-w-full mt-0.5 leading-tight"
                   style={{ color: theme.labelInk }}
@@ -1522,12 +1593,10 @@ export function EsportCard({
                   </span>
                   <span
                     className="font-mono text-[8.5px] font-bold uppercase tracking-widest mt-0.5 truncate"
-                    style={{ color: isSpecialHolo ? theme.accentInk : isVerified ? "#F6D776" : theme.labelInk }}
+                    style={{ color: isSpecialHolo ? theme.accentInk : theme.labelInk }}
                   >
                     {specialSpec
                       ? `+ KASTA #${specialSpec.kastaRank} · ${specialSpec.name}`
-                      : isVerified
-                      ? "+ TERVERIFIKASI RESMI"
                       : `+ KARTU ${entityTag}`}
                   </span>
                 </div>
@@ -1548,17 +1617,58 @@ export function EsportCard({
                 </div>
               </div>
 
+              {/* DEDICATED 24K GOLD VERIFIED SEAL BAR (All Standard + All 5 Special Cards) */}
+              {isVerified && (
+                <div
+                  className={cn(
+                    "relative z-20 shrink-0 flex items-center justify-center",
+                    isSpecialHolo
+                      ? isCompact
+                        ? "pl-[7%] pr-[4.8%] pt-1"
+                        : "pl-[7%] pr-[4.8%] pt-1.5"
+                      : isCompact
+                      ? "pl-[26px] pr-4 pt-1.5"
+                      : "pl-[30px] pr-5 pt-2"
+                  )}
+                >
+                  <div className="inline-flex items-center justify-center gap-1.5 max-w-full px-2.5 py-[3px] rounded-full bg-[#0B0C10]/92 border border-[#F6D776]/95 shadow-[0_2px_8px_rgba(0,0,0,0.55),0_0_8px_rgba(246,215,118,0.28)]">
+                    <GoldVerifiedSealIcon
+                      uid={`${uid}-b-pill`}
+                      className={cn("shrink-0", isCompact ? "w-3 h-3" : "w-3.5 h-3.5")}
+                    />
+                    <span
+                      className={cn(
+                        "font-mono font-extrabold uppercase tracking-wider text-[#F6D776] leading-none shrink-0",
+                        isCompact ? "text-[7.5px]" : "text-[8.5px]"
+                      )}
+                    >
+                      TERVERIFIKASI EMAS
+                    </span>
+                    {data.badgeNumber && (
+                      <span
+                        className={cn(
+                          "font-mono font-semibold uppercase tracking-wider text-[#FFF2B2]/85 leading-none truncate",
+                          isCompact ? "text-[7px]" : "text-[8px]"
+                        )}
+                      >
+                        · {data.badgeNumber}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {/* BACK ZONE 2: STRUCTURED TELEMETRY ROWS */}
               <div
                 className={cn(
                   "relative z-20 flex flex-col shrink-0",
                   isSpecialHolo
                     ? isCompact
-                      ? "pl-[7%] pr-[4.8%] pt-1.5"
-                      : "pl-[7%] pr-[4.8%] pt-2.5"
+                      ? "pl-[7%] pr-[4.8%] pt-1"
+                      : "pl-[7%] pr-[4.8%] pt-2"
                     : isCompact
-                    ? "pl-[26px] pr-4 pt-2"
-                    : "pl-[30px] pr-5 pt-3"
+                    ? "pl-[26px] pr-4 pt-1.5"
+                    : "pl-[30px] pr-5 pt-2.5"
                 )}
               >
                 {[
@@ -1571,7 +1681,13 @@ export function EsportCard({
                     key={row.label}
                     className={cn(
                       "flex items-baseline justify-between gap-2",
-                      isCompact && isSpecialHolo ? "py-1" : "py-1.5"
+                      isCompact && isSpecialHolo
+                        ? isVerified
+                          ? "py-[3px]"
+                          : "py-1"
+                        : isCompact && isVerified
+                        ? "py-1"
+                        : "py-1.5"
                     )}
                     style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
                   >
@@ -1616,20 +1732,20 @@ export function EsportCard({
               {/* BACK ZONE 3: UNCLIPPED PURE-WHITE QUIET-ZONE QR CODE */}
               <div
                 className={cn(
-                  "relative z-20 flex-1 flex flex-col items-center justify-center gap-1.5",
+                  "relative z-20 flex-1 flex flex-col items-center justify-center gap-1",
                   isSpecialHolo
                     ? isCompact
-                      ? "pl-[7%] pr-[4.8%] py-1.5"
-                      : "pl-[7%] pr-[4.8%] py-2.5"
+                      ? "pl-[7%] pr-[4.8%] py-1"
+                      : "pl-[7%] pr-[4.8%] py-2"
                     : isCompact
-                    ? "pl-[26px] pr-4 py-2"
-                    : "pl-[30px] pr-5 py-3"
+                    ? "pl-[26px] pr-4 py-1.5"
+                    : "pl-[30px] pr-5 py-2.5"
                 )}
               >
-                <div className="p-2 rounded-lg bg-white shadow-md">
+                <div className={cn("rounded-lg bg-white shadow-md", isCompact && isVerified ? "p-1.5" : "p-2")}>
                   <QRCodeSVG
                     value={publicUrl}
-                    size={isCompact ? 76 : 92}
+                    size={isCompact ? (isSpecialHolo && isVerified ? 66 : 74) : isVerified ? 88 : 92}
                     level="M"
                     bgColor="#FFFFFF"
                     fgColor="#0B0C10"

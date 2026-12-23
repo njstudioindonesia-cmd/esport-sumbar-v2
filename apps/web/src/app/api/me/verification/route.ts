@@ -1,10 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
 import {
   isValidUuid,
   checkSlidingRateLimit,
   extractClientIp,
 } from "@/lib/security/hardening";
+
+const VERIFIED_LOCK_MESSAGE =
+  "Profil ini sudah terverifikasi Emas. Anda tidak perlu mengajukan verifikasi ulang.";
+const PENDING_LOCK_MESSAGE =
+  "Pengajuan verifikasi untuk profil ini sedang ditinjau Admin. Mohon tunggu hasil keputusan terlebih dahulu.";
+
+function isUniqueVerificationViolation(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const record = err as { code?: string; message?: string; details?: string };
+  const code = String(record.code || "");
+  const text = `${record.message || ""} ${record.details || ""}`.toLowerCase();
+  return (
+    code === "23505" ||
+    text.includes("uq_verification_requests_one_active_per_profile") ||
+    text.includes("duplicate key")
+  );
+}
 
 
 export async function GET(request: NextRequest) {
@@ -211,11 +228,33 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
-    if (["submitted", "under_review", "verified"].includes(profile.verification_status || "")) {
-      return NextResponse.json(
-        { error: "Profil sudah terverifikasi atau sedang dalam antrean telaah." },
-        { status: 409 }
-      );
+    if (profile.verification_status === "verified") {
+      return NextResponse.json({ error: VERIFIED_LOCK_MESSAGE }, { status: 409 });
+    }
+    if (
+      profile.verification_status === "submitted" ||
+      profile.verification_status === "under_review"
+    ) {
+      return NextResponse.json({ error: PENDING_LOCK_MESSAGE }, { status: 409 });
+    }
+
+    // Kunci keras anti-duplikasi langsung terhadap public.verification_requests
+    const admin = createAdminClient();
+    const { data: activeRows } = await (admin.from("verification_requests") as any)
+      .select("id, status")
+      .eq("profile_id", profileId)
+      .in("status", ["submitted", "under_review"])
+      .limit(1);
+
+    if (Array.isArray(activeRows) && activeRows.length > 0) {
+      await (admin.from("profiles") as any)
+        .update({
+          verification_status: "submitted",
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", profileId);
+
+      return NextResponse.json({ error: PENDING_LOCK_MESSAGE }, { status: 409 });
     }
 
     const effectiveRegionId = profile.region_id || regionId;
@@ -235,6 +274,15 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (insertErr) {
+      if (isUniqueVerificationViolation(insertErr)) {
+        await (admin.from("profiles") as any)
+          .update({
+            verification_status: "submitted",
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", profileId);
+        return NextResponse.json({ error: PENDING_LOCK_MESSAGE }, { status: 409 });
+      }
       return NextResponse.json({ error: insertErr.message }, { status: 500 });
     }
 

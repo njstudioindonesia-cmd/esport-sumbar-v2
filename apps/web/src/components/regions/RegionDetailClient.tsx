@@ -142,7 +142,7 @@ export function RegionDetailClient({
       {/* BAND 1: OBSIDIAN REGION HERO + 8-ENTITY HAIRLINE STAT STRIP      */}
       {/* ================================================================ */}
       <section className="relative overflow-hidden bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-10 sm:py-14">
-        <EditorialBackdrop variant="topo" opacityClass="opacity-[0.16]" />
+        <EditorialBackdrop variant="topo" opacityClass="opacity-[0.20]" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
           {/* Breadcrumb */}
           <nav

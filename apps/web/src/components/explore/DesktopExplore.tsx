@@ -269,7 +269,7 @@ export function DesktopExplore() {
       {/* BAND 1: FULL-BLEED ARENA OBSIDIAN (#0B0C10) EDITORIAL MASTHEAD   */}
       {/* ================================================================ */}
       <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10">
-        <EditorialBackdrop variant="topo" opacityClass="opacity-[0.16]" />
+        <EditorialBackdrop variant="topo" opacityClass="opacity-[0.20]" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
             <div className="lg:col-span-8">

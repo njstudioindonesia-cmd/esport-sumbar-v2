@@ -69,7 +69,7 @@ export function DesktopRegionsView({ initialMapStats }: DesktopRegionsViewProps)
     <div className="w-full flex flex-col">
       {/* Band 1: Arena Obsidian Masthead + Authentic 19-Region Interactive Choropleth Map */}
       <section className="relative overflow-hidden bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-10 sm:py-14">
-        <EditorialBackdrop variant="topo" opacityClass="opacity-[0.16]" />
+        <EditorialBackdrop variant="topo" opacityClass="opacity-[0.20]" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 [&_p]:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
           <nav
             aria-label="Navigasi halaman"
