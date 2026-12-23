@@ -13,11 +13,14 @@ import {
   CheckCircle2,
   Sparkles,
   RefreshCw,
+  Unlock,
+  MailCheck,
 } from "lucide-react";
 import { DataTable, StatusBadge, Button, Input, Select, Dialog } from "@esport-sumbar/ui";
 import {
   getAdminUsersAction,
   deleteAdminUserAction,
+  unblockAdminUserAction,
   purgeStagingAccountsAction,
   type AdminUserItem,
 } from "@/app/actions/users";
@@ -28,10 +31,13 @@ const USERS_PER_PAGE = 25;
 export default function AdminUsersPage() {
   const [search, setSearch] = useState("");
   const [branch, setBranch] = useState("all");
+  const [viewMode, setViewMode] = useState<"active" | "blocked">("active");
   const [page, setPage] = useState(1);
   const [users, setUsers] = useState<AdminUserItem[]>([]);
+  const [blockedUsers, setBlockedUsers] = useState<AdminUserItem[]>([]);
   const [currentAdminId, setCurrentAdminId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [unblockingId, setUnblockingId] = useState<string | null>(null);
 
   // Deletion state
   const [targetToDelete, setTargetToDelete] = useState<AdminUserItem | null>(null);
@@ -48,12 +54,17 @@ export default function AdminUsersPage() {
   } | null>(null);
 
   const loadUsers = async (force = false) => {
-    const cacheKey = "admin:users:list";
+    const cacheKey = "admin:users:list:v2";
     const cached = !force
-      ? getAdminCache<{ users: AdminUserItem[]; currentAdminId: string | null }>(cacheKey)
+      ? getAdminCache<{
+          users: AdminUserItem[];
+          blockedUsers: AdminUserItem[];
+          currentAdminId: string | null;
+        }>(cacheKey)
       : null;
     if (cached) {
       setUsers(cached.users);
+      setBlockedUsers(cached.blockedUsers || []);
       if (cached.currentAdminId) setCurrentAdminId(cached.currentAdminId);
       setIsLoading(false);
     } else {
@@ -64,9 +75,11 @@ export default function AdminUsersPage() {
       const res = await getAdminUsersAction();
       if (res.success) {
         setUsers(res.users);
+        setBlockedUsers(res.blockedUsers || []);
         if (res.currentAdminId) setCurrentAdminId(res.currentAdminId);
         setAdminCache(cacheKey, {
           users: res.users,
+          blockedUsers: res.blockedUsers || [],
           currentAdminId: res.currentAdminId || null,
         });
       } else if (!cached) {
@@ -94,7 +107,7 @@ export default function AdminUsersPage() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, branch]);
+  }, [search, branch, viewMode]);
 
   const stagingAccounts = useMemo(() => {
     return users.filter(
@@ -106,7 +119,8 @@ export default function AdminUsersPage() {
   }, [users, currentAdminId]);
 
   const filteredUsers = useMemo(() => {
-    return users.filter((u) => {
+    const source = viewMode === "blocked" ? blockedUsers : users;
+    return source.filter((u) => {
       const q = search.toLowerCase();
       const matchSearch =
         u.displayName.toLowerCase().includes(q) ||
@@ -116,7 +130,30 @@ export default function AdminUsersPage() {
       const matchBranch = branch === "all" || u.branch === branch;
       return matchSearch && matchBranch;
     });
-  }, [users, search, branch]);
+  }, [users, blockedUsers, viewMode, search, branch]);
+
+  const handleUnblockUser = async (
+    item: AdminUserItem,
+    mode: "restore" | "release_email"
+  ) => {
+    setUnblockingId(item.accountId);
+    try {
+      const res = await unblockAdminUserAction(item.accountId, mode);
+      if (res.success) {
+        invalidateAdminCache("admin:users:");
+        invalidateAdminCache("admin:dashboard:");
+        setNotification({ type: "success", message: res.message });
+        await loadUsers(true);
+      } else {
+        setNotification({
+          type: "error",
+          message: res.message || res.error || "Gagal membuka blokiran akun.",
+        });
+      }
+    } finally {
+      setUnblockingId(null);
+    }
+  };
 
   const handleDeleteUser = async () => {
     if (!targetToDelete) return;
@@ -251,6 +288,34 @@ export default function AdminUsersPage() {
         const isProtected =
           item.role === "platform_admin" ||
           (Boolean(currentAdminId) && item.accountId === currentAdminId);
+
+        if (viewMode === "blocked") {
+          return (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={unblockingId === item.accountId}
+                onClick={() => handleUnblockUser(item, "release_email")}
+                className="px-2.5 py-1.5 rounded-lg bg-[#2BB673]/15 hover:bg-[#2BB673]/25 text-[#6EE7B7] border border-[#2BB673]/35 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                title="Bebaskan email agar pemain bisa daftar ulang"
+              >
+                <MailCheck className="w-3.5 h-3.5" />
+                <span>Bebaskan Email</span>
+              </button>
+              <button
+                type="button"
+                disabled={unblockingId === item.accountId}
+                onClick={() => handleUnblockUser(item, "restore")}
+                className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/35 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                title="Buka blokir dan aktifkan kembali akun lama"
+              >
+                <Unlock className="w-3.5 h-3.5" />
+                <span>Pulihkan</span>
+              </button>
+            </div>
+          );
+        }
+
         return (
           <div className="flex items-center gap-1.5">
             <Link
@@ -266,7 +331,7 @@ export default function AdminUsersPage() {
                 type="button"
                 onClick={() => setTargetToDelete(item)}
                 className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/20 hover:border-red-500/40 transition-colors"
-                title="Hapus Akun dari Supabase"
+                title="Hapus Akun & Bebaskan Email"
               >
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
@@ -366,6 +431,32 @@ export default function AdminUsersPage() {
             </div>
           </div>
         )}
+
+        {/* Active vs Blocked Tabs */}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setViewMode("active")}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              viewMode === "active"
+                ? "bg-[#D91147] text-white"
+                : "bg-[#14161D] border border-white/[0.08] text-white/70 hover:text-white"
+            }`}
+          >
+            Akun Aktif ({users.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("blocked")}
+            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+              viewMode === "blocked"
+                ? "bg-amber-500 text-[#0B0C10]"
+                : "bg-[#14161D] border border-white/[0.08] text-white/70 hover:text-white"
+            }`}
+          >
+            Terblokir / Nonaktif ({blockedUsers.length})
+          </button>
+        </div>
 
         {/* Search & Filter Controls */}
         <div className="flex flex-wrap items-center gap-3 bg-[#14161D] p-4 rounded-xl border border-white/[0.08]">
@@ -472,8 +563,8 @@ export default function AdminUsersPage() {
                 <span className="text-white/50">Peran:</span>
                 <span className="uppercase font-mono text-white/80">{targetToDelete.role}</span>
               </div>
-              <p className="text-[11px] text-red-300/80 mt-1">
-                ⚠️ Seluruh data profil atlet/organisasi, pengajuan verifikasi, prestasi, avatar, dan akun login Supabase Auth akan dihapus dan tidak dapat dipulihkan.
+              <p className="text-[11px] text-emerald-300/90 mt-1">
+                Data profil, pengajuan verifikasi, prestasi, dan avatar akan dihapus. Email pengguna otomatis dibebaskan (tidak terblokir) sehingga tetap bisa digunakan untuk mendaftar kembali.
               </p>
             </div>
           )}

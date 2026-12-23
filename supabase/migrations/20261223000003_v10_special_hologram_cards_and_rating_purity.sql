@@ -193,4 +193,38 @@ WHERE p.entity_type = 'player'
     WHERE pr.profile_id = p.id AND COALESCE(pr.matches_played, 0) > 0
   );
 
+-- 5. Perbaikan Trigger Audit Log agar penghapusan akun (ON DELETE SET NULL) berjalan mulus
+--    tanpa pernah memicu error P0001 atau memblokir email pemain, sambil tetap menjaga
+--    integritas append-only audit_logs (melarang DELETE atau ubah isi log).
+CREATE OR REPLACE FUNCTION public.prevent_audit_logs_tampering()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    RAISE EXCEPTION 'Audit Log bersifat append-only dan tidak dapat dihapus.';
+  END IF;
+
+  IF TG_OP = 'UPDATE' THEN
+    IF (NEW.id IS DISTINCT FROM OLD.id OR
+        NEW.occurred_at IS DISTINCT FROM OLD.occurred_at OR
+        NEW.action IS DISTINCT FROM OLD.action OR
+        NEW.target_type IS DISTINCT FROM OLD.target_type OR
+        NEW.target_id IS DISTINCT FROM OLD.target_id OR
+        NEW.metadata_jsonb IS DISTINCT FROM OLD.metadata_jsonb) THEN
+      RAISE EXCEPTION 'Audit Log bersifat append-only dan isinya tidak dapat dimanipulasi.';
+    END IF;
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_prevent_audit_tampering ON public.audit_logs;
+CREATE TRIGGER trg_prevent_audit_tampering
+  BEFORE UPDATE OR DELETE ON public.audit_logs
+  FOR EACH ROW
+  EXECUTE FUNCTION public.prevent_audit_logs_tampering();
+
 NOTIFY pgrst, 'reload schema';
