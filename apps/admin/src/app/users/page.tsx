@@ -17,6 +17,8 @@ import {
   MailCheck,
   ShieldAlert,
   Sparkles,
+  FileSpreadsheet,
+  FileText,
 } from "lucide-react";
 import { DataTable, StatusBadge, Button, Input, Select, Dialog } from "@esport-sumbar/ui";
 import {
@@ -25,13 +27,30 @@ import {
   banAdminUserAction,
   unblockAdminUserAction,
   purgeStagingAccountsAction,
+  exportAdminUsersDataAction,
   type AdminUserItem,
   type BanDurationPreset,
 } from "@/app/actions/users";
+import {
+  downloadUsersExcelWorkbook,
+  downloadUsersPdfReport,
+} from "@/lib/export-users";
 import { formatIsoToJakartaDisplay, getSpecialCardMeta } from "@esport-sumbar/domain";
 import { invalidateAdminCache } from "@/lib/cache/client-cache";
 
 const USERS_PER_PAGE = 25;
+
+const BRANCH_LABELS: Record<string, string> = {
+  all: "Semua Bidang",
+  player: "Pemain",
+  coach: "Pelatih",
+  team: "Tim",
+  community: "Komunitas",
+  venue: "Venue / Arena",
+  organizer: "Event Organizer (EO)",
+  campus: "Kampus",
+  school: "Sekolah",
+};
 
 export default function AdminUsersPage() {
   const [search, setSearch] = useState("");
@@ -62,6 +81,9 @@ export default function AdminUsersPage() {
   // Batch purge state
   const [isPurgeOpen, setIsPurgeOpen] = useState(false);
   const [isPurging, setIsPurging] = useState(false);
+
+  // Export Excel / PDF state
+  const [exportingFormat, setExportingFormat] = useState<"excel" | "pdf" | null>(null);
 
   // Alert/toast notification
   const [notification, setNotification] = useState<{
@@ -226,6 +248,66 @@ export default function AdminUsersPage() {
       setIsPurging(false);
     }
   };
+
+  const handleExportUsers = async (format: "excel" | "pdf") => {
+    if (exportingFormat !== null) return;
+    setExportingFormat(format);
+    setNotification(null);
+    try {
+      const res = await exportAdminUsersDataAction({
+        status: viewMode,
+        branch,
+        search: debouncedSearch,
+        format,
+      });
+
+      if (!res.success || !res.data) {
+        setNotification({
+          type: "error",
+          message: res.error || "Gagal menyiapkan data export pengguna.",
+        });
+        return;
+      }
+
+      if (res.data.rows.length === 0) {
+        setNotification({
+          type: "error",
+          message: "Tidak ada data pengguna yang sesuai dengan filter aktif untuk diekspor.",
+        });
+        return;
+      }
+
+      if (format === "excel") {
+        await downloadUsersExcelWorkbook(res.data);
+      } else {
+        await downloadUsersPdfReport(res.data);
+      }
+
+      const formatName = format === "excel" ? "Excel" : "PDF";
+      setNotification({
+        type: "success",
+        message: `Berhasil mengunduh ${formatName} (${res.data.rows.length.toLocaleString("id-ID")} data pengguna | ${res.data.summary.filterLabel}).`,
+      });
+    } catch (err: unknown) {
+      setNotification({
+        type: "error",
+        message:
+          err instanceof Error
+            ? `Gagal menghasilkan dokumen ${format.toUpperCase()}: ${err.message}`
+            : `Terjadi kesalahan saat mengekspor data ${format.toUpperCase()}.`,
+      });
+    } finally {
+      setExportingFormat(null);
+    }
+  };
+
+  const activeScopeSummary = [
+    viewMode === "blocked" ? "Akun Terblokir / Banned" : "Akun Aktif",
+    BRANCH_LABELS[branch] || branch,
+    debouncedSearch ? `Kata kunci: "${debouncedSearch}"` : null,
+  ]
+    .filter(Boolean)
+    .join(" | ");
 
   const COLUMNS = [
     {
@@ -441,11 +523,41 @@ export default function AdminUsersPage() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={() => handleExportUsers("excel")}
+                disabled={exportingFormat !== null}
+                className="min-h-[40px] px-3.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/35 text-emerald-300 hover:text-emerald-200 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
+                title={`Unduh Excel (.xlsx) khusus data pengguna sesuai filter aktif (${activeScopeSummary})`}
+              >
+                {exportingFormat === "excel" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                ) : (
+                  <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>{exportingFormat === "excel" ? "Menyiapkan Excel..." : "Export Excel (.xlsx)"}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleExportUsers("pdf")}
+                disabled={exportingFormat !== null}
+                className="min-h-[40px] px-3.5 rounded-xl bg-gradient-to-r from-[#D91147]/20 to-[#D8A93A]/20 hover:from-[#D91147]/30 hover:to-[#D8A93A]/30 border border-[#D8A93A]/45 text-[#F6D776] hover:text-white transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8A93A]"
+                title={`Unduh laporan PDF resmi khusus data pengguna sesuai filter aktif (${activeScopeSummary})`}
+              >
+                {exportingFormat === "pdf" ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" aria-hidden="true" />
+                ) : (
+                  <FileText className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                )}
+                <span>{exportingFormat === "pdf" ? "Menyiapkan PDF..." : "Export PDF"}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={loadUsers}
                 disabled={isLoading}
-                className="min-h-[38px] px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-white/80 hover:text-white transition-all disabled:opacity-50 inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+                className="min-h-[40px] px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-white/80 hover:text-white transition-all disabled:opacity-50 inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
               >
-                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-[#D8A93A]" : ""}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-[#D8A93A]" : ""}`} aria-hidden="true" />
                 <span>Segarkan</span>
               </button>
 
@@ -520,32 +632,38 @@ export default function AdminUsersPage() {
         </div>
 
         {/* Search & Filter Controls */}
-        <div className="flex flex-wrap items-center gap-3 bg-[#14161D] p-4 rounded-xl border border-white/[0.08]">
-          <div className="flex-1 min-w-[220px]">
-            <Input
-              placeholder="Cari nama, IGN, email, atau ESPORT ID (pencarian server-side)..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              leftIcon={<Search className="w-4 h-4" />}
-            />
+        <div className="flex flex-col gap-2.5 bg-[#14161D] p-4 rounded-xl border border-white/[0.08]">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex-1 min-w-[220px]">
+              <Input
+                placeholder="Cari nama, IGN, email, atau ESPORT ID (pencarian server-side)..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                leftIcon={<Search className="w-4 h-4" />}
+              />
+            </div>
+            <div className="w-48">
+              <Select
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+                options={[
+                  { value: "all", label: "Semua Bidang" },
+                  { value: "player", label: "Pemain" },
+                  { value: "coach", label: "Pelatih" },
+                  { value: "team", label: "Tim" },
+                  { value: "community", label: "Komunitas" },
+                  { value: "venue", label: "Venue" },
+                  { value: "organizer", label: "Event Organizer (EO)" },
+                  { value: "campus", label: "Kampus" },
+                  { value: "school", label: "Sekolah" },
+                ]}
+              />
+            </div>
           </div>
-          <div className="w-48">
-            <Select
-              value={branch}
-              onChange={(e) => setBranch(e.target.value)}
-              options={[
-                { value: "all", label: "Semua Bidang" },
-                { value: "player", label: "Pemain" },
-                { value: "coach", label: "Pelatih" },
-                { value: "team", label: "Tim" },
-                { value: "community", label: "Komunitas" },
-                { value: "venue", label: "Venue" },
-                { value: "organizer", label: "Event Organizer (EO)" },
-                { value: "campus", label: "Kampus" },
-                { value: "school", label: "Sekolah" },
-              ]}
-            />
-          </div>
+          <p className="text-[11px] text-[#9BA3C2]">
+            Cakupan export aktif (khusus data &amp; detail pengguna):{" "}
+            <span className="font-mono text-[#E2E8F0]">{activeScopeSummary}</span>
+          </p>
         </div>
 
         {/* Users Table (Server-Side Paginated for Unlimited Scale) */}

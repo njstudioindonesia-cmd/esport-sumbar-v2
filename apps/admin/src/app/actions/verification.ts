@@ -1,6 +1,5 @@
 "use server";
 
-import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
@@ -11,6 +10,7 @@ import {
   type SpecialCardType,
 } from "@esport-sumbar/domain";
 import { isValidUuid, sanitizeSafeUrl } from "@/lib/security/hardening";
+import { sendAdminInAppNotification } from "@/lib/in-app-notify";
 
 export interface VerificationReviewInput {
   requestId: string;
@@ -286,9 +286,12 @@ export async function transitionVerificationAction(
     let targetRegionId: string | null = null;
     let currentRarity: string | null = null;
     let targetEntityType: string | null = null;
+    let targetDisplayName = "Profil Anda";
     const { data: profData } = await adminDb
       .from("profiles")
-      .select("id, account_id, entity_type, region_id, verification_status, rarity_tier")
+      .select(
+        "id, account_id, entity_type, region_id, verification_status, rarity_tier, display_name, ign, esport_id"
+      )
       .eq("id", targetProfileId)
       .maybeSingle();
 
@@ -297,6 +300,7 @@ export async function transitionVerificationAction(
       targetRegionId = profData.region_id;
       currentRarity = profData.rarity_tier;
       targetEntityType = profData.entity_type;
+      targetDisplayName = profData.ign || profData.display_name || "Profil Anda";
     }
 
     // 2. Integritas Admin (Bagian 11.2): Admin dilarang memverifikasi atau mengubah status akun miliknya sendiri
@@ -402,6 +406,61 @@ export async function transitionVerificationAction(
       });
     } catch (auditErr) {
       console.warn("Audit log warning:", auditErr);
+    }
+
+    // 5. Kirim Notifikasi In-App Real-Time ke Pemilik Akun
+    if (targetAccountId) {
+      const cleanNote = (input.reason || input.notes || "").trim();
+      let notifType = "verification_approved";
+      let notifTitle = "Verifikasi Profil Disetujui!";
+      let notifBody = `Selamat! Profil ${targetDisplayName}${
+        generatedBadgeNo ? ` (${generatedBadgeNo})` : ""
+      } telah resmi terverifikasi oleh Admin ESPORT SUMBAR.`;
+      let actionUrl = `/me/card?profile=${targetProfileId}`;
+
+      if (input.newStatus === "revision_requested") {
+        notifType = "verification_revision";
+        notifTitle = "Perbaikan Berkas Verifikasi Diperlukan";
+        notifBody = `Pengajuan verifikasi untuk ${targetDisplayName} memerlukan revisi: ${
+          cleanNote || "Harap periksa kelengkapan berkas bukti Anda."
+        }`;
+        actionUrl = "/me/verification";
+      } else if (input.newStatus === "rejected") {
+        notifType = "verification_rejected";
+        notifTitle = "Pengajuan Verifikasi Ditolak";
+        notifBody = `Pengajuan verifikasi untuk ${targetDisplayName} belum dapat disetujui Admin. Alasan: ${
+          cleanNote || "Berkas belum memenuhi syarat verifikasi."
+        }`;
+        actionUrl = "/me/verification";
+      } else if (input.newStatus === "suspended") {
+        notifType = "verification_suspended";
+        notifTitle = "Status Profil Ditangguhkan Admin";
+        notifBody = `Profil ${targetDisplayName} ditangguhkan sementara oleh Admin ESPORT SUMBAR. Alasan: ${
+          cleanNote || "Evaluasi moderasi platform."
+        }`;
+        actionUrl = "/me/verification";
+      }
+
+      await sendAdminInAppNotification(adminDb, {
+        accountId: targetAccountId,
+        type: notifType,
+        title: notifTitle,
+        body: notifBody,
+        actionUrl,
+        metadata: {
+          profileId: targetProfileId,
+          entityType: targetEntityType,
+          decision: input.newStatus,
+          badgeNo: generatedBadgeNo,
+          reason: cleanNote || null,
+        },
+      });
+    }
+
+    try {
+      await triggerTagRevalidation({ tags: ["profiles", "cards", "directory"] });
+    } catch {
+      // Best-effort cross-app revalidation
     }
 
     revalidatePath("/verification");
@@ -668,31 +727,19 @@ export async function decideOrganizationApprovalAction(
           ? `Profil ${prof.display_name} (${prof.esport_id}) telah disetujui administrator. ${approvedNextStep}`
           : `Pengajuan organisasi ${prof.display_name} ditolak dengan catatan: ${cleanNotes}`;
 
-      try {
-        await adminDb.from("notifications_queue").insert({
-          id: crypto.randomUUID(),
-          account_id: prof.account_id,
-          type: decision === "approved" ? "organization_approved" : "organization_rejected",
-          payload_jsonb: {
-            channel: "in_app",
-            title: notifTitle,
-            body: notifBody,
-            actionUrl,
-            is_read: false,
-            metadata: {
-              profileId,
-              entityType: prof.entity_type,
-              decision,
-              notes: cleanNotes || null,
-            },
-          },
-          status: "sent",
-          sent_at: now,
-          created_at: now,
-        } as any);
-      } catch (notifErr) {
-        console.warn("Organization approval notification notice:", notifErr);
-      }
+      await sendAdminInAppNotification(adminDb, {
+        accountId: prof.account_id,
+        type: decision === "approved" ? "organization_approved" : "organization_rejected",
+        title: notifTitle,
+        body: notifBody,
+        actionUrl,
+        metadata: {
+          profileId,
+          entityType: prof.entity_type,
+          decision,
+          notes: cleanNotes || null,
+        },
+      });
     }
 
     try {

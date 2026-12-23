@@ -99,6 +99,24 @@ export async function POST(request: NextRequest) {
           revalidatePath("/leaderboard");
           revalidatePath("/me/organizer");
           revalidatePath("/me/organizer/tournaments/new");
+        } else if (cleanTag === "games" || cleanTag === "catalog") {
+          revalidatePath("/");
+          revalidatePath("/games");
+          revalidatePath("/games/[slug]", "page");
+          revalidatePath("/explore");
+          revalidatePath("/leaderboard");
+          revalidatePath("/tournaments");
+          revalidatePath("/onboarding");
+          revalidatePath("/me/edit");
+          revalidatePath("/me/organizer/tournaments/new");
+          revalidatePath("/players");
+          revalidatePath("/teams");
+          revalidatePath("/coaches");
+          revalidatePath("/communities");
+          revalidatePath("/venues");
+          revalidatePath("/campuses");
+          revalidatePath("/schools");
+          directoryCache.invalidateAll();
         }
       }
     }

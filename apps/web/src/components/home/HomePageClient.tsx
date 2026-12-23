@@ -18,7 +18,7 @@ import {
   InstagramEditorialPreviewCard,
   getNewsMediaBadgeLabel,
 } from "@/components/news/SocialNewsEmbed";
-import { OFFICIAL_GAMES } from "@/data/games";
+import { useActiveGames, type GameInfo } from "@/hooks/useActiveGames";
 import { createClient } from "@/lib/supabase/client";
 import {
   TOURNAMENT_TIER_CONFIG,
@@ -58,6 +58,7 @@ interface HomePageClientProps {
   initialMyProfile?: UnifiedProfileDetail | null;
   tournaments?: TournamentSummary[];
   topRatedPlayers?: LeaderboardEntry[];
+  games?: GameInfo[];
 }
 
 interface JourneyStepSpec {
@@ -344,7 +345,9 @@ export function HomePageClient({
   initialMyProfile,
   tournaments = [],
   topRatedPlayers = [],
+  games,
 }: HomePageClientProps) {
+  const { games: activeGames } = useActiveGames(games);
   const [activeStepIdx, setActiveStepIdx] = useState(0);
   const [activeRoleId, setActiveRoleId] = useState<string>("player");
   const [selectedGame, setSelectedGame] = useState<string>("all");
@@ -551,10 +554,28 @@ export function HomePageClient({
 
   const filteredCards = useMemo(() => {
     if (selectedGame === "all") return mappedCards;
-    return mappedCards.filter((item) =>
-      item.card.data.game.toLowerCase().includes(selectedGame.toLowerCase())
+    const selLower = selectedGame.toLowerCase();
+    const matchedGame = activeGames.find(
+      (g) =>
+        g.name.toLowerCase() === selLower ||
+        g.id.toLowerCase() === selLower ||
+        g.slug.toLowerCase() === selLower ||
+        g.shortName.toLowerCase() === selLower
     );
-  }, [mappedCards, selectedGame]);
+    return mappedCards.filter((item) => {
+      if (matchedGame && item.profile.mainGameId === matchedGame.id) return true;
+      const cardGameLower = item.card.data.game.toLowerCase();
+      const cardShortLower = (item.card.data.gameShort || "").toLowerCase();
+      if (matchedGame) {
+        return (
+          cardGameLower === matchedGame.name.toLowerCase() ||
+          cardGameLower.includes(matchedGame.name.toLowerCase()) ||
+          cardShortLower === matchedGame.shortName.toLowerCase()
+        );
+      }
+      return cardGameLower.includes(selLower);
+    });
+  }, [mappedCards, selectedGame, activeGames]);
 
   // 2-Card Hero Monolith Stage: prioritize real DB profiles, gracefully complement with tier preview
   const heroCards = useMemo(() => {
@@ -1428,7 +1449,7 @@ export function HomePageClient({
                     />
                   )}
                 </button>
-                {OFFICIAL_GAMES.slice(0, 7).map((g) => {
+                {activeGames.map((g) => {
                   const active = selectedGame === g.name;
                   return (
                     <button

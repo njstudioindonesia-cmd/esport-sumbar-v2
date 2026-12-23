@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 import { isValidUuid } from "@/lib/security/hardening";
+import { sendAdminInAppNotification } from "@/lib/in-app-notify";
 import {
   ESBR_CONSTANTS,
   getSpecialCardMeta,
@@ -12,6 +13,28 @@ import {
   triggerTagRevalidation,
   type SpecialCardType,
 } from "@esport-sumbar/domain";
+
+const ALL_CARD_ENTITIES = [
+  "player",
+  "team",
+  "coach",
+  "organizer",
+  "community",
+  "venue",
+  "campus",
+  "school",
+] as const;
+
+const ENTITY_LABEL_MAP: Record<string, string> = {
+  player: "Atlet",
+  team: "Tim",
+  coach: "Pelatih",
+  organizer: "Event Organizer",
+  community: "Komunitas",
+  venue: "Venue",
+  campus: "Kampus",
+  school: "Sekolah",
+};
 
 export interface SpecialCardCandidateItem {
   id: string;
@@ -36,50 +59,137 @@ export interface SpecialCardCandidateItem {
   specialCardGrantedAt: string | null;
 }
 
-export async function listSpecialCardCandidatesAction(): Promise<{
+function createEmptyEntityCounts(): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const entity of ALL_CARD_ENTITIES) {
+    counts[entity] = 0;
+  }
+  return counts;
+}
+
+function sanitizePostgrestSearch(raw: string): string {
+  return raw
+    .replace(/[%,()*'"\\]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
+}
+
+export async function listSpecialCardCandidatesAction(params?: {
+  search?: string;
+  entityType?: string;
+}): Promise<{
   success: boolean;
   items: SpecialCardCandidateItem[];
+  countsByEntity: Record<string, number>;
+  totalCount: number;
+  grantedCount: number;
   migrationRequired: boolean;
   error?: string;
 }> {
   const guard = await requirePlatformAdmin();
   if (!guard.ok) {
-    return { success: false, items: [], migrationRequired: false, error: guard.error };
+    return {
+      success: false,
+      items: [],
+      countsByEntity: createEmptyEntityCounts(),
+      totalCount: 0,
+      grantedCount: 0,
+      migrationRequired: false,
+      error: guard.error,
+    };
   }
 
   try {
     const admin = createAdminClient() as any;
     let migrationRequired = false;
 
-    let profRes = await admin
+    const rawEntity = (params?.entityType || "all").trim().toLowerCase();
+    const isSpecificEntity = (ALL_CARD_ENTITIES as readonly string[]).includes(rawEntity);
+    const isGrantedFilter = rawEntity === "granted";
+    const safeSearch = sanitizePostgrestSearch(params?.search || "");
+
+    // 1. Exact counts across ALL 8 card-holding entity types (no 300-row blind spot)
+    let countRes = await admin
       .from("profiles")
-      .select(
-        "id, account_id, entity_type, esport_id, slug, display_name, ign, role_name, avatar_url, verification_status, rarity_tier, special_card_type, special_card_label, special_card_granted_at, regions(name, code), games(name, short_name)"
-      )
+      .select("entity_type, special_card_type")
       .eq("is_demo", false)
-      .order("created_at", { ascending: false })
-      .limit(300);
+      .in("entity_type", [...ALL_CARD_ENTITIES]);
 
     if (
+      countRes.error &&
+      (countRes.error.code === "42703" ||
+        String(countRes.error.message || "").toLowerCase().includes("special_card_type"))
+    ) {
+      migrationRequired = true;
+      countRes = await admin
+        .from("profiles")
+        .select("entity_type")
+        .eq("is_demo", false)
+        .in("entity_type", [...ALL_CARD_ENTITIES]);
+    }
+
+    const countsByEntity = createEmptyEntityCounts();
+    let totalCount = 0;
+    let grantedCount = 0;
+
+    for (const row of countRes.data || []) {
+      const et = String(row.entity_type || "");
+      if (et in countsByEntity) {
+        countsByEntity[et] += 1;
+        totalCount += 1;
+      }
+      if (!migrationRequired && isValidSpecialCardType(row.special_card_type)) {
+        grantedCount += 1;
+      }
+    }
+
+    // 2. Fetch candidate list with server-side search & entity filtering
+    const buildQuery = (includeSpecialColumns: boolean) => {
+      const columns = includeSpecialColumns
+        ? "id, account_id, entity_type, esport_id, slug, display_name, ign, role_name, avatar_url, verification_status, rarity_tier, special_card_type, special_card_label, special_card_granted_at, regions(name, code), games(name, short_name)"
+        : "id, account_id, entity_type, esport_id, slug, display_name, ign, role_name, avatar_url, verification_status, rarity_tier, regions(name, code), games(name, short_name)";
+
+      let q = admin
+        .from("profiles")
+        .select(columns)
+        .eq("is_demo", false)
+        .in("entity_type", [...ALL_CARD_ENTITIES]);
+
+      if (isSpecificEntity) {
+        q = q.eq("entity_type", rawEntity);
+      } else if (isGrantedFilter && includeSpecialColumns) {
+        q = q.not("special_card_type", "is", null);
+      }
+
+      if (safeSearch) {
+        q = q.or(
+          `display_name.ilike.%${safeSearch}%,ign.ilike.%${safeSearch}%,esport_id.ilike.%${safeSearch}%`
+        );
+      }
+
+      return q.order("created_at", { ascending: false }).limit(safeSearch ? 250 : 1000);
+    };
+
+    let profRes = await buildQuery(!migrationRequired);
+
+    if (
+      !migrationRequired &&
       profRes.error &&
       (profRes.error.code === "42703" ||
         String(profRes.error.message || "").toLowerCase().includes("special_card_type"))
     ) {
       migrationRequired = true;
-      profRes = await admin
-        .from("profiles")
-        .select(
-          "id, account_id, entity_type, esport_id, slug, display_name, ign, role_name, avatar_url, verification_status, rarity_tier, regions(name, code), games(name, short_name)"
-        )
-        .eq("is_demo", false)
-        .order("created_at", { ascending: false })
-        .limit(300);
+      profRes = await buildQuery(false);
     }
 
     if (profRes.error) {
       return {
         success: false,
         items: [],
+        countsByEntity,
+        totalCount,
+        grantedCount,
         migrationRequired,
         error: profRes.error.message,
       };
@@ -89,11 +199,13 @@ export async function listSpecialCardCandidatesAction(): Promise<{
     const ids = rows.map((r) => r.id).filter(Boolean);
     const ratingMap = new Map<string, { ovr: number; matchesPlayed: number }>();
 
-    if (ids.length > 0) {
+    // Chunk profile_ratings lookup in batches of 200 to prevent URL length limits
+    for (let i = 0; i < ids.length; i += 200) {
+      const chunk = ids.slice(i, i + 200);
       const { data: ratings } = await admin
         .from("profile_ratings")
         .select("profile_id, ovr, matches_played")
-        .in("profile_id", ids);
+        .in("profile_id", chunk);
 
       for (const rt of ratings || []) {
         ratingMap.set(rt.profile_id, {
@@ -127,7 +239,7 @@ export async function listSpecialCardCandidatesAction(): Promise<{
         avatarUrl: r.avatar_url || null,
         regionName: r.regions?.name || "Sumatera Barat",
         regionCode: r.regions?.code || "SB",
-        gameName: r.games?.name || "Esport",
+        gameName: r.games?.name || "Multi-Game",
         gameShort: r.games?.short_name || "ESP",
         verificationStatus: r.verification_status || "unverified",
         rarityTier: isZeroMatchPlayer ? "rookie" : r.rarity_tier || "rookie",
@@ -139,13 +251,23 @@ export async function listSpecialCardCandidatesAction(): Promise<{
       };
     });
 
-    return { success: true, items, migrationRequired };
+    return {
+      success: true,
+      items,
+      countsByEntity,
+      totalCount,
+      grantedCount,
+      migrationRequired,
+    };
   } catch (err: any) {
     return {
       success: false,
       items: [],
+      countsByEntity: createEmptyEntityCounts(),
+      totalCount: 0,
+      grantedCount: 0,
       migrationRequired: false,
-      error: err?.message || "Gagal memuat daftar pengguna untuk kartu khusus.",
+      error: err?.message || "Gagal memuat daftar pemilik kartu untuk border khusus.",
     };
   }
 }
@@ -228,6 +350,7 @@ export async function assignSpecialCardAction(input: {
 
     const cardMeta = input.specialCardType ? getSpecialCardMeta(input.specialCardType) : null;
     const targetName = targetProfile.ign || targetProfile.display_name || "Pengguna";
+    const entityLabel = ENTITY_LABEL_MAP[targetProfile.entity_type] || "Ekosistem";
 
     // Audit log
     await admin.from("audit_logs").insert({
@@ -238,50 +361,41 @@ export async function assignSpecialCardAction(input: {
       target_id: input.profileId,
       new_status: input.specialCardType || "standard",
       reason: cardMeta
-        ? `Admin memberikan Kartu Khusus ${cardMeta.name} (${cardMeta.kastaLabel}) kepada ${targetName}`
-        : `Admin mencabut Kartu Khusus dari ${targetName} (kembali ke kartu standar)`,
+        ? `Admin memberikan Kartu Khusus ${cardMeta.name} (${cardMeta.kastaLabel}) kepada ${entityLabel} ${targetName}`
+        : `Admin mencabut Kartu Khusus dari ${entityLabel} ${targetName} (kembali ke kartu standar)`,
       metadata_jsonb: {
+        entityType: targetProfile.entity_type,
         specialCardType: input.specialCardType,
         specialCardLabel: cleanLabel,
         kastaRank: cardMeta?.kastaRank ?? null,
       },
     });
 
-    // In-app notification to the recipient account
+    // Live in-app notification to the recipient account across ALL 8 entities
     if (targetProfile.account_id) {
-      try {
-        const notifTitle = cardMeta
-          ? `Selamat! Anda Dianugerahi Kartu Khusus ${cardMeta.name}`
-          : "Status Kartu Khusus Diperbarui";
-        const notifBody = cardMeta
-          ? `Admin ESPORT SUMBAR telah menganugerahkan kartu hologram eksklusif ${cardMeta.name} (${cardMeta.kastaLabel})${
-              cleanLabel ? ` dengan label "${cleanLabel}"` : ""
-            } untuk profil ${targetName}. Buka Kartu Digital Anda untuk melihat tampilan hologram barunya.`
-          : `Kartu profil ${targetName} telah dikembalikan ke edisi standar Marawa Monolith oleh Admin ESPORT SUMBAR.`;
+      const notifTitle = cardMeta
+        ? `Selamat! Kartu Khusus ${cardMeta.name} Dianugerahkan`
+        : "Status Border Kartu Khusus Diperbarui";
+      const notifBody = cardMeta
+        ? `Admin ESPORT SUMBAR telah menganugerahkan border hologram eksklusif ${cardMeta.name} (${cardMeta.kastaLabel})${
+            cleanLabel ? ` dengan label "${cleanLabel}"` : ""
+          } untuk kartu ${entityLabel} ${targetName}. Buka Kartu Digital Anda sekarang untuk melihat tampilan hologram barunya.`
+        : `Kartu ${entityLabel} ${targetName} telah dikembalikan ke edisi standar Marawa Monolith oleh Admin ESPORT SUMBAR.`;
 
-        await admin.from("notifications_queue").insert({
-          id: crypto.randomUUID(),
-          account_id: targetProfile.account_id,
-          type: cardMeta ? "special_card_granted" : "special_card_revoked",
-          payload_jsonb: {
-            channel: "in_app",
-            title: notifTitle,
-            body: notifBody,
-            actionUrl: `/me/card?profile=${targetProfile.id}`,
-            is_read: false,
-            metadata: {
-              profileId: targetProfile.id,
-              specialCardType: input.specialCardType,
-              specialCardLabel: cleanLabel,
-            },
-          },
-          status: "sent",
-          sent_at: nowIso,
-          created_at: nowIso,
-        });
-      } catch (notifErr) {
-        console.warn("Special card notification notice:", notifErr);
-      }
+      await sendAdminInAppNotification(admin, {
+        accountId: targetProfile.account_id,
+        type: cardMeta ? "special_card_granted" : "special_card_revoked",
+        title: notifTitle,
+        body: notifBody,
+        actionUrl: `/me/card?profile=${targetProfile.id}`,
+        metadata: {
+          profileId: targetProfile.id,
+          entityType: targetProfile.entity_type,
+          specialCardType: input.specialCardType,
+          specialCardLabel: cleanLabel,
+          kastaRank: cardMeta?.kastaRank ?? null,
+        },
+      });
     }
 
     try {
@@ -296,8 +410,8 @@ export async function assignSpecialCardAction(input: {
     return {
       success: true,
       message: cardMeta
-        ? `Kartu Khusus ${cardMeta.name} (${cardMeta.kastaLabel}) berhasil diberikan kepada ${targetName}!`
-        : `Kartu Khusus pada ${targetName} berhasil dicabut ke kartu standar.`,
+        ? `Kartu Khusus ${cardMeta.name} (${cardMeta.kastaLabel}) berhasil diberikan kepada ${entityLabel} ${targetName}!`
+        : `Kartu Khusus pada ${entityLabel} ${targetName} berhasil dicabut ke kartu standar.`,
     };
   } catch (err: any) {
     return {

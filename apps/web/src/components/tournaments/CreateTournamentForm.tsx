@@ -22,7 +22,7 @@ import {
   Lock,
   RefreshCw,
 } from "lucide-react";
-import { OFFICIAL_GAMES } from "@/data/games";
+import { useActiveGames } from "@/hooks/useActiveGames";
 import { REGIONS_DETAIL } from "@/data/regions";
 import {
   TOURNAMENT_TIER_CONFIG,
@@ -53,6 +53,7 @@ export function CreateTournamentForm({
 }: CreateTournamentFormProps) {
   const router = useRouter();
   const bannerInputRef = useRef<HTMLInputElement>(null);
+  const { games: activeGames } = useActiveGames();
 
   const [liveProfiles, setLiveProfiles] = useState<OrganizerFormProfile[]>(organizerProfiles);
   const [checkingApproval, setCheckingApproval] = useState(false);
@@ -121,8 +122,14 @@ export function CreateTournamentForm({
   const [bannerStatus, setBannerStatus] = useState<{ type: "ok" | "err"; text: string } | null>(
     null
   );
-  const [gameId, setGameId] = useState(OFFICIAL_GAMES[0]?.id || "mlbb");
+  const [gameId, setGameId] = useState(() => activeGames[0]?.id || "game-mlbb");
   const [mode, setMode] = useState<TournamentMode>("online");
+
+  useEffect(() => {
+    if (activeGames.length > 0 && !activeGames.some((g) => g.id === gameId)) {
+      setGameId(activeGames[0].id);
+    }
+  }, [activeGames, gameId]);
   const [regionId, setRegionId] = useState("reg-pdg");
   const [venueName, setVenueName] = useState("");
 
@@ -421,9 +428,9 @@ export function CreateTournamentForm({
               required
               className="w-full h-11 px-3.5 rounded-xl bg-[#070A12] border border-white/15 text-xs text-white outline-none focus:border-[#D8A93A]"
             >
-              {OFFICIAL_GAMES.map((g) => (
+              {activeGames.map((g) => (
                 <option key={g.id} value={g.id}>
-                  {g.name}
+                  {g.name} ({g.shortName})
                 </option>
               ))}
             </select>

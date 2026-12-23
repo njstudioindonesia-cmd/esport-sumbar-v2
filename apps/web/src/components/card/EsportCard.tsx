@@ -412,13 +412,28 @@ function shortenGameCode(game?: string): string {
   if (g.includes("free fire") || g === "ff") return "FF";
   if (g.includes("valorant")) return "VAL";
   if (g.includes("honor of kings") || g === "hok") return "HOK";
+  if (g.includes("wild rift") || g === "wr") return "WR";
+  if (g.includes("counter-strike") || g.includes("counter strike") || g === "cs2") return "CS2";
   if (g.includes("efootball")) return "EFB";
   if (g.includes("fc ") || g.includes("fifa")) return "FC25";
   if (g.includes("dota")) return "DOTA2";
+  if (g.includes("pokemon") || g.includes("pokémon")) return "UNITE";
   if (g.includes("tekken")) return "TKN8";
   if (g.includes("call of duty") || g.includes("cod")) return "CODM";
   if (g.includes("point blank")) return "PB";
   return game.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 5) || "ESP";
+}
+
+function resolveCardGameCode(gameShort?: string | null, game?: string): string {
+  const trimmed = gameShort?.trim();
+  if (trimmed) {
+    const upper = trimmed.toUpperCase();
+    if (upper.length <= 6 && !/\s/.test(upper)) {
+      return upper;
+    }
+    return shortenGameCode(trimmed);
+  }
+  return shortenGameCode(game);
 }
 
 function BagonjongCrest({
@@ -670,7 +685,7 @@ export function EsportCard({
   // Pure match-based OVR (Aturan Kemurnian Rating V10: NEVER inferred from rarity or special card)
   const ovrValue = data.rating?.ovr ?? ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR;
   const roleCode = shortenRoleCode(data.role, type);
-  const gameCode = shortenGameCode(data.game);
+  const gameCode = resolveCardGameCode(data.gameShort, data.game);
   const regionCode = (data.region?.code || "SB").toUpperCase().slice(0, 6);
 
   const statItems = isCompetitive
@@ -1300,7 +1315,7 @@ export function EsportCard({
                   </span>
 
                   <span
-                    className={`font-mono font-bold uppercase tracking-wide mt-1 leading-none ${
+                    className={`font-mono font-bold uppercase tracking-wide mt-1 leading-none max-w-full truncate ${
                       isCompact ? "text-[9.5px]" : "text-[10.5px]"
                     } text-[#F7F6F2]`}
                   >

@@ -60,6 +60,7 @@ export interface UnifiedCardData {
     code: string;
   };
   game: string; // Main game / Division game / Specialization game
+  gameShort?: string | null; // Live short_name from public.games (e.g. TF, MLBB, CS2)
 
   // Player / Coach specific
   ign?: string;

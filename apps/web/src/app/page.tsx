@@ -18,6 +18,8 @@ import { getContentBlocks } from "@/lib/services/cms";
 import { getActiveAdsByPlacement, getActiveSponsorLogos } from "@/lib/services/ads";
 import { listPublicTournaments } from "@/lib/services/tournaments";
 import { getLiveRatingLeaderboard } from "@/lib/services/ratings";
+import { getGamesCatalog } from "@/lib/services/games";
+import { OFFICIAL_GAMES } from "@/data/games";
 import { safeAsync } from "@/lib/resilience/safe-async";
 import { HomePageClient, type HomeAuthViewer } from "@/components/home/HomePageClient";
 import { createClient } from "@/lib/supabase/server";
@@ -141,6 +143,7 @@ export default async function HomePage() {
     authViewer,
     tournaments,
     topRatedPlayers,
+    activeGames,
   ] = await Promise.all([
     safeAsync(() => getPlatformStats(), FALLBACK_STATS, "Home.stats", 5000),
     safeAsync<Record<string, RegionMapStat>>(() => getRegionMapStats(), {}, "Home.mapStats", 5000),
@@ -173,6 +176,7 @@ export default async function HomePage() {
       "Home.leaderboard",
       5000
     ),
+    safeAsync(() => getGamesCatalog(), OFFICIAL_GAMES, "Home.games", 4000),
   ]);
 
   const heroBlock = homeBlocks.find((b) => b.slot === "hero") || null;
@@ -191,6 +195,7 @@ export default async function HomePage() {
       initialMyProfile={authViewer.primaryProfile}
       tournaments={tournaments}
       topRatedPlayers={topRatedPlayers}
+      games={activeGames}
     />
   );
 }

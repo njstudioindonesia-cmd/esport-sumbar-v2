@@ -27,27 +27,86 @@ export interface RelationActionResult {
 
 async function createInAppNotification(
   admin: ReturnType<typeof createAdminClient>,
-  accountId: string | null | undefined,
-  title: string,
-  body: string,
-  actionUrl: string
+  params: {
+    accountId: string | null | undefined;
+    type: string;
+    title: string;
+    body: string;
+    actionUrl: string;
+    metadata?: Record<string, unknown>;
+  }
 ) {
-  if (!accountId) return;
+  if (!params.accountId) return;
   try {
-    await (admin as any).from("notifications_queue").insert({
-      account_id: accountId,
-      type: "relation",
-      title,
-      body,
-      action_url: actionUrl,
+    const { error: notifErr } = await (admin as any).from("notifications_queue").insert({
+      account_id: params.accountId,
+      type: params.type,
       status: "sent",
-      is_read: false,
-      payload_jsonb: { title, body, actionUrl },
+      sent_at: new Date().toISOString(),
+      payload_jsonb: {
+        channel: "in_app",
+        title: params.title,
+        body: params.body,
+        actionUrl: params.actionUrl,
+        is_read: false,
+        metadata: params.metadata || {},
+      },
     });
-  } catch {
-    // Non-blocking bila tabel/kolom notifikasi berbeda skema
+    if (notifErr) {
+      console.warn("[notify] notifications_queue insert error:", notifErr.message);
+    }
+  } catch (err: any) {
+    console.warn("[notify] notifications_queue insert exception:", err?.message || err);
   }
 }
+
+const FALLBACK_ORGANIZER_DB_RULES = [
+  {
+    source_entity_type: "organizer",
+    target_entity_type: "venue",
+    relation_type: "kerja_sama",
+    requires_approval: true,
+    max_active_limit: 20,
+    target_max_active_limit: null,
+    game_match_required: false,
+  },
+  {
+    source_entity_type: "organizer",
+    target_entity_type: "community",
+    relation_type: "kerja_sama",
+    requires_approval: true,
+    max_active_limit: 20,
+    target_max_active_limit: null,
+    game_match_required: false,
+  },
+  {
+    source_entity_type: "organizer",
+    target_entity_type: "team",
+    relation_type: "kerja_sama",
+    requires_approval: true,
+    max_active_limit: 30,
+    target_max_active_limit: null,
+    game_match_required: false,
+  },
+  {
+    source_entity_type: "organizer",
+    target_entity_type: "campus",
+    relation_type: "kerja_sama",
+    requires_approval: true,
+    max_active_limit: 15,
+    target_max_active_limit: null,
+    game_match_required: false,
+  },
+  {
+    source_entity_type: "organizer",
+    target_entity_type: "school",
+    relation_type: "kerja_sama",
+    requires_approval: true,
+    max_active_limit: 15,
+    target_max_active_limit: null,
+    game_match_required: false,
+  },
+];
 
 function revalidateRelationPaths(
   src?: { entity_type?: string; slug?: string } | null,
@@ -166,10 +225,31 @@ export async function requestRelationAction(
           .maybeSingle()
       : { data: null };
 
+    const fallbackForwardRule = !forwardRule
+      ? FALLBACK_ORGANIZER_DB_RULES.find(
+          (r) =>
+            r.source_entity_type === actingProfile.entity_type &&
+            r.target_entity_type === counterpartyProfile.entity_type &&
+            r.relation_type === input.relationType
+        ) || null
+      : null;
+
+    const fallbackReverseRule = !reverseRule
+      ? FALLBACK_ORGANIZER_DB_RULES.find(
+          (r) =>
+            r.source_entity_type === counterpartyProfile.entity_type &&
+            r.target_entity_type === actingProfile.entity_type &&
+            r.relation_type === input.relationType
+        ) || null
+      : null;
+
+    const effectiveForward = forwardRule || fallbackForwardRule;
+    const effectiveReverse = reverseRule || fallbackReverseRule;
+
     const matchedRule =
-      input.mode === "invite" && reverseRule
-        ? reverseRule
-        : forwardRule || reverseRule;
+      input.mode === "invite" && effectiveReverse
+        ? effectiveReverse
+        : effectiveForward || effectiveReverse;
 
     if (!matchedRule) {
       return {
@@ -178,12 +258,20 @@ export async function requestRelationAction(
       };
     }
 
-    const isReverseInvite = matchedRule === reverseRule;
+    const isReverseInvite = Boolean(effectiveReverse && matchedRule === effectiveReverse);
     const canonicalSource = isReverseInvite ? counterpartyProfile : actingProfile;
     const canonicalTarget = isReverseInvite ? actingProfile : counterpartyProfile;
 
-    // 4. Validasi kecocokan cabang game (Player/Coach <-> Tim)
-    if (matchedRule.game_match_required) {
+    // 4. Validasi kecocokan cabang game (player/coach <-> team mendukung klub multi-divisi)
+    const isMultiDivisionTeamRelation =
+      (canonicalSource.entity_type === "player" &&
+        canonicalTarget.entity_type === "team" &&
+        input.relationType === "anggota") ||
+      (canonicalSource.entity_type === "coach" &&
+        canonicalTarget.entity_type === "team" &&
+        input.relationType === "pelatih");
+
+    if (matchedRule.game_match_required && !isMultiDivisionTeamRelation) {
       if (
         !canonicalSource.main_game_id ||
         !canonicalTarget.main_game_id ||
@@ -331,13 +419,20 @@ export async function requestRelationAction(
       },
     });
 
-    await createInAppNotification(
-      admin,
-      counterpartyProfile.account_id,
-      `${verbText} Ekosistem Baru`,
-      `${actingProfile.display_name} mengirim ${verbText.toLowerCase()} "${input.relationType.replace(/_/g, " ")}" untuk ${counterpartyProfile.display_name}.`,
-      "/me/ecosystem"
-    );
+    await createInAppNotification(admin, {
+      accountId: counterpartyProfile.account_id,
+      type: isReverseInvite ? "relation_invited" : "relation_requested",
+      title: `${verbText} Ekosistem Baru`,
+      body: `${actingProfile.display_name} mengirim ${verbText.toLowerCase()} "${input.relationType.replace(/_/g, " ")}" untuk ${counterpartyProfile.display_name}.`,
+      actionUrl: "/me/ecosystem",
+      metadata: {
+        relationId: inserted.id,
+        relationType: input.relationType,
+        actingProfileId: actingProfile.id,
+        targetProfileId: counterpartyProfile.id,
+        mode: isReverseInvite ? "invite" : "request",
+      },
+    });
 
     revalidateRelationPaths(canonicalSource, canonicalTarget);
 
@@ -442,13 +537,18 @@ export async function respondRelationAction(
         metadata_jsonb: { relation_id: relationId },
       });
 
-      await createInAppNotification(
-        admin,
-        initiatorProfile?.account_id,
-        "Koneksi Ekosistem Ditolak",
-        `${responderProfile?.display_name} menolak permintaan "${relation.relation_type.replace(/_/g, " ")}".`,
-        "/me/ecosystem"
-      );
+      await createInAppNotification(admin, {
+        accountId: initiatorProfile?.account_id,
+        type: "relation_rejected",
+        title: "Koneksi Ekosistem Ditolak",
+        body: `${responderProfile?.display_name} menolak permintaan "${relation.relation_type.replace(/_/g, " ")}".`,
+        actionUrl: "/me/ecosystem",
+        metadata: {
+          relationId,
+          relationType: relation.relation_type,
+          responderProfileId,
+        },
+      });
 
       revalidateRelationPaths(src, tgt);
       return { success: true, message: "Permohonan telah ditolak." };
@@ -591,13 +691,18 @@ export async function respondRelationAction(
       },
     });
 
-    await createInAppNotification(
-      admin,
-      initiatorProfile?.account_id,
-      "Koneksi Ekosistem Disetujui",
-      `${responderProfile?.display_name} menyetujui koneksi "${relation.relation_type.replace(/_/g, " ")}". Profil & Kartu Anda kini saling terhubung.`,
-      `/${responderProfile?.entity_type}/${responderProfile?.slug}`
-    );
+    await createInAppNotification(admin, {
+      accountId: initiatorProfile?.account_id,
+      type: "relation_approved",
+      title: "Koneksi Ekosistem Disetujui",
+      body: `${responderProfile?.display_name} menyetujui koneksi "${relation.relation_type.replace(/_/g, " ")}". Profil dan Kartu Anda kini saling terhubung.`,
+      actionUrl: "/me/ecosystem",
+      metadata: {
+        relationId,
+        relationType: relation.relation_type,
+        responderProfileId,
+      },
+    });
 
     revalidateRelationPaths(src, tgt);
 
@@ -678,9 +783,33 @@ export async function endRelationAction(
       metadata_jsonb: { relation_id: relationId },
     });
 
-    revalidateRelationPaths(relation.source as any, relation.target as any);
     const srcEntity = relation.source as any;
     const tgtEntity = relation.target as any;
+
+    // Tentukan pihak lawan untuk dikirimi notifikasi pemutusan relasi
+    let actorEntity = srcEntity;
+    let otherEntity = tgtEntity;
+    if (tgtRole && !srcRole) {
+      actorEntity = tgtEntity;
+      otherEntity = srcEntity;
+    } else if (srcRole && tgtRole && tgtEntity?.account_id === userId && srcEntity?.account_id !== userId) {
+      actorEntity = tgtEntity;
+      otherEntity = srcEntity;
+    }
+
+    await createInAppNotification(admin, {
+      accountId: otherEntity?.account_id,
+      type: "relation_ended",
+      title: "Koneksi Ekosistem Diakhiri",
+      body: `${actorEntity?.display_name || "Pihak terkait"} mengakhiri koneksi "${relation.relation_type.replace(/_/g, " ")}" dengan ${otherEntity?.display_name || "profil Anda"}.`,
+      actionUrl: "/me/ecosystem",
+      metadata: {
+        relationId,
+        relationType: relation.relation_type,
+      },
+    });
+
+    revalidateRelationPaths(srcEntity, tgtEntity);
     if (srcEntity?.entity_type === "team") {
       await recalculateTeamRating(relation.source_profile_id);
     }
@@ -721,8 +850,8 @@ export async function cancelRelationAction(relationId: string): Promise<Relation
       .from("entity_relations")
       .select(`
         id, status, relation_type, source_profile_id, target_profile_id, metadata_jsonb,
-        source:profiles!entity_relations_source_profile_id_fkey(entity_type, slug),
-        target:profiles!entity_relations_target_profile_id_fkey(entity_type, slug)
+        source:profiles!entity_relations_source_profile_id_fkey(id, account_id, display_name, entity_type, slug),
+        target:profiles!entity_relations_target_profile_id_fkey(id, account_id, display_name, entity_type, slug)
       `)
       .eq("id", relationId)
       .single();
@@ -749,9 +878,24 @@ export async function cancelRelationAction(relationId: string): Promise<Relation
       .update({ status: "cancelled", updated_at: new Date().toISOString() })
       .eq("id", relationId);
 
-    revalidateRelationPaths(relation.source as any, relation.target as any);
     const srcEntity = relation.source as any;
     const tgtEntity = relation.target as any;
+    const initiatorProfile = initiatorId === relation.source_profile_id ? srcEntity : tgtEntity;
+    const counterpartyProfile = initiatorId === relation.source_profile_id ? tgtEntity : srcEntity;
+
+    await createInAppNotification(admin, {
+      accountId: counterpartyProfile?.account_id,
+      type: "relation_cancelled",
+      title: "Pengajuan Koneksi Dibatalkan",
+      body: `${initiatorProfile?.display_name || "Pengirim"} membatalkan pengajuan "${relation.relation_type.replace(/_/g, " ")}" kepada ${counterpartyProfile?.display_name || "profil Anda"}.`,
+      actionUrl: "/me/ecosystem",
+      metadata: {
+        relationId,
+        relationType: relation.relation_type,
+      },
+    });
+
+    revalidateRelationPaths(srcEntity, tgtEntity);
     if (srcEntity?.entity_type === "team") {
       await recalculateTeamRating(relation.source_profile_id);
     }

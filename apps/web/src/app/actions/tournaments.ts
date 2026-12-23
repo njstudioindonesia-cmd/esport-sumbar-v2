@@ -107,6 +107,46 @@ async function verifyOrganizerAuthority(accountId: string, organizerProfileId: s
   return { allowed: true, orgProfile };
 }
 
+interface InAppNotificationInput {
+  accountId: string | null | undefined;
+  type: string;
+  title: string;
+  body: string;
+  actionUrl: string;
+  metadata?: Record<string, unknown>;
+}
+
+async function sendInAppNotifications(admin: any, items: InAppNotificationInput[]) {
+  const nowIso = new Date().toISOString();
+  const rows = items
+    .filter((item) => Boolean(item.accountId))
+    .map((item) => ({
+      account_id: item.accountId,
+      type: item.type,
+      status: "sent",
+      sent_at: nowIso,
+      payload_jsonb: {
+        channel: "in_app",
+        title: item.title,
+        body: item.body,
+        actionUrl: item.actionUrl,
+        is_read: false,
+        metadata: item.metadata || {},
+      },
+    }));
+
+  if (rows.length === 0) return;
+
+  try {
+    const { error: notifErr } = await admin.from("notifications_queue").insert(rows);
+    if (notifErr) {
+      console.warn("[notify] notifications_queue insert error:", notifErr.message);
+    }
+  } catch (err: any) {
+    console.warn("[notify] notifications_queue insert exception:", err?.message || err);
+  }
+}
+
 async function revalidateProfilePaths(admin: any, profileIds: string[]) {
   const uniqueIds = Array.from(new Set(profileIds.filter((id) => isValidUuid(id))));
   if (uniqueIds.length === 0) return;
@@ -571,6 +611,66 @@ export async function registerForTournamentAction(input: {
       return { success: false, error: error.message || "Gagal memproses pendaftaran." };
     }
 
+    // Kirim notifikasi ke EO penyelenggara + seluruh pemain/pelatih roster (selain pengirim)
+    const notificationsToSend: InAppNotificationInput[] = [];
+    const { data: eoProfile } = await admin
+      .from("profiles")
+      .select("account_id")
+      .eq("id", tourn.organizer_profile_id)
+      .maybeSingle();
+
+    if (eoProfile?.account_id) {
+      notificationsToSend.push({
+        accountId: eoProfile.account_id,
+        type: "tournament_registered",
+        title: "Pendaftar Turnamen Baru",
+        body: `${participant.display_name} mendaftar ke turnamen "${tourn.title}".`,
+        actionUrl: `/me/organizer/tournaments/${tourn.id}`,
+        metadata: {
+          tournamentId: tourn.id,
+          tournamentSlug: tourn.slug,
+          participantProfileId: participant.id,
+          participantName: participant.display_name,
+        },
+      });
+    }
+
+    const memberProfileIds = Array.from(
+      new Set([
+        ...finalRoster,
+        ...finalSubs,
+        ...(finalCoachId ? [finalCoachId] : []),
+      ])
+    ).filter((pid) => isValidUuid(pid));
+
+    if (memberProfileIds.length > 0) {
+      const { data: memberProfiles } = await admin
+        .from("profiles")
+        .select("id, account_id")
+        .in("id", memberProfileIds);
+
+      const notifiedMemberAccounts = new Set<string>();
+      for (const mp of memberProfiles || []) {
+        const accId = mp?.account_id as string | null;
+        if (!accId || accId === auth.user.id || notifiedMemberAccounts.has(accId)) continue;
+        notifiedMemberAccounts.add(accId);
+        notificationsToSend.push({
+          accountId: accId,
+          type: "tournament_registered",
+          title: "Terdaftar dalam Roster Turnamen",
+          body: `Anda didaftarkan bersama ${participant.display_name} untuk mengikuti turnamen "${tourn.title}".`,
+          actionUrl: `/tournaments/${tourn.slug}`,
+          metadata: {
+            tournamentId: tourn.id,
+            tournamentSlug: tourn.slug,
+            participantProfileId: participant.id,
+          },
+        });
+      }
+    }
+
+    await sendInAppNotifications(admin, notificationsToSend);
+
     revalidatePath(`/tournaments/${tourn.slug}`);
     revalidatePath("/tournaments");
     return {
@@ -598,13 +698,20 @@ export async function updateRegistrationStatusAction(
     const admin = createAdminClient() as any;
     const { data: tourn } = await admin
       .from("tournaments")
-      .select("id, slug, organizer_profile_id")
+      .select("id, slug, title, organizer_profile_id")
       .eq("id", tournamentId)
       .maybeSingle();
 
     if (!tourn) return { success: false, error: "Turnamen tidak ditemukan." };
     const check = await verifyOrganizerAuthority(auth.user.id, tourn.organizer_profile_id);
     if (!check.allowed) return { success: false, error: check.error };
+
+    const { data: regRow } = await admin
+      .from("tournament_registrations")
+      .select("id, participant_profile_id, registered_by_account_id")
+      .eq("id", registrationId)
+      .eq("tournament_id", tournamentId)
+      .maybeSingle();
 
     const { error } = await admin
       .from("tournament_registrations")
@@ -613,6 +720,62 @@ export async function updateRegistrationStatusAction(
       .eq("tournament_id", tournamentId);
 
     if (error) return { success: false, error: error.message };
+
+    if (regRow) {
+      const targetAccountIds = new Set<string>();
+      if (regRow.registered_by_account_id) {
+        targetAccountIds.add(String(regRow.registered_by_account_id));
+      }
+      if (regRow.participant_profile_id) {
+        const { data: pRow } = await admin
+          .from("profiles")
+          .select("account_id")
+          .eq("id", regRow.participant_profile_id)
+          .maybeSingle();
+        if (pRow?.account_id) {
+          targetAccountIds.add(String(pRow.account_id));
+        }
+      }
+
+      const statusCopy: Record<
+        "approved" | "rejected" | "checked_in" | "disqualified",
+        { title: string; body: string }
+      > = {
+        approved: {
+          title: "Pendaftaran Turnamen Disetujui",
+          body: `Pendaftaran Anda pada turnamen "${tourn.title}" telah disetujui panitia.`,
+        },
+        rejected: {
+          title: "Pendaftaran Turnamen Ditolak",
+          body: `Pendaftaran Anda pada turnamen "${tourn.title}" tidak disetujui panitia.`,
+        },
+        checked_in: {
+          title: "Check-In Turnamen Terkonfirmasi",
+          body: `Status Check-In Anda pada turnamen "${tourn.title}" telah dikonfirmasi panitia.`,
+        },
+        disqualified: {
+          title: "Status Diskualifikasi Turnamen",
+          body: `Kepesertaan Anda pada turnamen "${tourn.title}" ditandai diskualifikasi oleh panitia.`,
+        },
+      };
+
+      const copy = statusCopy[status];
+      await sendInAppNotifications(
+        admin,
+        Array.from(targetAccountIds).map((accId) => ({
+          accountId: accId,
+          type: "tournament_registration_updated",
+          title: copy.title,
+          body: copy.body,
+          actionUrl: `/tournaments/${tourn.slug}`,
+          metadata: {
+            tournamentId: tourn.id,
+            registrationId,
+            status,
+          },
+        }))
+      );
+    }
 
     revalidatePath(`/tournaments/${tourn.slug}`);
     revalidatePath(`/me/organizer/tournaments/${tourn.id}`);
@@ -1084,6 +1247,40 @@ export async function submitMatchResultAction(input: {
       return { success: false, error: matchUpdateErr.message || "Gagal memperbarui status match." };
     }
 
+    // Notifikasi hasil pertandingan dan pembaruan Rating ESBR kepada seluruh peserta terkait
+    const matchProfileIds = Array.from(involvedProfileIds).filter((pid) => isValidUuid(pid));
+    if (matchProfileIds.length > 0) {
+      const { data: involvedProfiles } = await admin
+        .from("profiles")
+        .select("id, account_id")
+        .in("id", matchProfileIds);
+
+      const notifiedAccounts = new Set<string>();
+      const matchNotifs: InAppNotificationInput[] = [];
+      for (const p of involvedProfiles || []) {
+        const accId = p?.account_id as string | null;
+        if (!accId || notifiedAccounts.has(accId)) continue;
+        notifiedAccounts.add(accId);
+        matchNotifs.push({
+          accountId: accId,
+          type: isOfficiallyRated ? "rating_updated" : "tournament_result",
+          title: isOfficiallyRated
+            ? "Hasil Match & Rating ESBR Diperbarui"
+            : "Hasil Pertandingan Turnamen Tercatat",
+          body: isOfficiallyRated
+            ? `Hasil ${match.round_name || "pertandingan"} pada "${tourn.title}" telah diproses. Rating OVR dan peringkat ESBR Anda telah diperbarui.`
+            : `Hasil ${match.round_name || "pertandingan"} pada "${tourn.title}" telah disimpan oleh panitia.`,
+          actionUrl: isOfficiallyRated ? "/leaderboard" : `/tournaments/${tourn.slug}`,
+          metadata: {
+            tournamentId: tourn.id,
+            matchId: match.id,
+            isOfficiallyRated,
+          },
+        });
+      }
+      await sendInAppNotifications(admin, matchNotifs);
+    }
+
     // Revalidate leaderboard, tournament, and all participant profile pages
     revalidatePath(`/tournaments/${tourn.slug}`);
     revalidatePath(`/me/organizer/tournaments/${tourn.id}`);
@@ -1231,6 +1428,7 @@ export async function finalizeTournamentPodiumAction(input: {
       playerProfileIds: string[];
     }> = [];
     const involvedProfileIds = new Set<string>();
+    const profilePlacementMap = new Map<string, number>();
 
     for (const p of podiumRegIds) {
       const reg = regs.find((r: any) => r.id === p.id);
@@ -1249,9 +1447,17 @@ export async function finalizeTournamentPodiumAction(input: {
           ? reg.roster_player_ids
           : [];
 
-      players.forEach((pid) => involvedProfileIds.add(pid));
-      involvedProfileIds.add(reg.participant_profile_id);
-      if (reg.coach_profile_id) involvedProfileIds.add(reg.coach_profile_id);
+      const recordPlacement = (pid: string) => {
+        involvedProfileIds.add(pid);
+        const existing = profilePlacementMap.get(pid);
+        if (!existing || p.placement < existing) {
+          profilePlacementMap.set(pid, p.placement);
+        }
+      };
+
+      players.forEach(recordPlacement);
+      recordPlacement(reg.participant_profile_id);
+      if (reg.coach_profile_id) recordPlacement(reg.coach_profile_id);
 
       placementsForRating.push({
         placement: p.placement,
@@ -1292,6 +1498,58 @@ export async function finalizeTournamentPodiumAction(input: {
       .eq("id", tourn.id);
 
     await recalculateOrganizerReputation(tourn.organizer_profile_id);
+
+    // Notifikasi hasil podium & bonus Rating ESBR ke peserta pemenang dan MVP
+    const podiumProfileIds = Array.from(involvedProfileIds).filter((pid) => isValidUuid(pid));
+    if (podiumProfileIds.length > 0) {
+      const { data: podiumProfiles } = await admin
+        .from("profiles")
+        .select("id, account_id")
+        .in("id", podiumProfileIds);
+
+      const accountResultMap = new Map<string, { placement?: number; isMvp: boolean }>();
+      for (const p of podiumProfiles || []) {
+        const accId = p?.account_id as string | null;
+        if (!accId) continue;
+        const placement = profilePlacementMap.get(p.id);
+        const isMvp = safeMvpProfileId === p.id;
+        const prev = accountResultMap.get(accId);
+        accountResultMap.set(accId, {
+          placement:
+            placement && (!prev?.placement || placement < prev.placement)
+              ? placement
+              : prev?.placement,
+          isMvp: Boolean(prev?.isMvp || isMvp),
+        });
+      }
+
+      const podiumNotifs: InAppNotificationInput[] = Array.from(accountResultMap.entries()).map(
+        ([accId, info]) => {
+          const rankText = info.placement ? `Juara ${info.placement}` : "Podium Resmi";
+          const mvpSuffix = info.isMvp ? " Anda juga terpilih sebagai MVP Turnamen." : "";
+          const ratingSuffix = isOfficiallyRated
+            ? " Bonus Rating ESBR resmi telah diterapkan ke profil Anda."
+            : "";
+          return {
+            accountId: accId,
+            type: isOfficiallyRated ? "rating_updated" : "tournament_result",
+            title: isOfficiallyRated
+              ? "Podium Turnamen & Bonus ESBR Resmi"
+              : "Hasil Podium Turnamen Resmi",
+            body: `Selamat! Anda meraih ${rankText} pada turnamen "${tourn.title}".${mvpSuffix}${ratingSuffix}`,
+            actionUrl: `/tournaments/${tourn.slug}`,
+            metadata: {
+              tournamentId: tourn.id,
+              placement: info.placement || null,
+              isMvp: info.isMvp,
+              isOfficiallyRated,
+            },
+          };
+        }
+      );
+
+      await sendInAppNotifications(admin, podiumNotifs);
+    }
 
     revalidatePath("/tournaments");
     revalidatePath(`/tournaments/${tourn.slug}`);

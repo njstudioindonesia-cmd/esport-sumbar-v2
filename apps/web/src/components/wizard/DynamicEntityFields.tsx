@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import type { EntityType } from "@/lib/supabase/database.types";
 import { OFFICIAL_GAMES } from "@/data/games";
+import type { GameInfo } from "@/hooks/useActiveGames";
 import {
   Lock,
   Globe,
@@ -13,12 +14,22 @@ import {
   Info,
 } from "lucide-react";
 
+const FALLBACK_ROLES = [
+  "Captain / IGL",
+  "Carry / Striker",
+  "Support / Flex",
+  "All-Rounder",
+];
+
+const FALLBACK_RANKS = ["Rookie", "Intermediate", "Pro / Top Tier"];
+
 interface DynamicEntityFieldsProps {
   entityType: EntityType;
   attributes: Record<string, any>;
   onChange: (key: string, value: any) => void;
   bio: string;
   onBioChange: (bio: string) => void;
+  games?: GameInfo[];
   tone?: "light" | "dark";
 }
 
@@ -86,10 +97,13 @@ export function DynamicEntityFields({
   onChange,
   bio,
   onBioChange,
+  games,
   tone = "dark",
 }: DynamicEntityFieldsProps) {
   const [gpsLoading, setGpsLoading] = useState(false);
   const isLight = tone === "light";
+  const liveGames = games && games.length > 0 ? games : OFFICIAL_GAMES;
+  const defaultGame = liveGames[0] || OFFICIAL_GAMES[0];
 
   const labelCls = isLight
     ? "text-[11px] font-mono font-semibold uppercase tracking-wider text-[#4E5260]"
@@ -202,21 +216,25 @@ export function DynamicEntityFields({
                 <FieldBadge required={true} visibility="PB" isLight={isLight} />
               </div>
               <select
-                value={attributes.game_id || OFFICIAL_GAMES[0].id}
+                value={attributes.game_id || defaultGame.id}
                 onChange={(e) => {
                   const newGameId = e.target.value;
                   onChange("game_id", newGameId);
-                  const targetGame = OFFICIAL_GAMES.find((g) => g.id === newGameId);
-                  if (targetGame && targetGame.roles.length > 0) {
-                    onChange("role", targetGame.roles[0]);
-                  }
-                  if (targetGame && targetGame.ranks && targetGame.ranks.length > 0) {
-                    onChange("current_rank", targetGame.ranks[0]);
-                  }
+                  const targetGame = liveGames.find((g) => g.id === newGameId);
+                  const nextRoles =
+                    targetGame?.roles && targetGame.roles.length > 0
+                      ? targetGame.roles
+                      : FALLBACK_ROLES;
+                  const nextRanks =
+                    targetGame?.ranks && targetGame.ranks.length > 0
+                      ? targetGame.ranks
+                      : FALLBACK_RANKS;
+                  onChange("role", nextRoles[0]);
+                  onChange("current_rank", nextRanks[0]);
                 }}
                 className={selectCls}
               >
-                {OFFICIAL_GAMES.map((game) => (
+                {liveGames.map((game) => (
                   <option key={game.id} value={game.id} className={optionCls}>
                     {game.name} ({game.shortName})
                   </option>
@@ -231,9 +249,10 @@ export function DynamicEntityFields({
               </div>
               {(() => {
                 const curGame =
-                  OFFICIAL_GAMES.find((g) => g.id === (attributes.game_id || OFFICIAL_GAMES[0].id)) ||
-                  OFFICIAL_GAMES[0];
-                const availableRoles = curGame.roles;
+                  liveGames.find((g) => g.id === (attributes.game_id || defaultGame.id)) ||
+                  defaultGame;
+                const availableRoles =
+                  curGame.roles && curGame.roles.length > 0 ? curGame.roles : FALLBACK_ROLES;
                 return (
                   <select
                     value={attributes.role || availableRoles[0] || ""}
@@ -260,33 +279,22 @@ export function DynamicEntityFields({
               </div>
               {(() => {
                 const curGame =
-                  OFFICIAL_GAMES.find((g) => g.id === (attributes.game_id || OFFICIAL_GAMES[0].id)) ||
-                  OFFICIAL_GAMES[0];
-                const availableRanks = curGame.ranks || [];
-                if (availableRanks.length > 0) {
-                  return (
-                    <select
-                      value={attributes.current_rank || availableRanks[0]}
-                      onChange={(e) => onChange("current_rank", e.target.value)}
-                      className={selectCls}
-                    >
-                      {availableRanks.map((rk) => (
-                        <option key={rk} value={rk} className={optionCls}>
-                          {rk}
-                        </option>
-                      ))}
-                    </select>
-                  );
-                }
+                  liveGames.find((g) => g.id === (attributes.game_id || defaultGame.id)) ||
+                  defaultGame;
+                const availableRanks =
+                  curGame.ranks && curGame.ranks.length > 0 ? curGame.ranks : FALLBACK_RANKS;
                 return (
-                  <input
-                    type="text"
-                    value={attributes.current_rank || ""}
+                  <select
+                    value={attributes.current_rank || availableRanks[0]}
                     onChange={(e) => onChange("current_rank", e.target.value)}
-                    placeholder="mis. Grandmaster"
-                    maxLength={40}
-                    className={inputCls}
-                  />
+                    className={selectCls}
+                  >
+                    {availableRanks.map((rk) => (
+                      <option key={rk} value={rk} className={optionCls}>
+                        {rk}
+                      </option>
+                    ))}
+                  </select>
                 );
               })()}
             </div>
@@ -593,7 +601,7 @@ export function DynamicEntityFields({
               <FieldBadge required={true} visibility="PB" isLight={isLight} />
             </div>
             <div className="flex flex-wrap gap-2">
-              {OFFICIAL_GAMES.map((game) => {
+              {liveGames.map((game) => {
                 const isSelected = ((attributes.game_specialization as string[]) || []).includes(
                   game.id
                 );
@@ -674,13 +682,13 @@ export function DynamicEntityFields({
                 value={
                   attributes.game_division ||
                   (attributes.game_id
-                    ? OFFICIAL_GAMES.find((g) => g.id === attributes.game_id)?.name
+                    ? liveGames.find((g) => g.id === attributes.game_id)?.name
                     : undefined) ||
-                  OFFICIAL_GAMES[0].name
+                  defaultGame.name
                 }
                 onChange={(e) => {
                   const selectedVal = e.target.value;
-                  const targetGame = OFFICIAL_GAMES.find(
+                  const targetGame = liveGames.find(
                     (g) => g.name === selectedVal || g.id === selectedVal
                   );
                   onChange("game_division", targetGame ? targetGame.name : selectedVal);
@@ -690,7 +698,7 @@ export function DynamicEntityFields({
                 }}
                 className={selectCls}
               >
-                {OFFICIAL_GAMES.map((game) => (
+                {liveGames.map((game) => (
                   <option key={game.id} value={game.name} className={optionCls}>
                     {game.name}
                   </option>
@@ -800,19 +808,19 @@ export function DynamicEntityFields({
                 value={
                   attributes.primary_game ||
                   (attributes.game_id
-                    ? OFFICIAL_GAMES.find((g) => g.id === attributes.game_id)?.name
+                    ? liveGames.find((g) => g.id === attributes.game_id)?.name
                     : undefined) ||
                   (Array.isArray(attributes.game_focus) && attributes.game_focus.length > 0
-                    ? OFFICIAL_GAMES.find(
+                    ? liveGames.find(
                         (g) =>
                           g.id === attributes.game_focus[0] || g.name === attributes.game_focus[0]
                       )?.name || attributes.game_focus[0]
                     : undefined) ||
-                  OFFICIAL_GAMES[0].name
+                  defaultGame.name
                 }
                 onChange={(e) => {
                   const selectedVal = e.target.value;
-                  const targetGame = OFFICIAL_GAMES.find(
+                  const targetGame = liveGames.find(
                     (g) => g.name === selectedVal || g.id === selectedVal
                   );
                   const gameName = targetGame ? targetGame.name : selectedVal;
@@ -823,7 +831,7 @@ export function DynamicEntityFields({
                 }}
                 className={selectCls}
               >
-                {OFFICIAL_GAMES.map((game) => (
+                {liveGames.map((game) => (
                   <option key={game.id} value={game.name} className={optionCls}>
                     {game.name}
                   </option>
@@ -1181,20 +1189,20 @@ export function DynamicEntityFields({
                 value={
                   attributes.primary_game ||
                   (attributes.game_id
-                    ? OFFICIAL_GAMES.find((g) => g.id === attributes.game_id)?.name
+                    ? liveGames.find((g) => g.id === attributes.game_id)?.name
                     : undefined) ||
                   (Array.isArray(attributes.coached_games) && attributes.coached_games.length > 0
-                    ? OFFICIAL_GAMES.find(
+                    ? liveGames.find(
                         (g) =>
                           g.id === attributes.coached_games[0] ||
                           g.name === attributes.coached_games[0]
                       )?.name || attributes.coached_games[0]
                     : undefined) ||
-                  OFFICIAL_GAMES[0].name
+                  defaultGame.name
                 }
                 onChange={(e) => {
                   const selectedVal = e.target.value;
-                  const targetGame = OFFICIAL_GAMES.find(
+                  const targetGame = liveGames.find(
                     (g) => g.name === selectedVal || g.id === selectedVal
                   );
                   const gameName = targetGame ? targetGame.name : selectedVal;
@@ -1205,7 +1213,7 @@ export function DynamicEntityFields({
                 }}
                 className={selectCls}
               >
-                {OFFICIAL_GAMES.map((game) => (
+                {liveGames.map((game) => (
                   <option key={game.id} value={game.name} className={optionCls}>
                     {game.name}
                   </option>
@@ -1307,20 +1315,20 @@ export function DynamicEntityFields({
                 value={
                   attributes.primary_game ||
                   (attributes.game_id
-                    ? OFFICIAL_GAMES.find((g) => g.id === attributes.game_id)?.name
+                    ? liveGames.find((g) => g.id === attributes.game_id)?.name
                     : undefined) ||
                   (Array.isArray(attributes.coached_games) && attributes.coached_games.length > 0
-                    ? OFFICIAL_GAMES.find(
+                    ? liveGames.find(
                         (g) =>
                           g.id === attributes.coached_games[0] ||
                           g.name === attributes.coached_games[0]
                       )?.name || attributes.coached_games[0]
                     : undefined) ||
-                  OFFICIAL_GAMES[0].name
+                  defaultGame.name
                 }
                 onChange={(e) => {
                   const selectedVal = e.target.value;
-                  const targetGame = OFFICIAL_GAMES.find(
+                  const targetGame = liveGames.find(
                     (g) => g.name === selectedVal || g.id === selectedVal
                   );
                   const gameName = targetGame ? targetGame.name : selectedVal;
@@ -1331,7 +1339,7 @@ export function DynamicEntityFields({
                 }}
                 className={selectCls}
               >
-                {OFFICIAL_GAMES.map((game) => (
+                {liveGames.map((game) => (
                   <option key={game.id} value={game.name} className={optionCls}>
                     {game.name}
                   </option>
@@ -1493,7 +1501,7 @@ export function DynamicEntityFields({
                 <option value="multi" className={optionCls}>
                   Multi-Game (Semua Cabang)
                 </option>
-                {OFFICIAL_GAMES.map((g) => (
+                {liveGames.map((g) => (
                   <option key={g.id} value={g.id} className={optionCls}>
                     {g.name}
                   </option>

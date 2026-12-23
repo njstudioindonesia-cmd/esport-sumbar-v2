@@ -15,7 +15,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { TOURNAMENT_TIER_CONFIG } from "@esport-sumbar/domain";
-import { OFFICIAL_GAMES } from "@/data/games";
+import { useActiveGames } from "@/hooks/useActiveGames";
 import type { TournamentSummary } from "@/lib/services/tournaments";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
 
@@ -60,6 +60,7 @@ export function TournamentsHubClient({
   tournaments,
   hasOrganizerProfile,
 }: TournamentsHubClientProps) {
+  const { games: activeGames } = useActiveGames();
   const [search, setSearch] = useState("");
   const [gameFilter, setGameFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -228,7 +229,7 @@ export function TournamentsHubClient({
                   className="w-full lg:w-auto min-h-[42px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] focus:border-[#D91147]"
                 >
                   <option value="all">Semua Cabang Game</option>
-                  {OFFICIAL_GAMES.map((g) => (
+                  {activeGames.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.name}
                     </option>

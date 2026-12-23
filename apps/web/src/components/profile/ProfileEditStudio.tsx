@@ -27,7 +27,7 @@ import {
 import { uploadProfileMediaAction } from "@/app/actions/profile-media";
 import { updateProfileAction, type ProfileSocialLinksInput } from "@/app/actions/profile";
 import { compressImageFileForUpload } from "@/lib/media/client-image";
-import { OFFICIAL_GAMES } from "@/data/games";
+import { useActiveGames, type GameInfo } from "@/hooks/useActiveGames";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { EsportCard } from "@/components/card/EsportCard";
@@ -101,13 +101,16 @@ export interface ProfileEditStudioInitialData {
 interface ProfileEditStudioProps {
   managedProfiles: ManagedProfileSummary[];
   initialProfile: ProfileEditStudioInitialData;
+  initialGames?: GameInfo[];
 }
 
 export function ProfileEditStudio({
   managedProfiles,
   initialProfile,
+  initialGames,
 }: ProfileEditStudioProps) {
   const router = useRouter();
+  const { games: activeGames } = useActiveGames(initialGames);
   const isPersonal =
     initialProfile.entityType === "player" || initialProfile.entityType === "coach";
   const isVerified = initialProfile.verificationStatus === "verified";
@@ -293,8 +296,13 @@ export function ProfileEditStudio({
       };
 
       if (gameName && initialProfile.entityType !== "venue") {
-        const matchedGame = OFFICIAL_GAMES.find(
-          (g) => g.name === gameName || g.id === gameName
+        const needle = gameName.trim().toLowerCase();
+        const matchedGame = activeGames.find(
+          (g) =>
+            g.name.toLowerCase() === needle ||
+            g.id.toLowerCase() === needle ||
+            g.slug.toLowerCase() === needle ||
+            g.shortName.toLowerCase() === needle
         );
         nextMetadata.primary_game = matchedGame ? matchedGame.name : gameName;
         if (matchedGame) {
@@ -383,6 +391,16 @@ export function ProfileEditStudio({
       ? initialProfile.rarityTier
       : "rookie";
 
+  const selectedGameObj = activeGames.find((g) => {
+    const needle = (gameName || "").trim().toLowerCase();
+    return (
+      g.name.toLowerCase() === needle ||
+      g.id.toLowerCase() === needle ||
+      g.slug.toLowerCase() === needle ||
+      g.shortName.toLowerCase() === needle
+    );
+  });
+
   const liveCardData: UnifiedCardData = {
     slug: initialProfile.slug,
     esportId: initialProfile.esportId,
@@ -400,6 +418,8 @@ export function ProfileEditStudio({
         ? avatarUrl || undefined
         : undefined,
     game: initialProfile.entityType === "venue" ? "GAMING ARENA" : gameName || "Esport",
+    gameShort:
+      initialProfile.entityType === "venue" ? null : selectedGameObj?.shortName || null,
     region: {
       name: selectedRegion?.name || initialProfile.regionName || "Sumatera Barat",
       code: selectedRegion?.code || regionCode || "SB",
@@ -957,7 +977,7 @@ export function ProfileEditStudio({
                       onChange={(e) => setGameName(e.target.value)}
                       className="w-full min-h-[46px] px-3.5 rounded-lg bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#D91147] text-sm text-[#111216] outline-none cursor-pointer"
                     >
-                      {OFFICIAL_GAMES.map((g) => (
+                      {activeGames.map((g) => (
                         <option key={g.id} value={g.name}>
                           {g.name} ({g.shortName})
                         </option>

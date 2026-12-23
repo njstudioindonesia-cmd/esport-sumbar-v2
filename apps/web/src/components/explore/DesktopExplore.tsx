@@ -23,7 +23,7 @@ import { getSpecialCardMeta } from "@esport-sumbar/domain";
 import { CardVariantItem } from "@/types/card";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import { REGIONS_DETAIL } from "@/data/regions";
-import { OFFICIAL_GAMES } from "@/data/games";
+import { useActiveGames } from "@/hooks/useActiveGames";
 import { EsportCard } from "@/components/card/EsportCard";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
 import { createClient } from "@/lib/supabase/client";
@@ -42,6 +42,7 @@ const ENTITY_TABS = [
 
 export function DesktopExplore() {
   const searchParams = useSearchParams();
+  const { games: activeGames } = useActiveGames();
   const initialTab = searchParams.get("tab") || "all";
   const initialQuery = searchParams.get("q") || searchParams.get("search") || "";
   const initialRegion = (searchParams.get("region") || "all").toUpperCase();
@@ -112,15 +113,17 @@ export function DesktopExplore() {
     if (qParam !== null) setSearchQuery(qParam);
     if (regionParam) setSelectedRegion(regionParam.toUpperCase());
     if (gameParam) {
-      const matchedGame = OFFICIAL_GAMES.find(
+      const needle = gameParam.trim().toLowerCase();
+      const matchedGame = activeGames.find(
         (g) =>
-          g.id.toLowerCase() === gameParam.toLowerCase() ||
-          g.slug.toLowerCase() === gameParam.toLowerCase() ||
-          g.name.toLowerCase() === gameParam.toLowerCase()
+          g.id.toLowerCase() === needle ||
+          g.slug.toLowerCase() === needle ||
+          g.name.toLowerCase() === needle ||
+          g.shortName.toLowerCase() === needle
       );
       setSelectedGame(matchedGame ? matchedGame.name : gameParam);
     }
-  }, [searchParams]);
+  }, [searchParams, activeGames]);
 
   // Escape key closes open drawer or mobile filter sheet
   useEffect(() => {
@@ -154,9 +157,31 @@ export function DesktopExplore() {
     selectedRarity !== "all";
 
   const filteredCards = useMemo(() => {
+    const selGameLower = selectedGame.trim().toLowerCase();
+    const matchedFilterGame =
+      selectedGame !== "all"
+        ? activeGames.find(
+            (g) =>
+              g.name.toLowerCase() === selGameLower ||
+              g.id.toLowerCase() === selGameLower ||
+              g.slug.toLowerCase() === selGameLower ||
+              g.shortName.toLowerCase() === selGameLower
+          )
+        : undefined;
+
     const list = dbCards.filter((card) => {
       if (selectedEntity !== "all" && card.type !== selectedEntity) return false;
-      if (selectedGame !== "all" && card.data.game !== selectedGame) return false;
+      if (selectedGame !== "all") {
+        const cardGameLower = (card.data.game || "").trim().toLowerCase();
+        const cardShortLower = (card.data.gameShort || "").trim().toLowerCase();
+        const isGameMatch = matchedFilterGame
+          ? cardGameLower === matchedFilterGame.name.toLowerCase() ||
+            cardGameLower === matchedFilterGame.id.toLowerCase() ||
+            cardGameLower === matchedFilterGame.slug.toLowerCase() ||
+            cardShortLower === matchedFilterGame.shortName.toLowerCase()
+          : cardGameLower === selGameLower;
+        if (!isGameMatch) return false;
+      }
       if (
         selectedRegion !== "all" &&
         card.data.region.code.toUpperCase() !== selectedRegion.toUpperCase()
@@ -211,6 +236,7 @@ export function DesktopExplore() {
     return list;
   }, [
     dbCards,
+    activeGames,
     selectedEntity,
     selectedGame,
     selectedRegion,
@@ -397,7 +423,7 @@ export function DesktopExplore() {
                     className="min-h-[42px] bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216] rounded-lg px-3"
                   >
                     <option value="all">Semua Divisi Game</option>
-                    {OFFICIAL_GAMES.map((g) => (
+                    {activeGames.map((g) => (
                       <option key={g.id} value={g.name}>
                         {g.name}
                       </option>
@@ -876,7 +902,7 @@ export function DesktopExplore() {
                   className="w-full min-h-[44px] bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] rounded-lg px-3"
                 >
                   <option value="all">Semua Game</option>
-                  {OFFICIAL_GAMES.map((g) => (
+                  {activeGames.map((g) => (
                     <option key={g.id} value={g.name}>
                       {g.name}
                     </option>

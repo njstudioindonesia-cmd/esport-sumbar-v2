@@ -187,6 +187,32 @@ export interface SpecialHoloCardPreviewProps {
   size?: "mini" | "studio";
 }
 
+function resolveEntityRoleTag(role: string | null | undefined, entityType: string): string {
+  if (entityType === "team") return "SQUAD";
+  if (entityType === "coach") return "COACH";
+  if (entityType === "organizer") return "EO";
+  if (entityType === "community") return "COMM";
+  if (entityType === "venue") return "ARENA";
+  if (entityType === "campus") return "KAMPUS";
+  if (entityType === "school") return "EKSKUL";
+  if (!role) return "FLEX";
+
+  const up = role.trim().toUpperCase();
+  if (up.includes("ROAM")) return "ROAM";
+  if (up.includes("JUNGL")) return "JGL";
+  if (up.includes("MID")) return "MID";
+  if (up.includes("GOLD") || up.includes("MARKSMAN") || up.includes("ADC")) return "GOLD";
+  if (up.includes("EXP") || up.includes("OFFLAN") || up.includes("TOP")) return "EXP";
+  if (up.includes("IGL") || up.includes("CAPTAIN") || up.includes("KAPTEN")) return "IGL";
+  if (up.includes("RUSHER") || up.includes("ENTRY") || up.includes("DUELIST") || up.includes("FRAG")) {
+    return "FRAG";
+  }
+  if (up.includes("SNIPER") || up.includes("AWP")) return "SNIP";
+  if (up.includes("SUPPORT") || up.includes("SENTINEL")) return "SUPP";
+  if (up.includes("ANALYST") || up.includes("ANALIS")) return "ANLS";
+  return up.replace(/[^A-Z0-9]/g, "").slice(0, 5) || "FLEX";
+}
+
 export function SpecialHoloCardPreview({
   cardType,
   entityType = "player",
@@ -211,6 +237,7 @@ export function SpecialHoloCardPreview({
   const ribbonText = (customLabel?.trim() || meta?.defaultSubLabel || spec.name).toUpperCase();
   const isMini = size === "mini";
   const isPortraitEntity = entityType === "player" || entityType === "coach";
+  const roleTag = resolveEntityRoleTag(roleName, entityType);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -534,7 +561,7 @@ export function SpecialHoloCardPreview({
                 }`}
                 style={{ color: spec.accentInk }}
               >
-                {(roleName || "FLEX").slice(0, 5).toUpperCase()}
+                {roleTag}
               </span>
               <span
                 className={`font-mono font-bold uppercase mt-0.5 text-white/90 ${

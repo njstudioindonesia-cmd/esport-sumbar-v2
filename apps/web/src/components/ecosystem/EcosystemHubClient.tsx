@@ -61,6 +61,7 @@ const RELATION_LABELS: Record<string, string> = {
   anggota: "Anggota / Roster",
   pelatih: "Pelatih Tim",
   pembina: "Pembina Institusi",
+  penasihat: "Penasihat Komunitas",
   naungan: "Naungan Komunitas",
   mewakili: "Tim Perwakilan",
   basecamp: "Basecamp Latihan",
@@ -82,12 +83,12 @@ const STATUS_LABELS: Record<string, { label: string; tone: string }> = {
 
 const EIGHT_ENTITY_GUIDE = [
   {
-    pair: "Atlet <-> Tim (Roster)",
-    rule: "Wajib cabang game utama sama. Maks. 3 tim aktif per atlet dan maks. 7 atlet roster per tim. Persetujuan 2 arah.",
+    pair: "Atlet <-> Tim (Roster Multi-Divisi)",
+    rule: "Mendukung tim multi-divisi lintas cabang game (tim dengan cabang sama diprioritaskan di pencarian). Maks. 3 tim aktif per atlet dan maks. 7 atlet roster per tim dengan persetujuan 2 arah.",
   },
   {
-    pair: "Pelatih <-> Tim / Sekolah / Kampus",
-    rule: "Pelatih terhubung ke Tim wajib game sama (maks. 5 tim). Pembina Sekolah/Kampus terbuka lintas game (maks. 3).",
+    pair: "Pelatih <-> Tim / Sekolah / Kampus / Komunitas",
+    rule: "Pelatih dapat terhubung ke tim multi-divisi (maks. 5 tim), menjadi Pembina Sekolah/Kampus (maks. 3), atau Penasihat Komunitas lintas cabang game.",
   },
   {
     pair: "Atlet <-> Komunitas / Sekolah / Kampus",
@@ -101,6 +102,10 @@ const EIGHT_ENTITY_GUIDE = [
     pair: "Komunitas & Institusi <-> Venue",
     rule: "Komunitas menetapkan hingga 3 Venue Markas; Sekolah/Kampus menjalin mitra Tempat Latihan dan Kerja Sama.",
   },
+  {
+    pair: "Event Organizer (EO) <-> Venue / Komunitas / Tim / Institusi",
+    rule: "Event Organizer dapat menjalin kemitraan resmi dua arah bersama Venue, Komunitas, Tim, Kampus, dan Sekolah untuk penyelenggaraan turnamen.",
+  },
 ];
 
 interface SearchTargetItem {
@@ -112,6 +117,11 @@ interface SearchTargetItem {
   slug: string;
   avatarUrl: string | null;
   mainGameId: string | null;
+  mainGameName?: string | null;
+  mainGameShort?: string | null;
+  regionId?: string;
+  regionName?: string | null;
+  sameGame?: boolean;
   rarityTier: string;
   specialCardType?: string | null;
   specialCardLabel?: string | null;
@@ -226,7 +236,25 @@ export function EcosystemHubClient() {
   }, [activeProfile]);
 
   useEffect(() => {
+    if (!connectModalOpen) return;
+    if (!selectedOption && rules.length > 0) {
+      setSelectedOption(rules[0]);
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setConnectModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [connectModalOpen, selectedOption, rules]);
+
+  useEffect(() => {
     if (!connectModalOpen || !selectedOption || !activeProfile) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    const delay = targetQuery.trim() ? 200 : 0;
+
     const timer = setTimeout(async () => {
       setSearchingTargets(true);
       try {
@@ -235,22 +263,33 @@ export function EcosystemHubClient() {
           exclude: activeProfile.id,
           q: targetQuery.trim(),
         });
-        if (selectedOption.gameMatchRequired && activeProfile.mainGameId) {
-          params.set("game_id", activeProfile.mainGameId);
+        if (activeProfile.mainGameId) {
+          params.set("preferred_game_id", activeProfile.mainGameId);
         }
         const res = await fetch(`/api/ecosystem/targets?${params.toString()}`, {
           cache: "no-store",
+          signal: controller.signal,
         });
         const json = await res.json();
-        setTargetResults(json.targets || []);
-      } catch {
-        setTargetResults([]);
+        if (!cancelled) {
+          setTargetResults(Array.isArray(json.targets) ? json.targets : []);
+        }
+      } catch (err: any) {
+        if (!cancelled && err?.name !== "AbortError") {
+          setTargetResults([]);
+        }
       } finally {
-        setSearchingTargets(false);
+        if (!cancelled) {
+          setSearchingTargets(false);
+        }
       }
-    }, 250);
+    }, delay);
 
-    return () => clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      clearTimeout(timer);
+    };
   }, [connectModalOpen, selectedOption, targetQuery, activeProfile]);
 
   const handleSwitchProfile = (id: string) => {
@@ -998,7 +1037,7 @@ export function EcosystemHubClient() {
                 type="button"
                 onClick={() => setConnectModalOpen(false)}
                 aria-label="Tutup modal"
-                className="absolute top-5 right-5 w-9 h-9 rounded-lg flex items-center justify-center text-[#A8ABB6] hover:text-white hover:bg-white/10 cursor-pointer"
+                className="absolute top-5 right-5 w-9 h-9 rounded-lg flex items-center justify-center text-[#A8ABB6] hover:text-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91147] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1017,10 +1056,14 @@ export function EcosystemHubClient() {
 
               <form onSubmit={handleSubmitConnect} className="flex flex-col gap-4">
                 <div>
-                  <label className="block text-xs font-bold text-[#F7F6F2] mb-1.5">
+                  <label
+                    htmlFor="ecosystem-relation-rule"
+                    className="block text-xs font-bold text-[#F7F6F2] mb-1.5"
+                  >
                     1. Pilih Jenis Koneksi (Pengajuan atau Undangan)
                   </label>
                   <select
+                    id="ecosystem-relation-rule"
                     value={selectedOption ? `${selectedOption.ruleId}:${selectedOption.mode}` : ""}
                     onChange={(e) => {
                       const found =
@@ -1028,7 +1071,7 @@ export function EcosystemHubClient() {
                       setSelectedOption(found);
                       setSelectedTarget(null);
                     }}
-                    className="w-full min-h-[44px] px-3.5 rounded-lg bg-[#0B0C10] border border-white/16 text-sm text-[#F7F6F2] outline-none focus:border-[#D91147] cursor-pointer"
+                    className="w-full min-h-[44px] px-3.5 rounded-lg bg-[#0B0C10] border border-white/16 text-sm text-[#F7F6F2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91147] focus:border-[#D91147] cursor-pointer"
                   >
                     {rules.map((opt) => (
                       <option
@@ -1047,21 +1090,25 @@ export function EcosystemHubClient() {
 
                 {selectedOption && (
                   <div>
-                    <label className="block text-xs font-bold text-[#F7F6F2] mb-1.5">
+                    <label
+                      htmlFor="ecosystem-target-search"
+                      className="block text-xs font-bold text-[#F7F6F2] mb-1.5"
+                    >
                       2. Cari {ENTITY_LABELS[selectedOption.counterpartyEntityType]} Tujuan
                     </label>
                     <div className="relative">
                       <Search className="w-4 h-4 text-[#A8ABB6] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
+                        id="ecosystem-target-search"
                         type="text"
                         value={targetQuery}
                         onChange={(e) => setTargetQuery(e.target.value)}
-                        placeholder="Ketik nama, IGN, atau ESPORT ID..."
-                        className="w-full min-h-[44px] pl-10 pr-4 rounded-lg bg-[#0B0C10] border border-white/16 text-sm text-[#F7F6F2] placeholder:text-[#8B8F9C] outline-none focus:border-[#D91147]"
+                        placeholder="Ketik nama, IGN, ESPORT ID, atau kota/kabupaten..."
+                        className="w-full min-h-[44px] pl-10 pr-4 rounded-lg bg-[#0B0C10] border border-white/16 text-sm text-[#F7F6F2] placeholder:text-[#8B8F9C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91147] focus:border-[#D91147]"
                       />
                     </div>
 
-                    <div className="mt-2.5 max-h-56 overflow-y-auto rounded-lg bg-[#0B0C10] border border-white/14 divide-y divide-white/10">
+                    <div className="mt-2.5 max-h-60 overflow-y-auto rounded-lg bg-[#0B0C10] border border-white/14 divide-y divide-white/10">
                       {searchingTargets ? (
                         <div className="p-4 flex items-center justify-center gap-2 text-xs text-[#A8ABB6]">
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -1069,12 +1116,9 @@ export function EcosystemHubClient() {
                         </div>
                       ) : targetResults.length === 0 ? (
                         <div className="p-4 text-center text-xs text-[#A8ABB6]">
-                          Tidak ada {ENTITY_LABELS[selectedOption.counterpartyEntityType]} yang
-                          cocok
-                          {selectedOption.gameMatchRequired
-                            ? " pada cabang game yang sama"
-                            : ""}
-                          .
+                          {targetQuery.trim()
+                            ? `Belum ada ${ENTITY_LABELS[selectedOption.counterpartyEntityType]} yang cocok dengan kata kunci tersebut.`
+                            : `Belum ada ${ENTITY_LABELS[selectedOption.counterpartyEntityType]} terdaftar yang tersedia saat ini.`}
                         </div>
                       ) : (
                         targetResults.map((t) => {
@@ -1082,12 +1126,13 @@ export function EcosystemHubClient() {
                           const targetSpecialMeta = t.specialCardType
                             ? getSpecialCardMeta(t.specialCardType)
                             : null;
+                          const gameBadge = t.mainGameShort || t.mainGameName || null;
                           return (
                             <button
                               key={t.id}
                               type="button"
                               onClick={() => setSelectedTarget(t)}
-                              className={`w-full p-3 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
+                              className={`w-full p-3 text-left flex items-center justify-between gap-3 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D91147] cursor-pointer ${
                                 isPicked ? "bg-[#D91147]/20" : "hover:bg-white/[0.04]"
                               }`}
                             >
@@ -1129,11 +1174,28 @@ export function EcosystemHubClient() {
                                         <span>{targetSpecialMeta.shortLabel}</span>
                                       </span>
                                     )}
+                                    {t.sameGame && (
+                                      <span className="inline-flex items-center px-1.5 py-[1px] rounded font-mono text-[9.5px] font-bold uppercase border border-[#2BB673]/50 bg-[#2BB673]/15 text-[#4ADE80] shrink-0">
+                                        Cabang Sama
+                                      </span>
+                                    )}
                                   </div>
-                                  <span className="text-[11px] font-mono text-[#A8ABB6] block truncate">
-                                    {t.ign ? `@${t.ign} / ` : ""}
-                                    {t.esportId}
-                                  </span>
+                                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#B8BCC8]">
+                                    <span className="font-mono truncate">
+                                      {t.ign ? `@${t.ign} / ` : ""}
+                                      {t.esportId}
+                                    </span>
+                                    {gameBadge && (
+                                      <span className="px-1.5 py-[0.5px] rounded bg-white/[0.08] border border-white/15 font-mono text-[10px] font-semibold text-[#F7F6F2] shrink-0">
+                                        {gameBadge}
+                                      </span>
+                                    )}
+                                    {t.regionName && (
+                                      <span className="text-[11px] text-[#B8BCC8] truncate">
+                                        {t.regionName}
+                                      </span>
+                                    )}
+                                  </div>
                                 </div>
                               </div>
                               {isPicked && (
@@ -1148,16 +1210,20 @@ export function EcosystemHubClient() {
                 )}
 
                 <div>
-                  <label className="block text-xs font-bold text-[#F7F6F2] mb-1.5">
+                  <label
+                    htmlFor="ecosystem-connect-notes"
+                    className="block text-xs font-bold text-[#F7F6F2] mb-1.5"
+                  >
                     3. Catatan (Opsional)
                   </label>
                   <textarea
+                    id="ecosystem-connect-notes"
                     rows={2}
                     maxLength={240}
                     value={connectNotes}
                     onChange={(e) => setConnectNotes(e.target.value)}
                     placeholder="Tuliskan posisi, jadwal, atau pesan singkat untuk penerima..."
-                    className="w-full p-3 rounded-lg bg-[#0B0C10] border border-white/16 text-sm text-[#F7F6F2] placeholder:text-[#8B8F9C] outline-none focus:border-[#D91147] resize-none"
+                    className="w-full p-3 rounded-lg bg-[#0B0C10] border border-white/16 text-sm text-[#F7F6F2] placeholder:text-[#8B8F9C] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91147] focus:border-[#D91147] resize-none"
                   />
                 </div>
 

@@ -47,44 +47,45 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
     profile.entity_type ||
     "player") as CardEntityType;
 
-  // 1. Resolusi Game sesuai entitas
+  // 1. Resolusi Game sesuai entitas (prioritaskan mainGameName dari join live public.games)
+  const dbGameName = profile.mainGameName || profile.main_game_name || null;
   let resolvedGame = "Esport";
-  if (entityType === "team") {
-    resolvedGame = resolveGameName(
-      attrs.game_division || profile.mainGameName || profile.main_game_name || attrs.game_id
-    );
+  if (entityType === "venue") {
+    resolvedGame = (attrs.venue_type || "Gaming Arena").toUpperCase();
+  } else if (entityType === "organizer") {
+    if (dbGameName) {
+      resolvedGame = resolveGameName(dbGameName);
+    } else if (attrs.focus_game && String(attrs.focus_game).trim().toLowerCase() !== "multi") {
+      resolvedGame = resolveGameName(attrs.focus_game);
+    } else {
+      resolvedGame = "Multi-Game EO";
+    }
+  } else if (entityType === "team") {
+    resolvedGame = resolveGameName(dbGameName || attrs.game_division || attrs.game_id);
   } else if (entityType === "community") {
     const focus =
       attrs.primary_game ||
       (Array.isArray(attrs.game_focus) && attrs.game_focus.length > 0
         ? attrs.game_focus[0]
         : null);
-    resolvedGame = resolveGameName(
-      focus || profile.mainGameName || profile.main_game_name || attrs.game_id
-    );
+    resolvedGame = resolveGameName(dbGameName || focus || attrs.game_id);
   } else if (entityType === "campus" || entityType === "school") {
     const coached =
-      Array.isArray(attrs.coached_games) && attrs.coached_games.length > 0
+      attrs.primary_game ||
+      (Array.isArray(attrs.coached_games) && attrs.coached_games.length > 0
         ? attrs.coached_games[0]
-        : null;
-    resolvedGame = resolveGameName(
-      coached || profile.mainGameName || profile.main_game_name || attrs.game_id
-    );
-  } else if (entityType === "venue") {
-    resolvedGame = (attrs.venue_type || "Gaming Arena").toUpperCase();
-  } else if (entityType === "organizer") {
-    resolvedGame = attrs.focus_game
-      ? resolveGameName(attrs.focus_game)
-      : "Multi-Game EO";
+        : null);
+    resolvedGame = resolveGameName(dbGameName || coached || attrs.game_id);
   } else {
     resolvedGame = resolveGameName(
-      profile.mainGameName ||
-        profile.main_game_name ||
-        attrs.game_division ||
-        attrs.primary_game ||
-        attrs.game_id
+      dbGameName || attrs.game_division || attrs.primary_game || attrs.game_id
     );
   }
+
+  const resolvedGameShort: string | null =
+    entityType === "venue"
+      ? null
+      : profile.mainGameShort || profile.main_game_short || null;
 
   // 2. Resolusi Role / Tagline
   let resolvedRole: string = profile.roleName || profile.role_name || attrs.role || "";
@@ -283,6 +284,7 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
         "SB",
     },
     game: resolvedGame,
+    gameShort: resolvedGameShort,
     displayName: profile.displayName || profile.display_name || "Nama Entitas",
     teamName: entityType === "team" ? profile.displayName || profile.display_name : undefined,
     teamTag: attrs.team_tag || undefined,

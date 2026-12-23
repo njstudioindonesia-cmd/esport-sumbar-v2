@@ -133,6 +133,64 @@ function sanitizeSocialEntry(
   return cleanHandle || null;
 }
 
+interface ActiveGameCatalogRow {
+  id: string;
+  slug: string;
+  name: string;
+  short_name: string;
+}
+
+async function loadActiveGamesCatalog(): Promise<ActiveGameCatalogRow[]> {
+  const fallback: ActiveGameCatalogRow[] = OFFICIAL_GAMES.map((g) => ({
+    id: g.id,
+    slug: g.slug,
+    name: g.name,
+    short_name: g.shortName,
+  }));
+
+  const isPlaceholder =
+    process.env.NODE_ENV === "test" ||
+    (process.env.NEXT_PUBLIC_SUPABASE_URL || "").includes("placeholder");
+
+  if (isPlaceholder) return fallback;
+
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin
+      .from("games")
+      .select("id, slug, name, short_name")
+      .eq("is_active", true);
+
+    if (!error && data && data.length > 0) {
+      return data.map((g: any) => ({
+        id: String(g.id),
+        slug: String(g.slug || g.id),
+        name: String(g.name || g.id),
+        short_name: String(g.short_name || g.name || g.id),
+      }));
+    }
+    return fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function matchActiveGame(
+  catalog: ActiveGameCatalogRow[],
+  rawValue?: unknown
+): ActiveGameCatalogRow | undefined {
+  if (!rawValue || typeof rawValue !== "string") return undefined;
+  const needle = rawValue.trim().toLowerCase();
+  if (!needle) return undefined;
+  return catalog.find(
+    (g) =>
+      g.id.toLowerCase() === needle ||
+      g.slug.toLowerCase() === needle ||
+      g.name.toLowerCase() === needle ||
+      g.short_name.toLowerCase() === needle
+  );
+}
+
 function sanitizeSocialLinks(input?: ProfileSocialLinksInput): Record<string, string> {
   if (!input) return {};
   const result: Record<string, string> = {};
@@ -432,26 +490,21 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       .replace(/^-+|-+$/g, "");
     const slug = `${cleanName || "profil"}-${Math.floor(1000 + Math.random() * 9000)}`;
 
-    // 4. Resolusi Game Utama yang Akurat
-    let resolvedMainGameId = input.mainGameId || null;
+    // 4. Resolusi Game Utama yang Akurat dari tabel live public.games
+    const activeGames = await loadActiveGamesCatalog();
+    let resolvedMainGameId: string | null = null;
     const rawMeta = {
       ...(input.metadata || {}),
       ...(validatedEoPublicAttrs || {}),
     };
 
     if (isOrganizer) {
-      const focusGameVal = String(rawMeta.focus_game || "multi").trim();
+      const focusGameVal = String(rawMeta.focus_game || input.mainGameId || "multi").trim();
       if (!focusGameVal || focusGameVal.toLowerCase() === "multi") {
         resolvedMainGameId = null;
         delete rawMeta.game_id;
       } else {
-        const matchedEoGame = OFFICIAL_GAMES.find(
-          (g) =>
-            g.id === focusGameVal ||
-            g.slug === focusGameVal ||
-            g.name.toLowerCase() === focusGameVal.toLowerCase() ||
-            g.shortName.toLowerCase() === focusGameVal.toLowerCase()
-        );
+        const matchedEoGame = matchActiveGame(activeGames, focusGameVal);
         if (matchedEoGame) {
           resolvedMainGameId = matchedEoGame.id;
           rawMeta.game_id = matchedEoGame.id;
@@ -460,80 +513,48 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
           resolvedMainGameId = null;
         }
       }
-    } else if (
-      !resolvedMainGameId ||
-      resolvedMainGameId === "game-hok" ||
-      input.entityType === "team" ||
-      input.entityType === "community" ||
-      input.entityType === "campus" ||
-      input.entityType === "school"
-    ) {
-      if (rawMeta.game_division) {
-        const div = String(rawMeta.game_division).trim().toLowerCase();
-        const matched = OFFICIAL_GAMES.find(
-          (g) =>
-            g.name.toLowerCase() === div ||
-            g.id.toLowerCase() === div ||
-            g.slug.toLowerCase() === div ||
-            g.shortName.toLowerCase() === div
-        );
+    } else {
+      const candidateGameValues: unknown[] =
+        input.entityType === "team"
+          ? [rawMeta.game_division, rawMeta.game_id, input.mainGameId, rawMeta.primary_game]
+          : input.entityType === "community"
+          ? [
+              rawMeta.primary_game,
+              Array.isArray(rawMeta.game_focus) ? rawMeta.game_focus[0] : undefined,
+              rawMeta.game_id,
+              input.mainGameId,
+            ]
+          : input.entityType === "campus" || input.entityType === "school"
+          ? [
+              rawMeta.primary_game,
+              Array.isArray(rawMeta.coached_games) ? rawMeta.coached_games[0] : undefined,
+              rawMeta.game_id,
+              input.mainGameId,
+            ]
+          : input.entityType === "coach"
+          ? [
+              Array.isArray(rawMeta.game_specialization)
+                ? rawMeta.game_specialization[0]
+                : undefined,
+              rawMeta.game_id,
+              input.mainGameId,
+              rawMeta.primary_game,
+            ]
+          : input.entityType === "venue"
+          ? [input.mainGameId, rawMeta.game_id]
+          : [
+              rawMeta.game_id,
+              input.mainGameId,
+              rawMeta.primary_game,
+              rawMeta.game_division,
+            ];
+
+      for (const candidate of candidateGameValues) {
+        const matched = matchActiveGame(activeGames, candidate);
         if (matched) {
           resolvedMainGameId = matched.id;
           rawMeta.game_id = matched.id;
-        }
-      } else if (rawMeta.primary_game) {
-        const pGame = String(rawMeta.primary_game).trim().toLowerCase();
-        const matched = OFFICIAL_GAMES.find(
-          (g) =>
-            g.name.toLowerCase() === pGame ||
-            g.id.toLowerCase() === pGame ||
-            g.slug.toLowerCase() === pGame ||
-            g.shortName.toLowerCase() === pGame
-        );
-        if (matched) {
-          resolvedMainGameId = matched.id;
-          rawMeta.game_id = matched.id;
-        }
-      } else if (Array.isArray(rawMeta.game_focus) && rawMeta.game_focus.length > 0) {
-        const fId = String(rawMeta.game_focus[0]).trim().toLowerCase();
-        const matched = OFFICIAL_GAMES.find(
-          (g) =>
-            g.id.toLowerCase() === fId ||
-            g.slug.toLowerCase() === fId ||
-            g.name.toLowerCase() === fId ||
-            g.shortName.toLowerCase() === fId
-        );
-        if (matched) {
-          resolvedMainGameId = matched.id;
-          rawMeta.game_id = matched.id;
-        }
-      } else if (Array.isArray(rawMeta.coached_games) && rawMeta.coached_games.length > 0) {
-        const cId = String(rawMeta.coached_games[0]).trim().toLowerCase();
-        const matched = OFFICIAL_GAMES.find(
-          (g) =>
-            g.id.toLowerCase() === cId ||
-            g.slug.toLowerCase() === cId ||
-            g.name.toLowerCase() === cId ||
-            g.shortName.toLowerCase() === cId
-        );
-        if (matched) {
-          resolvedMainGameId = matched.id;
-          rawMeta.game_id = matched.id;
-        }
-      } else if (rawMeta.game_id) {
-        const gId = String(rawMeta.game_id).trim();
-        const matched = OFFICIAL_GAMES.find((g) => g.id === gId || g.slug === gId);
-        if (matched) {
-          resolvedMainGameId = matched.id;
-        }
-      } else if (
-        Array.isArray(rawMeta.game_specialization) &&
-        rawMeta.game_specialization.length > 0
-      ) {
-        const sId = String(rawMeta.game_specialization[0]).trim();
-        const matched = OFFICIAL_GAMES.find((g) => g.id === sId || g.slug === sId);
-        if (matched) {
-          resolvedMainGameId = matched.id;
+          break;
         }
       }
     }
@@ -1091,64 +1112,39 @@ export async function updateProfileAction(
       publicAttrs.social_media = cleanSocialLinks;
     }
 
-    // Resolusi game bila ada perubahan di metadata
+    // Resolusi game bila ada perubahan di metadata dari tabel live public.games
+    const activeGames = await loadActiveGamesCatalog();
     let updatedGameId: string | undefined = undefined;
-    if (rawMeta.game_division) {
-      const div = String(rawMeta.game_division).trim().toLowerCase();
-      const matched = OFFICIAL_GAMES.find(
-        (g) =>
-          g.name.toLowerCase() === div ||
-          g.id.toLowerCase() === div ||
-          g.slug.toLowerCase() === div ||
-          g.shortName.toLowerCase() === div
-      );
-      if (matched) {
-        updatedGameId = matched.id;
-        publicAttrs.game_id = matched.id;
+    let shouldClearMainGame = false;
+
+    if (
+      existing.entity_type === "organizer" &&
+      typeof rawMeta.focus_game === "string" &&
+      rawMeta.focus_game.trim().toLowerCase() === "multi"
+    ) {
+      shouldClearMainGame = true;
+      delete publicAttrs.game_id;
+    } else {
+      const updateCandidates: unknown[] = [
+        rawMeta.game_division,
+        rawMeta.primary_game,
+        Array.isArray(rawMeta.game_focus) ? rawMeta.game_focus[0] : undefined,
+        Array.isArray(rawMeta.coached_games) ? rawMeta.coached_games[0] : undefined,
+        Array.isArray(rawMeta.game_specialization)
+          ? rawMeta.game_specialization[0]
+          : undefined,
+        rawMeta.focus_game,
+        rawMeta.game_id,
+      ];
+
+      for (const candidate of updateCandidates) {
+        const matched = matchActiveGame(activeGames, candidate);
+        if (matched) {
+          updatedGameId = matched.id;
+          publicAttrs.game_id = matched.id;
+          break;
+        }
       }
-    } else if (rawMeta.primary_game) {
-      const pGame = String(rawMeta.primary_game).trim().toLowerCase();
-      const matched = OFFICIAL_GAMES.find(
-        (g) =>
-          g.name.toLowerCase() === pGame ||
-          g.id.toLowerCase() === pGame ||
-          g.slug.toLowerCase() === pGame ||
-          g.shortName.toLowerCase() === pGame
-      );
-      if (matched) {
-        updatedGameId = matched.id;
-        publicAttrs.game_id = matched.id;
-      }
-    } else if (Array.isArray(rawMeta.game_focus) && rawMeta.game_focus.length > 0) {
-      const fId = String(rawMeta.game_focus[0]).trim().toLowerCase();
-      const matched = OFFICIAL_GAMES.find(
-        (g) =>
-          g.id.toLowerCase() === fId ||
-          g.slug.toLowerCase() === fId ||
-          g.name.toLowerCase() === fId ||
-          g.shortName.toLowerCase() === fId
-      );
-      if (matched) {
-        updatedGameId = matched.id;
-        publicAttrs.game_id = matched.id;
-      }
-    } else if (Array.isArray(rawMeta.coached_games) && rawMeta.coached_games.length > 0) {
-      const cId = String(rawMeta.coached_games[0]).trim().toLowerCase();
-      const matched = OFFICIAL_GAMES.find(
-        (g) =>
-          g.id.toLowerCase() === cId ||
-          g.slug.toLowerCase() === cId ||
-          g.name.toLowerCase() === cId ||
-          g.shortName.toLowerCase() === cId
-      );
-      if (matched) {
-        updatedGameId = matched.id;
-        publicAttrs.game_id = matched.id;
-      }
-    } else if (rawMeta.game_id) {
-      const gId = String(rawMeta.game_id).trim();
-      const matched = OFFICIAL_GAMES.find((g) => g.id === gId || g.slug === gId);
-      if (matched) updatedGameId = matched.id;
     }
 
     // 4. Update tabel profiles (sinkronkan avatar_url + avatar_path serta cover_url + cover_path)
@@ -1177,7 +1173,9 @@ export async function updateProfileAction(
       profileUpdates.social_links_jsonb = cleanSocialLinks;
     }
 
-    if (updatedGameId) {
+    if (shouldClearMainGame) {
+      profileUpdates.main_game_id = null;
+    } else if (updatedGameId) {
       profileUpdates.main_game_id = updatedGameId;
     }
 

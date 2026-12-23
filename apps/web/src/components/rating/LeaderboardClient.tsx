@@ -21,7 +21,7 @@ import {
   type SpecialCardType,
 } from "@esport-sumbar/domain";
 import type { LeaderboardEntry } from "@/lib/services/ratings";
-import { OFFICIAL_GAMES } from "@/data/games";
+import { useActiveGames } from "@/hooks/useActiveGames";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { EsportCard } from "@/components/card/EsportCard";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
@@ -40,6 +40,7 @@ export function LeaderboardClient({
   coaches,
   organizers,
 }: LeaderboardClientProps) {
+  const { games: activeGames } = useActiveGames();
   const [activeTab, setActiveTab] = useState<"player" | "team" | "coach" | "organizer">("player");
   const [gameFilter, setGameFilter] = useState("all");
   const [regionFilter, setRegionFilter] = useState("all");
@@ -65,10 +66,28 @@ export function LeaderboardClient({
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const selLower = gameFilter.trim().toLowerCase();
+    const matchedFilterGame =
+      gameFilter !== "all"
+        ? activeGames.find(
+            (g) =>
+              g.name.toLowerCase() === selLower ||
+              g.id.toLowerCase() === selLower ||
+              g.shortName.toLowerCase() === selLower
+          )
+        : undefined;
+
     return rawList
       .filter((e) => {
-        if (gameFilter !== "all" && !e.gameName.toLowerCase().includes(gameFilter.toLowerCase())) {
-          return false;
+        if (gameFilter !== "all") {
+          const entryNameLower = (e.gameName || "").toLowerCase();
+          const entryShortLower = (e.mainGameShort || "").toLowerCase();
+          const matchesGame = matchedFilterGame
+            ? entryNameLower === matchedFilterGame.name.toLowerCase() ||
+              entryNameLower.includes(matchedFilterGame.name.toLowerCase()) ||
+              entryShortLower === matchedFilterGame.shortName.toLowerCase()
+            : entryNameLower.includes(selLower);
+          if (!matchesGame) return false;
         }
         if (regionFilter !== "all" && e.regionCode !== regionFilter) return false;
         if (q) {
@@ -78,7 +97,7 @@ export function LeaderboardClient({
         return true;
       })
       .map((item, idx) => ({ ...item, rank: idx + 1 }));
-  }, [rawList, gameFilter, regionFilter, search]);
+  }, [rawList, activeGames, gameFilter, regionFilter, search]);
 
   const top3 = filtered.slice(0, 3);
   const podiumEntries = top3.length >= 3 ? [top3[1], top3[0], top3[2]] : top3;
@@ -106,6 +125,7 @@ export function LeaderboardClient({
             ? entry.avatarUrl || undefined
             : undefined,
         game: entry.gameName,
+        gameShort: entry.mainGameShort || null,
         region: { name: entry.regionName, code: entry.regionCode },
         team: entry.teamAffiliation,
         communityAffiliation: entry.communityAffiliation,
@@ -263,7 +283,7 @@ export function LeaderboardClient({
                 className="w-full min-h-[42px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216]"
               >
                 <option value="all">Semua Cabang Game</option>
-                {OFFICIAL_GAMES.map((g) => (
+                {activeGames.map((g) => (
                   <option key={g.id} value={g.name}>
                     {g.name}
                   </option>

@@ -10,7 +10,7 @@ import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import { REGIONS_DETAIL } from "@/data/regions";
-import { OFFICIAL_GAMES } from "@/data/games";
+import { useActiveGames } from "@/hooks/useActiveGames";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import type { EntityType } from "@/lib/supabase/database.types";
 
@@ -27,6 +27,7 @@ export function EntityDirectoryView({
   subtitle,
   initialProfiles,
 }: EntityDirectoryViewProps) {
+  const { games: activeGames } = useActiveGames();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedRegion, setSelectedRegion] = useState("all");
   const [selectedGame, setSelectedGame] = useState("all");
@@ -48,6 +49,13 @@ export function EntityDirectoryView({
   };
 
   const filteredProfiles = useMemo(() => {
+    const matchedSelectedGame =
+      selectedGame !== "all"
+        ? activeGames.find(
+            (g) => g.id === selectedGame || g.shortName === selectedGame || g.slug === selectedGame
+          )
+        : undefined;
+
     return initialProfiles.filter((p) => {
       const q = searchQuery.toLowerCase().trim();
       const matchSearch =
@@ -63,7 +71,14 @@ export function EntityDirectoryView({
       const matchGame =
         selectedGame === "all" ||
         p.mainGameId === selectedGame ||
-        p.mainGameShort === selectedGame;
+        p.mainGameShort === selectedGame ||
+        Boolean(
+          matchedSelectedGame &&
+            ((p.mainGameShort &&
+              p.mainGameShort.toLowerCase() === matchedSelectedGame.shortName.toLowerCase()) ||
+              (p.mainGameName &&
+                p.mainGameName.toLowerCase() === matchedSelectedGame.name.toLowerCase()))
+        );
       const isPending =
         p.verificationStatus === "submitted" || p.verificationStatus === "under_review";
       const isVerified = p.verificationStatus === "verified";
@@ -75,7 +90,7 @@ export function EntityDirectoryView({
 
       return matchSearch && matchRegion && matchGame && matchVerif;
     });
-  }, [initialProfiles, searchQuery, selectedRegion, selectedGame, selectedVerif]);
+  }, [initialProfiles, activeGames, searchQuery, selectedRegion, selectedGame, selectedVerif]);
 
   return (
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans overflow-x-clip">
@@ -190,9 +205,9 @@ export function EntityDirectoryView({
                   className="min-h-[42px] bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216] rounded-lg px-3"
                 >
                   <option value="all">Semua Game</option>
-                  {OFFICIAL_GAMES.map((g) => (
+                  {activeGames.map((g) => (
                     <option key={g.id} value={g.id}>
-                      {g.shortName}
+                      {g.name} ({g.shortName})
                     </option>
                   ))}
                 </select>

@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { requiresAdminApproval } from "@/lib/security/hardening";
 import { OFFICIAL_GAMES } from "@/data/games";
+import { useActiveGames } from "@/hooks/useActiveGames";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { createProfileAction } from "@/app/actions/profile";
 import {
@@ -79,6 +80,7 @@ export function DesktopCardWizard() {
   const searchParams = useSearchParams();
   const isOrgMode = searchParams.get("mode") === "org";
   const requestedType = searchParams.get("type") as EntityType | null;
+  const { games: activeGames } = useActiveGames();
 
   const [step, setStep] = useState<number>(1);
 
@@ -360,6 +362,20 @@ export function DesktopCardWizard() {
   }, [regionCode]);
 
   const activeGame = useMemo(() => {
+    const liveGames = activeGames.length > 0 ? activeGames : OFFICIAL_GAMES;
+
+    const findLiveGame = (raw: unknown) => {
+      const needle = String(raw || "").trim().toLowerCase();
+      if (!needle) return undefined;
+      return liveGames.find(
+        (g) =>
+          g.id.toLowerCase() === needle ||
+          g.slug.toLowerCase() === needle ||
+          g.name.toLowerCase() === needle ||
+          g.shortName.toLowerCase() === needle
+      );
+    };
+
     if (entityType === "organizer") {
       const focusVal = String(attributes.focus_game || "multi").trim();
       if (!focusVal || focusVal.toLowerCase() === "multi") {
@@ -370,78 +386,48 @@ export function DesktopCardWizard() {
           shortName: "MULTI",
         };
       }
-      const foundFocus = OFFICIAL_GAMES.find(
-        (g) =>
-          g.id === focusVal ||
-          g.slug === focusVal ||
-          g.name.toLowerCase() === focusVal.toLowerCase() ||
-          g.shortName.toLowerCase() === focusVal.toLowerCase()
-      );
+      const foundFocus = findLiveGame(focusVal);
       if (foundFocus) return foundFocus;
     }
 
     const explicitId = attributes.game_id || attributes.main_game_id;
     if (explicitId) {
-      const found = OFFICIAL_GAMES.find((g) => g.id === explicitId || g.slug === explicitId);
+      const found = findLiveGame(explicitId);
       if (found) return found;
     }
 
     if (attributes.game_division) {
-      const div = String(attributes.game_division).trim().toLowerCase();
-      const found = OFFICIAL_GAMES.find(
-        (g) =>
-          g.name.toLowerCase() === div ||
-          g.id.toLowerCase() === div ||
-          g.slug.toLowerCase() === div ||
-          g.shortName.toLowerCase() === div
-      );
+      const found = findLiveGame(attributes.game_division);
       if (found) return found;
     }
 
     if (attributes.primary_game) {
-      const pGame = String(attributes.primary_game).trim().toLowerCase();
-      const found = OFFICIAL_GAMES.find(
-        (g) =>
-          g.name.toLowerCase() === pGame ||
-          g.id.toLowerCase() === pGame ||
-          g.slug.toLowerCase() === pGame ||
-          g.shortName.toLowerCase() === pGame
-      );
+      const found = findLiveGame(attributes.primary_game);
       if (found) return found;
     }
 
     if (Array.isArray(attributes.game_focus) && attributes.game_focus.length > 0) {
-      const fId = String(attributes.game_focus[0]).trim().toLowerCase();
-      const found = OFFICIAL_GAMES.find(
-        (g) =>
-          g.id.toLowerCase() === fId ||
-          g.slug.toLowerCase() === fId ||
-          g.name.toLowerCase() === fId ||
-          g.shortName.toLowerCase() === fId
-      );
+      const found = findLiveGame(attributes.game_focus[0]);
       if (found) return found;
     }
 
     if (Array.isArray(attributes.coached_games) && attributes.coached_games.length > 0) {
-      const cId = String(attributes.coached_games[0]).trim().toLowerCase();
-      const found = OFFICIAL_GAMES.find(
-        (g) =>
-          g.id.toLowerCase() === cId ||
-          g.slug.toLowerCase() === cId ||
-          g.name.toLowerCase() === cId ||
-          g.shortName.toLowerCase() === cId
-      );
+      const found = findLiveGame(attributes.coached_games[0]);
       if (found) return found;
     }
 
     if (Array.isArray(attributes.game_specialization) && attributes.game_specialization.length > 0) {
-      const specId = attributes.game_specialization[0];
-      const found = OFFICIAL_GAMES.find((g) => g.id === specId || g.slug === specId);
+      const found = findLiveGame(attributes.game_specialization[0]);
       if (found) return found;
     }
 
-    return OFFICIAL_GAMES.find((g) => g.id === "game-mlbb" || g.slug === "mlbb") || OFFICIAL_GAMES[0];
+    return (
+      liveGames.find((g) => g.id === "game-mlbb" || g.slug === "mlbb") ||
+      liveGames[0] ||
+      OFFICIAL_GAMES[0]
+    );
   }, [
+    activeGames,
     entityType,
     attributes.focus_game,
     attributes.game_id,
@@ -776,6 +762,12 @@ export function DesktopCardWizard() {
         : entityType === "organizer" && !activeGame.id
         ? "Multi-Game"
         : activeGame.name,
+    gameShort:
+      entityType === "venue"
+        ? null
+        : entityType === "organizer" && !activeGame.id
+        ? "MULTI"
+        : activeGame.shortName,
     role: attributes.role || undefined,
     avatarUrl:
       (avatarUrl || (entityType === "venue" ? coverUrl : "")) &&
@@ -1323,6 +1315,7 @@ export function DesktopCardWizard() {
                     onChange={(key, val) => setAttributes((prev) => ({ ...prev, [key]: val }))}
                     bio={bio}
                     onBioChange={setBio}
+                    games={activeGames}
                     tone="light"
                   />
                 </motion.div>

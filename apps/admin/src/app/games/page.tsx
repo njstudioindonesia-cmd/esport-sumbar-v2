@@ -91,6 +91,8 @@ export default function AdminGamesPage() {
     }
   };
 
+  const activeCount = games.filter((g) => g.is_active).length;
+
   return (
     <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
@@ -114,6 +116,23 @@ export default function AdminGamesPage() {
             <Plus className="w-4 h-4" />
             <span>Tambah Cabang Game</span>
           </button>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-[#14161D] border-l-4 border-[#2BB673] border-y border-r border-white/[0.09] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex items-start gap-2.5 text-[#E5E7EB]">
+            <CheckCircle2 className="w-4 h-4 text-[#2BB673] shrink-0 mt-0.5" aria-hidden="true" />
+            <p className="leading-relaxed">
+              <strong className="text-white">Sinkronisasi Live Web Publik Aktif:</strong> Cabang
+              game berstatus <strong>Aktif</strong> otomatis muncul secara real-time di Beranda,
+              katalog /games, registrasi /onboarding, edit profil, seluruh filter direktori dan
+              leaderboard, formulir turnamen EO, serta singkatan pada Kartu Marawa Monolith.
+            </p>
+          </div>
+          {!loading && (
+            <span className="font-mono text-[11px] font-bold text-[#D8A93A] whitespace-nowrap shrink-0">
+              {activeCount}/{games.length} Aktif
+            </span>
+          )}
         </div>
 
         {toast && (

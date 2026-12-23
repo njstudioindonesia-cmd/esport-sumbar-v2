@@ -34,6 +34,7 @@ export interface LeaderboardEntry {
   regionName: string;
   regionCode: string;
   gameName: string;
+  mainGameShort?: string | null;
   rarityTier: string;
   specialCardType?: SpecialCardType | null;
   specialCardLabel?: string | null;
@@ -1198,8 +1199,8 @@ export async function getLiveRatingLeaderboard(options?: {
       withSpecialCols: boolean
     ) => {
       const cols = withSpecialCols
-        ? "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, rarity_tier, special_card_type, special_card_label, special_card_granted_at, verification_status, attributes"
-        : "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, rarity_tier, verification_status, attributes";
+        ? "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, main_game_short, rarity_tier, special_card_type, special_card_label, special_card_granted_at, verification_status, attributes"
+        : "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, main_game_short, rarity_tier, verification_status, attributes";
       let profileQuery = supabase
         .from("public_profiles")
         .select(cols)
@@ -1292,6 +1293,7 @@ export async function getLiveRatingLeaderboard(options?: {
         regionName: p.region_name || "Sumatera Barat",
         regionCode: p.region_code || "SB",
         gameName: p.main_game_name || "Esport",
+        mainGameShort: p.main_game_short || null,
         rarityTier: isZeroMatchPlayer ? "rookie" : p.rarity_tier || "rookie",
         specialCardType: isValidSpecialCardType(p.special_card_type)
           ? (p.special_card_type as SpecialCardType)

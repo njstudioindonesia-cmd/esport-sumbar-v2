@@ -39,7 +39,11 @@ export interface NormalizedProfileSnippet {
   slug: string;
   avatarUrl: string | null;
   mainGameId: string | null;
+  mainGameName?: string | null;
+  mainGameShort?: string | null;
   regionId: string;
+  regionName?: string | null;
+  sameGame?: boolean;
   rarityTier: string;
   specialCardType?: SpecialCardType | null;
   specialCardLabel?: string | null;
@@ -65,7 +69,7 @@ export interface ActiveRelationItem {
 export function normalizeProfileSnippet(raw: any): NormalizedProfileSnippet | null {
   if (!raw || typeof raw !== "object") return null;
   const rawSpecialType = raw.specialCardType ?? raw.special_card_type ?? null;
-  return {
+  const snippet: NormalizedProfileSnippet = {
     id: raw.id,
     displayName: raw.displayName ?? raw.display_name ?? "Tanpa Nama",
     ign: raw.ign ?? null,
@@ -74,7 +78,10 @@ export function normalizeProfileSnippet(raw: any): NormalizedProfileSnippet | nu
     slug: raw.slug ?? "",
     avatarUrl: raw.avatarUrl ?? raw.avatar_url ?? null,
     mainGameId: raw.mainGameId ?? raw.main_game_id ?? null,
+    mainGameName: raw.mainGameName ?? raw.main_game_name ?? null,
+    mainGameShort: raw.mainGameShort ?? raw.main_game_short ?? null,
     regionId: raw.regionId ?? raw.region_id ?? "reg-pdg",
+    regionName: raw.regionName ?? raw.region_name ?? null,
     rarityTier: raw.rarityTier ?? raw.rarity_tier ?? "rookie",
     specialCardType: isValidSpecialCardType(rawSpecialType)
       ? (rawSpecialType as SpecialCardType)
@@ -82,6 +89,10 @@ export function normalizeProfileSnippet(raw: any): NormalizedProfileSnippet | nu
     specialCardLabel: raw.specialCardLabel ?? raw.special_card_label ?? null,
     verificationStatus: raw.verificationStatus ?? raw.verification_status ?? "unverified",
   };
+  if (typeof raw.sameGame === "boolean") {
+    snippet.sameGame = raw.sameGame;
+  }
+  return snippet;
 }
 
 const DEFAULT_TARGET_QUOTAS: Record<string, number> = {
@@ -98,11 +109,100 @@ export function getTargetQuotaForRule(
   return DEFAULT_TARGET_QUOTAS[`${sourceType}:${targetType}:${relationType}`] ?? null;
 }
 
+const MULTI_DIVISION_TEAM_KEYS = new Set([
+  "player:team:anggota",
+  "coach:team:pelatih",
+]);
+
+const FALLBACK_ORGANIZER_RULES: RelationRuleItem[] = [
+  {
+    id: "fallback-organizer-venue-kerja_sama",
+    sourceEntityType: "organizer",
+    targetEntityType: "venue",
+    relationType: "kerja_sama",
+    requiresApproval: true,
+    maxActiveLimit: 20,
+    targetMaxActiveLimit: null,
+    gameMatchRequired: false,
+    isActive: true,
+  },
+  {
+    id: "fallback-organizer-community-kerja_sama",
+    sourceEntityType: "organizer",
+    targetEntityType: "community",
+    relationType: "kerja_sama",
+    requiresApproval: true,
+    maxActiveLimit: 20,
+    targetMaxActiveLimit: null,
+    gameMatchRequired: false,
+    isActive: true,
+  },
+  {
+    id: "fallback-organizer-team-kerja_sama",
+    sourceEntityType: "organizer",
+    targetEntityType: "team",
+    relationType: "kerja_sama",
+    requiresApproval: true,
+    maxActiveLimit: 30,
+    targetMaxActiveLimit: null,
+    gameMatchRequired: false,
+    isActive: true,
+  },
+  {
+    id: "fallback-organizer-campus-kerja_sama",
+    sourceEntityType: "organizer",
+    targetEntityType: "campus",
+    relationType: "kerja_sama",
+    requiresApproval: true,
+    maxActiveLimit: 15,
+    targetMaxActiveLimit: null,
+    gameMatchRequired: false,
+    isActive: true,
+  },
+  {
+    id: "fallback-organizer-school-kerja_sama",
+    sourceEntityType: "organizer",
+    targetEntityType: "school",
+    relationType: "kerja_sama",
+    requiresApproval: true,
+    maxActiveLimit: 15,
+    targetMaxActiveLimit: null,
+    gameMatchRequired: false,
+    isActive: true,
+  },
+];
+
+function mergeWithCanonicalRules(rules: RelationRuleItem[]): RelationRuleItem[] {
+  const seen = new Set<string>();
+  const merged: RelationRuleItem[] = [];
+
+  for (const r of rules) {
+    if (!r.isActive) continue;
+    const key = `${r.sourceEntityType}:${r.targetEntityType}:${r.relationType}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push({
+      ...r,
+      gameMatchRequired: MULTI_DIVISION_TEAM_KEYS.has(key) ? false : r.gameMatchRequired,
+    });
+  }
+
+  for (const fb of FALLBACK_ORGANIZER_RULES) {
+    const key = `${fb.sourceEntityType}:${fb.targetEntityType}:${fb.relationType}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      merged.push(fb);
+    }
+  }
+
+  return merged;
+}
+
 const ACTION_LABEL_MAP: Record<string, { request: string; invite: string; desc: string }> = {
   "player:team:anggota": {
     request: "Ajukan Gabung Tim",
     invite: "Undang Pemain ke Roster",
-    desc: "Wajib cabang game sama (maks. 3 tim/pemain, 7 roster/tim).",
+    desc: "Terhubung ke tim pilihan Anda, mendukung tim multi-divisi (maks. 3 tim/pemain, 7 roster/tim).",
   },
   "player:community:anggota": {
     request: "Gabung Komunitas",
@@ -122,7 +222,7 @@ const ACTION_LABEL_MAP: Record<string, { request: string; invite: string; desc: 
   "coach:team:pelatih": {
     request: "Ajukan Jadi Pelatih Tim",
     invite: "Undang Pelatih Tim",
-    desc: "Wajib cabang game sama (maks. 5 tim/pelatih).",
+    desc: "Terhubung ke tim pilihan Anda, mendukung tim multi-divisi (maks. 5 tim/pelatih).",
   },
   "coach:school:pembina": {
     request: "Ajukan Pembina Sekolah",
@@ -184,6 +284,31 @@ const ACTION_LABEL_MAP: Record<string, { request: string; invite: string; desc: 
     invite: "Undang Kampus Mitra Latihan",
     desc: "Arena latihan mitra resmi untuk UKM kampus.",
   },
+  "organizer:venue:kerja_sama": {
+    request: "Ajukan Kemitraan Venue",
+    invite: "Undang Kemitraan Event Organizer",
+    desc: "Kemitraan resmi penyelenggaraan turnamen antara Event Organizer dan Venue.",
+  },
+  "organizer:community:kerja_sama": {
+    request: "Ajukan Kemitraan Komunitas",
+    invite: "Undang Kemitraan Event Organizer",
+    desc: "Kolaborasi turnamen dan acara resmi bersama komunitas esport daerah.",
+  },
+  "organizer:team:kerja_sama": {
+    request: "Ajukan Kemitraan Tim",
+    invite: "Undang Kemitraan Event Organizer",
+    desc: "Kemitraan resmi atau kolaborasi kompetisi antara Event Organizer dan Tim.",
+  },
+  "organizer:campus:kerja_sama": {
+    request: "Ajukan Kemitraan Kampus",
+    invite: "Undang Kemitraan Event Organizer",
+    desc: "Kolaborasi penyelenggaraan turnamen mahasiswa bersama UKM Kampus.",
+  },
+  "organizer:school:kerja_sama": {
+    request: "Ajukan Kemitraan Sekolah",
+    invite: "Undang Kemitraan Event Organizer",
+    desc: "Kolaborasi penyelenggaraan liga pelajar bersama ekstrakurikuler Sekolah.",
+  },
 };
 
 export function getApplicableRulesForEntity(
@@ -192,9 +317,10 @@ export function getApplicableRulesForEntity(
   counterpartyFilter?: EntityType
 ): ApplicableRelationOption[] {
   const options: ApplicableRelationOption[] = [];
+  const effectiveRules = mergeWithCanonicalRules(rules);
 
-  for (const r of rules) {
-    if (!r.isActive) continue;
+  for (const r of effectiveRules) {
+    if (!r.isActive || r.sourceEntityType === r.targetEntityType) continue;
     const key = `${r.sourceEntityType}:${r.targetEntityType}:${r.relationType}`;
     const copy = ACTION_LABEL_MAP[key] || {
       request: `Ajukan ${r.relationType.replace(/_/g, " ")}`,
@@ -256,9 +382,9 @@ export async function getRelationRules(): Promise<RelationRuleItem[]> {
     .select("*")
     .eq("is_active", true);
 
-  if (error || !data) return [];
+  if (error || !data) return mergeWithCanonicalRules([]);
 
-  return data.map((r: any) => ({
+  const mapped: RelationRuleItem[] = data.map((r: any) => ({
     id: r.id,
     sourceEntityType: r.source_entity_type as EntityType,
     targetEntityType: r.target_entity_type as EntityType,
@@ -274,6 +400,8 @@ export async function getRelationRules(): Promise<RelationRuleItem[]> {
     gameMatchRequired: r.game_match_required,
     isActive: r.is_active,
   }));
+
+  return mergeWithCanonicalRules(mapped);
 }
 
 /**

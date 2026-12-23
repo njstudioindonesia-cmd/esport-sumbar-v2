@@ -48,10 +48,30 @@ interface EcosystemApiResponse {
   outgoingPending: ActiveRelationItem[];
 }
 
-function getGameNameById(gameId?: string | null): string {
+interface CatalogGameItem {
+  id: string;
+  name: string;
+  slug?: string;
+  shortName?: string;
+}
+
+function getGameNameById(
+  gameId?: string | null,
+  liveGames?: CatalogGameItem[]
+): string {
   if (!gameId) return "Belum diatur";
+  const needle = gameId.toLowerCase();
+  if (liveGames && liveGames.length > 0) {
+    const liveMatch = liveGames.find(
+      (g) =>
+        g.id === gameId ||
+        g.slug === gameId ||
+        g.name.toLowerCase() === needle
+    );
+    if (liveMatch) return liveMatch.name;
+  }
   const found = OFFICIAL_GAMES.find(
-    (g) => g.id === gameId || g.slug === gameId || g.name.toLowerCase() === gameId.toLowerCase()
+    (g) => g.id === gameId || g.slug === gameId || g.name.toLowerCase() === needle
   );
   return found ? found.name : gameId;
 }
@@ -72,10 +92,17 @@ function getDefaultGuestCtaLabel(targetType: string): string {
       return "Hubungkan ke Kampus";
     case "school":
       return "Hubungkan ke Sekolah";
+    case "organizer":
+      return "Ajukan Kemitraan EO";
     default:
       return "Hubungkan Ekosistem";
   }
 }
+
+const MULTI_DIVISION_RULES = new Set([
+  "player:team:anggota",
+  "coach:team:pelatih",
+]);
 
 function computeMatchingOptions(
   allRules: RelationRuleItem[],
@@ -85,7 +112,11 @@ function computeMatchingOptions(
   const options: ApplicableRelationOption[] = [];
 
   for (const r of allRules) {
-    if (!r.isActive) continue;
+    if (!r.isActive || r.sourceEntityType === r.targetEntityType) continue;
+    const ruleKey = `${r.sourceEntityType}:${r.targetEntityType}:${r.relationType}`;
+    const isMultiDivision = MULTI_DIVISION_RULES.has(ruleKey);
+    const effectiveGameMatch = isMultiDivision ? false : r.gameMatchRequired;
+
     // Request mode: acting is canonical source, target is canonical target
     if (r.sourceEntityType === actingType && r.targetEntityType === targetType) {
       options.push({
@@ -98,7 +129,7 @@ function computeMatchingOptions(
         canonicalTargetType: r.targetEntityType,
         maxActiveLimit: r.maxActiveLimit,
         targetMaxActiveLimit: r.targetMaxActiveLimit,
-        gameMatchRequired: r.gameMatchRequired,
+        gameMatchRequired: effectiveGameMatch,
         requiresApproval: r.requiresApproval,
         actionLabel:
           r.relationType === "anggota" && targetType === "team"
@@ -118,7 +149,9 @@ function computeMatchingOptions(
             : r.relationType === "kerja_sama"
             ? "Ajukan Kemitraan"
             : `Ajukan Koneksi (${r.relationType.replace(/_/g, " ")})`,
-        description: r.gameMatchRequired
+        description: isMultiDivision
+          ? "Terhubung ke tim pilihan Anda, mendukung tim multi-divisi dengan persetujuan dua arah."
+          : effectiveGameMatch
           ? "Memerlukan cabang game utama yang sama dan persetujuan dua arah."
           : "Memerlukan persetujuan dua arah dari pihak terkait.",
       });
@@ -135,7 +168,7 @@ function computeMatchingOptions(
         canonicalTargetType: r.targetEntityType,
         maxActiveLimit: r.maxActiveLimit,
         targetMaxActiveLimit: r.targetMaxActiveLimit,
-        gameMatchRequired: r.gameMatchRequired,
+        gameMatchRequired: effectiveGameMatch,
         requiresApproval: r.requiresApproval,
         actionLabel:
           r.relationType === "anggota" && actingType === "team"
@@ -155,7 +188,9 @@ function computeMatchingOptions(
             : r.relationType === "kerja_sama"
             ? "Undang Kemitraan Resmi"
             : `Undang Koneksi (${r.relationType.replace(/_/g, " ")})`,
-        description: r.gameMatchRequired
+        description: isMultiDivision
+          ? "Undangan resmi dua arah untuk roster atau pelatih tim multi-divisi."
+          : effectiveGameMatch
           ? "Undangan resmi dua arah. Wajib cabang game utama yang sama."
           : "Undangan resmi dua arah dari organisasi Anda.",
       });
@@ -186,6 +221,36 @@ export function ConnectEntityButton({
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [liveGames, setLiveGames] = useState<CatalogGameItem[]>([]);
+
+  useEffect(() => {
+    if (!modalOpen || liveGames.length > 0) return;
+    let active = true;
+    fetch("/api/games", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (active && Array.isArray(json?.games)) {
+          setLiveGames(json.games);
+        }
+      })
+      .catch(() => {
+        // Fallback ke OFFICIAL_GAMES
+      });
+    return () => {
+      active = false;
+    };
+  }, [modalOpen, liveGames.length]);
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [modalOpen]);
 
   useEffect(() => {
     if (isOwner) return;
@@ -261,8 +326,23 @@ export function ConnectEntityButton({
     (o) => `${o.ruleId}:${o.mode}` === selectedOptionKey
   );
 
-  const hasGameMismatch = Boolean(
-    selectedOption?.gameMatchRequired &&
+  const isMultiDivisionTeamOption = Boolean(
+    selectedOption &&
+      MULTI_DIVISION_RULES.has(
+        `${selectedOption.canonicalSourceType}:${selectedOption.canonicalTargetType}:${selectedOption.relationType}`
+      )
+  );
+
+  const hasCrossDivisionGames = Boolean(
+    isMultiDivisionTeamOption &&
+      selectedEntry?.profile.mainGameId &&
+      targetProfile.mainGameId &&
+      selectedEntry.profile.mainGameId !== targetProfile.mainGameId
+  );
+
+  const hasBlockingGameMismatch = Boolean(
+    !isMultiDivisionTeamOption &&
+      selectedOption?.gameMatchRequired &&
       selectedEntry?.profile.mainGameId &&
       targetProfile.mainGameId &&
       selectedEntry.profile.mainGameId !== targetProfile.mainGameId
@@ -392,7 +472,7 @@ export function ConnectEntityButton({
               type="button"
               onClick={() => setModalOpen(false)}
               aria-label="Tutup dialog koneksi"
-              className="absolute top-4 right-4 w-9 h-9 rounded-lg flex items-center justify-center text-[#8E97B4] hover:text-white hover:bg-[#14143A] transition-colors cursor-pointer"
+              className="absolute top-4 right-4 w-9 h-9 rounded-lg flex items-center justify-center text-[#8E97B4] hover:text-white hover:bg-[#14143A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91147] transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -485,10 +565,14 @@ export function ConnectEntityButton({
               <form onSubmit={handleSubmit} className="flex flex-col gap-4">
                 {/* 1. Acting Profile Selector */}
                 <div>
-                  <label className="block text-xs font-semibold text-[#C8CEEA] mb-1.5">
+                  <label
+                    htmlFor="connect-acting-profile"
+                    className="block text-xs font-semibold text-[#C8CEEA] mb-1.5"
+                  >
                     Bertindak Sebagai Profil
                   </label>
                   <select
+                    id="connect-acting-profile"
                     value={selectedActingId}
                     onChange={(e) => {
                       const nextId = e.target.value;
@@ -500,7 +584,7 @@ export function ConnectEntityButton({
                         );
                       }
                     }}
-                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#14143A] border border-[#242456] text-sm text-white outline-none focus:border-[#D91147]"
+                    className="w-full min-h-[44px] px-3.5 rounded-xl bg-[#14143A] border border-[#242456] text-sm text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91147] focus:border-[#D91147] cursor-pointer"
                   >
                     {compatibleProfiles.map(({ profile }) => (
                       <option key={profile.id} value={profile.id} className="bg-[#0C0C26]">
@@ -546,25 +630,29 @@ export function ConnectEntityButton({
                   </div>
                 )}
 
-                {/* Game Match Warning if applicable */}
-                {selectedOption?.gameMatchRequired && (
+                {/* Game Context Info (Multi-Division Non-Blocking or Matching Check) */}
+                {(isMultiDivisionTeamOption || selectedOption?.gameMatchRequired) && (
                   <div
                     className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
-                      hasGameMismatch
+                      hasBlockingGameMismatch
                         ? "bg-[#F04438]/10 border-[#F04438]/30 text-[#F87171]"
+                        : hasCrossDivisionGames
+                        ? "bg-[#D4AF37]/10 border-[#D4AF37]/35 text-[#F7F6F2]"
                         : "bg-[#14143A] border-[#242456] text-[#C8CEEA]"
                     }`}
                   >
-                    <Gamepad2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <Gamepad2 className="w-4 h-4 shrink-0 mt-0.5 text-[#D4AF37]" />
                     <div>
                       <span className="font-semibold block">
-                        {hasGameMismatch
+                        {hasBlockingGameMismatch
                           ? "Cabang Game Utama Tidak Cocok"
-                          : "Validasi Cabang Game Cocok"}
+                          : hasCrossDivisionGames
+                          ? "Koneksi Tim Multi-Divisi Didukung"
+                          : "Cabang Game Utama Selaras"}
                       </span>
-                      <span className="text-[#8E97B4]">
-                        Profil Anda: {getGameNameById(selectedEntry?.profile.mainGameId)} | Target:{" "}
-                        {targetProfile.mainGameName || getGameNameById(targetProfile.mainGameId)}
+                      <span className="text-[#B8C0DC] block mt-0.5">
+                        Profil Anda: {getGameNameById(selectedEntry?.profile.mainGameId, liveGames)} | Target:{" "}
+                        {targetProfile.mainGameName || getGameNameById(targetProfile.mainGameId, liveGames)}
                       </span>
                     </div>
                   </div>
@@ -572,16 +660,20 @@ export function ConnectEntityButton({
 
                 {/* 3. Optional Notes */}
                 <div>
-                  <label className="block text-xs font-semibold text-[#C8CEEA] mb-1.5">
+                  <label
+                    htmlFor="connect-entity-notes"
+                    className="block text-xs font-semibold text-[#C8CEEA] mb-1.5"
+                  >
                     Catatan Singkat (Opsional)
                   </label>
                   <textarea
+                    id="connect-entity-notes"
                     rows={2}
                     maxLength={240}
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Contoh: Role Goldlaner, siap latihan rutin malam hari..."
-                    className="w-full p-3 rounded-xl bg-[#14143A] border border-[#242456] text-sm text-white placeholder:text-[#8E97B4] outline-none focus:border-[#D91147] resize-none"
+                    className="w-full p-3 rounded-xl bg-[#14143A] border border-[#242456] text-sm text-white placeholder:text-[#8E97B4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91147] focus:border-[#D91147] resize-none"
                   />
                 </div>
 
@@ -591,14 +683,14 @@ export function ConnectEntityButton({
                     type="button"
                     onClick={() => setModalOpen(false)}
                     disabled={submitting}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-xs font-semibold text-[#C8CEEA] transition-colors cursor-pointer"
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#14143A] hover:bg-[#1D1D4A] border border-[#242456] text-xs font-semibold text-[#C8CEEA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D91147] transition-colors cursor-pointer"
                   >
                     Tutup
                   </button>
                   <button
                     type="submit"
-                    disabled={submitting || hasGameMismatch || feedback?.type === "success"}
-                    className="min-h-[44px] px-5 py-2 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
+                    disabled={submitting || hasBlockingGameMismatch || feedback?.type === "success"}
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-[#D91147] hover:bg-[#B80D3B] disabled:opacity-50 text-white text-xs font-bold flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white transition-colors cursor-pointer"
                   >
                     {submitting ? (
                       <>

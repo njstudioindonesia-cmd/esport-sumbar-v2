@@ -17,6 +17,41 @@ export interface ProfileManagerItem {
   createdAt: string;
 }
 
+async function sendManagerNotification(
+  admin: ReturnType<typeof createAdminClient>,
+  params: {
+    accountId: string | null | undefined;
+    type: string;
+    title: string;
+    body: string;
+    actionUrl: string;
+    metadata?: Record<string, unknown>;
+  }
+) {
+  if (!params.accountId) return;
+  try {
+    const { error: notifErr } = await (admin as any).from("notifications_queue").insert({
+      account_id: params.accountId,
+      type: params.type,
+      status: "sent",
+      sent_at: new Date().toISOString(),
+      payload_jsonb: {
+        channel: "in_app",
+        title: params.title,
+        body: params.body,
+        actionUrl: params.actionUrl,
+        is_read: false,
+        metadata: params.metadata || {},
+      },
+    });
+    if (notifErr) {
+      console.warn("[notify] notifications_queue insert error:", notifErr.message);
+    }
+  } catch (err: any) {
+    console.warn("[notify] notifications_queue insert exception:", err?.message || err);
+  }
+}
+
 export async function getProfileManagersAction(profileId: string): Promise<{
   success: boolean;
   managers: ProfileManagerItem[];
@@ -136,7 +171,7 @@ export async function addCoManagerAction(
     if (!profile || !ORGANIZATION_ENTITY_TYPES.includes(profile.entity_type as EntityType)) {
       return {
         success: false,
-        error: "Fitur Co-Manager hanya berlaku untuk profil organisasi (Tim, Komunitas, Venue, Kampus, Sekolah).",
+        error: "Fitur Co-Manager hanya berlaku untuk profil organisasi (Tim, Komunitas, Venue, Kampus, Sekolah, atau Event Organizer).",
       };
     }
 
@@ -171,6 +206,20 @@ export async function addCoManagerAction(
       };
     }
 
+    await sendManagerNotification(admin, {
+      accountId: targetAcc.id,
+      type: "manager_added",
+      title: "Ditambahkan sebagai Co-Manager",
+      body: `Anda telah ditunjuk sebagai Co-Manager untuk membantu mengelola ${profile.display_name}.`,
+      actionUrl: "/me/ecosystem",
+      metadata: {
+        profileId: profile.id,
+        profileName: profile.display_name,
+        entityType: profile.entity_type,
+        grantedBy: authData.user.id,
+      },
+    });
+
     revalidatePath("/me/ecosystem");
     revalidatePath(`/${profile.entity_type}/${profile.slug}`);
     return {
@@ -197,6 +246,12 @@ export async function removeCoManagerAction(
     }
 
     const admin = createAdminClient();
+    const { data: profile } = await admin
+      .from("profiles")
+      .select("id, entity_type, display_name, slug")
+      .eq("id", profileId)
+      .maybeSingle();
+
     const { error } = await (admin as any)
       .from("profile_managers")
       .delete()
@@ -206,7 +261,23 @@ export async function removeCoManagerAction(
 
     if (error) return { success: false, error: error.message };
 
+    await sendManagerNotification(admin, {
+      accountId: targetAccountId,
+      type: "manager_removed",
+      title: "Akses Co-Manager Dicabut",
+      body: `Hak akses Co-Manager Anda pada ${profile?.display_name || "profil organisasi"} telah dicabut oleh Pemilik Utama.`,
+      actionUrl: "/me/card",
+      metadata: {
+        profileId,
+        profileName: profile?.display_name || null,
+        removedBy: authData.user.id,
+      },
+    });
+
     revalidatePath("/me/ecosystem");
+    if (profile?.entity_type && profile?.slug) {
+      revalidatePath(`/${profile.entity_type}/${profile.slug}`);
+    }
     return { success: true, message: "Hak akses Co-Manager telah dicabut." };
   } catch (err: any) {
     return { success: false, error: err.message || "Gagal mencabut Co-Manager." };

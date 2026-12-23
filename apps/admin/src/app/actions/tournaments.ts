@@ -8,6 +8,7 @@ import {
   isValidUuid,
   sanitizeSafeUrl,
 } from "@/lib/security/hardening";
+import { sendAdminInAppNotification } from "@/lib/in-app-notify";
 import {
   OFFICIAL_GAMES,
   REGIONS,
@@ -241,7 +242,11 @@ export async function getAdminTournamentStudioMetaAction(): Promise<{
   try {
     const admin = createAdminClient() as any;
     const [gamesRes, regionsRes, orgsPrimary] = await Promise.all([
-      admin.from("games").select("id, name, short_name").order("name", { ascending: true }),
+      admin
+        .from("games")
+        .select("id, name, short_name")
+        .eq("is_active", true)
+        .order("name", { ascending: true }),
       admin.from("regions").select("id, name, code").order("name", { ascending: true }),
       admin
         .from("profiles")
@@ -270,7 +275,7 @@ export async function getAdminTournamentStudioMetaAction(): Promise<{
             shortName: String(g.short_name || g.id).toUpperCase(),
           }))
         : OFFICIAL_GAMES.map((g) => ({
-            id: g.id,
+            id: g.id.startsWith("game-") ? g.id : `game-${g.id}`,
             name: g.name,
             shortName: g.shortName,
           }));
@@ -303,7 +308,7 @@ export async function getAdminTournamentStudioMetaAction(): Promise<{
       success: false,
       meta: {
         games: OFFICIAL_GAMES.map((g) => ({
-          id: g.id,
+          id: g.id.startsWith("game-") ? g.id : `game-${g.id}`,
           name: g.name,
           shortName: g.shortName,
         })),
@@ -521,6 +526,28 @@ export async function createAdminTournamentAction(
 
     const admin = createAdminClient() as any;
 
+    // Resolve live game ID cleanly (never allow legacy bare "mlbb" to fail FK against "game-mlbb")
+    const rawGameId = input.gameId.trim();
+    const safeGameToken = rawGameId.replace(/[^a-zA-Z0-9_-]/g, "");
+    let resolvedGameId =
+      safeGameToken === "mlbb" || !safeGameToken ? "game-mlbb" : safeGameToken;
+
+    if (safeGameToken) {
+      const { data: matchedGame } = await admin
+        .from("games")
+        .select("id")
+        .or(`id.eq.${safeGameToken},slug.eq.${safeGameToken},id.eq.game-${safeGameToken}`)
+        .eq("is_active", true)
+        .limit(1)
+        .maybeSingle();
+
+      if (matchedGame?.id) {
+        resolvedGameId = String(matchedGame.id);
+      } else if (!resolvedGameId.startsWith("game-")) {
+        resolvedGameId = `game-${resolvedGameId}`;
+      }
+    }
+
     // Resolve organizer: default to ESPORT SUMBAR Official or chosen approved EO
     let resolvedOrganizerId: string;
     let resolvedOrganizerName: string;
@@ -582,7 +609,7 @@ export async function createAdminTournamentAction(
         title,
         description: input.description?.trim() || null,
         banner_url: safeBannerUrl,
-        game_id: input.gameId.trim(),
+        game_id: resolvedGameId,
         region_id: input.regionId || null,
         venue_name: input.venueName?.trim() || null,
         mode: input.mode || "online",
@@ -776,41 +803,29 @@ export async function decideTournamentRatingApprovalAction(
     }
 
     if (targetAccountId && tournMeta) {
-      try {
-        const notifTitle =
-          decision === "approved"
-            ? `Pengesahan Rating ESBR Disetujui: ${tournMeta.title}`
-            : `Pengajuan Rating ESBR Ditolak: ${tournMeta.title}`;
-        const notifBody =
-          decision === "approved"
-            ? `Admin ESPORT SUMBAR telah mengesahkan turnamen "${tournMeta.title}" sebagai turnamen Rated resmi. Input skor pertandingan dan podium sekarang otomatis memperbarui OVR pemain, tim, dan pelatih.`
-            : `Pengajuan bobot Rating ESBR untuk "${tournMeta.title}" belum dapat disetujui Admin. Turnamen tetap aktif berjalan dalam mode Open / Non-Rated.`;
+      const notifTitle =
+        decision === "approved"
+          ? `Pengesahan Rating ESBR Disetujui: ${tournMeta.title}`
+          : `Pengajuan Rating ESBR Ditolak: ${tournMeta.title}`;
+      const notifBody =
+        decision === "approved"
+          ? `Admin ESPORT SUMBAR telah mengesahkan turnamen "${tournMeta.title}" sebagai turnamen Rated resmi. Input skor pertandingan dan podium sekarang otomatis memperbarui OVR pemain, tim, dan pelatih.`
+          : `Pengajuan bobot Rating ESBR untuk "${tournMeta.title}" belum dapat disetujui Admin. Turnamen tetap aktif berjalan dalam mode Open / Non-Rated.`;
 
-        await admin.from("notifications_queue").insert({
-          id: crypto.randomUUID(),
-          account_id: targetAccountId,
-          type: decision === "approved" ? "tournament_approved" : "tournament_rejected",
-          payload_jsonb: {
-            channel: "in_app",
-            title: notifTitle,
-            body: notifBody,
-            actionUrl: `/me/organizer/tournaments/${tournamentId}`,
-            is_read: false,
-            metadata: {
-              tournamentId,
-              tournamentSlug: tournMeta.slug,
-              organizerProfileId: tournMeta.organizer_profile_id,
-              tier: tournMeta.tier,
-              decision,
-            },
-          },
-          status: "sent",
-          sent_at: nowIso,
-          created_at: nowIso,
-        });
-      } catch (notifErr) {
-        console.warn("Tournament rating notification notice:", notifErr);
-      }
+      await sendAdminInAppNotification(admin, {
+        accountId: targetAccountId,
+        type: decision === "approved" ? "tournament_approved" : "tournament_rejected",
+        title: notifTitle,
+        body: notifBody,
+        actionUrl: `/me/organizer/tournaments/${tournamentId}`,
+        metadata: {
+          tournamentId,
+          tournamentSlug: tournMeta.slug,
+          organizerProfileId: tournMeta.organizer_profile_id,
+          tier: tournMeta.tier,
+          decision,
+        },
+      });
     }
 
     await admin.from("audit_logs").insert({

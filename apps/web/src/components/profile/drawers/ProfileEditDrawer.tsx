@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import { X, Save, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { Button, Input, Textarea, Select } from "@esport-sumbar/ui";
-import { REGIONS, OFFICIAL_GAMES } from "@esport-sumbar/contracts";
+import { REGIONS } from "@esport-sumbar/contracts";
+import { useActiveGames } from "@/hooks/useActiveGames";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import { updateProfileAction } from "@/app/actions/profile";
 
@@ -20,6 +21,7 @@ export function ProfileEditDrawer({
   profile,
   onSuccess,
 }: ProfileEditDrawerProps) {
+  const { games: activeGames } = useActiveGames();
   const isPersonal = profile.entityType === "player" || profile.entityType === "coach";
   const isVenue = profile.entityType === "venue";
 
@@ -56,9 +58,20 @@ export function ProfileEditDrawer({
       };
 
       if (!isVenue) {
-        nextMetadata.primary_game = game;
+        const needle = String(game || "").trim().toLowerCase();
+        const matchedGame = activeGames.find(
+          (g) =>
+            g.name.toLowerCase() === needle ||
+            g.id.toLowerCase() === needle ||
+            g.slug.toLowerCase() === needle ||
+            g.shortName.toLowerCase() === needle
+        );
+        nextMetadata.primary_game = matchedGame ? matchedGame.name : game;
+        if (matchedGame) {
+          nextMetadata.game_id = matchedGame.id;
+        }
         if (profile.entityType === "team") {
-          nextMetadata.game_division = game;
+          nextMetadata.game_division = matchedGame ? matchedGame.name : game;
         }
       }
       if (isPersonal) {
@@ -168,9 +181,9 @@ export function ProfileEditDrawer({
                 {profile.entityType === "team" ? "Divisi Game Utama" : "Cabang Game Utama"}
               </label>
               <Select value={game} onChange={(e) => setGame(e.target.value)}>
-                {OFFICIAL_GAMES.map((g) => (
+                {activeGames.map((g) => (
                   <option key={g.id} value={g.name} className="bg-[#0C0C26] text-white">
-                    {g.name} ({g.genre})
+                    {g.name} ({g.shortName})
                   </option>
                 ))}
               </Select>

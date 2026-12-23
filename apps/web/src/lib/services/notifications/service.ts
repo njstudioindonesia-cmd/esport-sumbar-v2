@@ -67,6 +67,11 @@ export function resolveNotificationActionUrl(
   const entityType = typeof meta.entityType === "string" ? meta.entityType : "";
   const tournamentId = typeof meta.tournamentId === "string" ? meta.tournamentId : "";
 
+  if (type === "special_card_granted" || type === "special_card_revoked") {
+    if (rawUrl) return rawUrl;
+    return profileId ? `/me/card?profile=${profileId}` : "/me/card";
+  }
+
   if (type === "tournament_approved" || type === "tournament_rejected") {
     if (tournamentId) return `/me/organizer/tournaments/${tournamentId}`;
     return rawUrl || "/me/organizer";
@@ -84,6 +89,24 @@ export function resolveNotificationActionUrl(
     if (!rawUrl || rawUrl === "/dashboard") {
       return profileId ? `/me/edit?profile=${profileId}` : "/me/edit";
     }
+  }
+
+  if (type.startsWith("verification_") && !rawUrl) {
+    return type === "verification_approved" && profileId
+      ? `/me/card?profile=${profileId}`
+      : "/me/verification";
+  }
+
+  if (type.startsWith("relation") && !rawUrl) {
+    return "/me/ecosystem";
+  }
+
+  if (type.startsWith("booking_") && !rawUrl) {
+    return "/me/bookings";
+  }
+
+  if (type.startsWith("achievement_") && !rawUrl) {
+    return profileId ? `/me/card?profile=${profileId}` : "/me/card";
   }
 
   return rawUrl || undefined;
@@ -653,17 +676,30 @@ export async function getUserNotifications(
   }
 
   try {
+    const safeLimit = Math.max(1, Math.min(100, limit));
     const supabase = client || (await createClient());
-    const { data, error } = await supabase
+
+    let queryRes = await supabase
       .from("notifications_queue")
       .select("id, account_id, type, payload_jsonb, created_at")
       .eq("account_id", accountId)
+      .eq("payload_jsonb->>channel", "in_app")
       .order("created_at", { ascending: false })
-      .limit(Math.max(1, Math.min(100, limit)));
+      .limit(safeLimit);
 
-    if (!error && Array.isArray(data)) {
-      return data
+    if (queryRes.error) {
+      queryRes = await supabase
+        .from("notifications_queue")
+        .select("id, account_id, type, payload_jsonb, created_at")
+        .eq("account_id", accountId)
+        .order("created_at", { ascending: false })
+        .limit(Math.min(250, safeLimit * 4));
+    }
+
+    if (!queryRes.error && Array.isArray(queryRes.data)) {
+      return queryRes.data
         .filter((item: any) => item.payload_jsonb?.channel === "in_app")
+        .slice(0, safeLimit)
         .map(mapRecord);
     }
   } catch {
@@ -790,12 +826,24 @@ export async function markAllNotificationsAsRead(
 
   try {
     const supabase = client || createAdminClient();
-    const { data: rows, error: fetchErr } = await supabase
+    let rowsRes = await supabase
       .from("notifications_queue")
       .select("id, payload_jsonb")
       .eq("account_id", accountId)
+      .eq("payload_jsonb->>channel", "in_app")
       .order("created_at", { ascending: false })
       .limit(100);
+
+    if (rowsRes.error) {
+      rowsRes = await supabase
+        .from("notifications_queue")
+        .select("id, payload_jsonb")
+        .eq("account_id", accountId)
+        .order("created_at", { ascending: false })
+        .limit(200);
+    }
+
+    const { data: rows, error: fetchErr } = rowsRes;
 
     if (fetchErr || !Array.isArray(rows)) {
       return { success: false, updatedCount: 0 };

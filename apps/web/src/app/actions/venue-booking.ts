@@ -40,6 +40,62 @@ const OPERATOR_ALLOWED_STATUSES = new Set<VenueBookingStatus>([
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
+async function sendVenueBookingNotification(
+  admin: ReturnType<typeof createAdminClient>,
+  params: {
+    accountId: string | null | undefined;
+    type: string;
+    title: string;
+    body: string;
+    actionUrl: string;
+    metadata?: Record<string, unknown>;
+  }
+) {
+  if (!params.accountId) return;
+  try {
+    const { error: notifErr } = await (admin as any).from("notifications_queue").insert({
+      account_id: params.accountId,
+      type: params.type,
+      status: "sent",
+      sent_at: new Date().toISOString(),
+      payload_jsonb: {
+        channel: "in_app",
+        title: params.title,
+        body: params.body,
+        actionUrl: params.actionUrl,
+        is_read: false,
+        metadata: params.metadata || {},
+      },
+    });
+    if (notifErr) {
+      console.warn("[notify] notifications_queue insert error:", notifErr.message);
+    }
+  } catch (err: any) {
+    console.warn("[notify] notifications_queue insert exception:", err?.message || err);
+  }
+}
+
+async function getVenueOperatorAccountIds(
+  admin: ReturnType<typeof createAdminClient>,
+  venueProfileId: string,
+  ownerAccountId?: string | null
+): Promise<string[]> {
+  const accounts = new Set<string>();
+  if (ownerAccountId) accounts.add(ownerAccountId);
+  try {
+    const { data: mgrs } = await (admin as any)
+      .from("profile_managers")
+      .select("account_id")
+      .eq("profile_id", venueProfileId);
+    for (const m of mgrs || []) {
+      if (m?.account_id) accounts.add(String(m.account_id));
+    }
+  } catch {
+    // Fallback hanya pemilik utama venue
+  }
+  return Array.from(accounts);
+}
+
 export interface SaveVenueZoneInput {
   id?: string;
   venueProfileId: string;
@@ -395,31 +451,79 @@ export async function createVenueBookingAction(
       };
     }
 
-    // Revalidate venue public page + owner queue + customer booking tracker
+    // Revalidate venue public page + owner queue + customer booking tracker & send notifications
     const { data: zoneMeta } = await (admin as any)
       .from("venue_zones")
-      .select("venue_profile_id")
+      .select("venue_profile_id, name")
       .eq("id", input.zoneId)
       .maybeSingle();
+
+    const timeSlot = `${String(startHour).padStart(2, "0")}:00 - ${String(
+      startHour + durationHours
+    ).padStart(2, "0")}:00 WIB`;
+    const bookingCode = String(row.booking_code);
+    const bookingId = String(row.booking_id);
+    let venueDisplayName = "Venue";
 
     if (zoneMeta?.venue_profile_id) {
       const { data: venueMeta } = await admin
         .from("profiles")
-        .select("slug")
+        .select("id, account_id, display_name, slug")
         .eq("id", zoneMeta.venue_profile_id)
         .maybeSingle();
+
+      if (venueMeta?.display_name) {
+        venueDisplayName = venueMeta.display_name;
+      }
       if (venueMeta?.slug) {
         revalidatePath(`/venue/${venueMeta.slug}`);
       }
+
+      const operatorAccounts = await getVenueOperatorAccountIds(
+        admin,
+        String(zoneMeta.venue_profile_id),
+        venueMeta?.account_id
+      );
+      await Promise.all(
+        operatorAccounts.map((accId) =>
+          sendVenueBookingNotification(admin, {
+            accountId: accId,
+            type: "booking_created",
+            title: "Pesanan Booking Venue Baru",
+            body: `${cleanName} memesan ${unitsBooked} unit di ${zoneMeta.name || "zona venue"} (${input.bookingDate}, ${timeSlot}). Kode: ${bookingCode}.`,
+            actionUrl: "/me/venue",
+            metadata: {
+              bookingId,
+              bookingCode,
+              venueProfileId: zoneMeta.venue_profile_id,
+              bookingDate: input.bookingDate,
+            },
+          })
+        )
+      );
     }
+
+    await sendVenueBookingNotification(admin, {
+      accountId: userId,
+      type: "booking_submitted",
+      title: "Booking Venue Berhasil Dikirim",
+      body: `Pesanan Anda di ${venueDisplayName} (${zoneMeta?.name || "Zona"}, ${input.bookingDate} ${timeSlot}) tercatat dengan kode ${bookingCode}.`,
+      actionUrl: "/me/bookings",
+      metadata: {
+        bookingId,
+        bookingCode,
+        venueProfileId: zoneMeta?.venue_profile_id || null,
+        bookingDate: input.bookingDate,
+      },
+    });
 
     revalidatePath("/me/bookings");
     revalidatePath("/me/venue");
 
     return {
       success: true,
-      bookingId: String(row.booking_id),
-      bookingCode: String(row.booking_code),
+      bookingId,
+      bookingCode,
       totalPriceIdr: Number(row.total_price_idr) || 0,
     };
   } catch (err: unknown) {
@@ -450,7 +554,7 @@ export async function updateVenueBookingStatusAction(
     const admin = createAdminClient();
     const { data: booking } = await (admin as any)
       .from("venue_bookings")
-      .select("id, venue_profile_id, customer_account_id, status")
+      .select("id, venue_profile_id, customer_account_id, status, booking_code, customer_name, booking_date")
       .eq("id", bookingId)
       .maybeSingle();
 
@@ -505,9 +609,77 @@ export async function updateVenueBookingStatusAction(
 
     const { data: venueMeta } = await admin
       .from("profiles")
-      .select("slug")
+      .select("id, account_id, display_name, slug")
       .eq("id", booking.venue_profile_id)
       .maybeSingle();
+
+    const venueName = venueMeta?.display_name || "Venue";
+    const bookingCode = booking.booking_code ? ` (${booking.booking_code})` : "";
+    const bookingDateText = booking.booking_date || "";
+
+    if (isCustomer && !managerRole) {
+      const operatorAccounts = await getVenueOperatorAccountIds(
+        admin,
+        String(booking.venue_profile_id),
+        venueMeta?.account_id
+      );
+      await Promise.all(
+        operatorAccounts.map((accId) =>
+          sendVenueBookingNotification(admin, {
+            accountId: accId,
+            type: "booking_updated",
+            title: "Booking Dibatalkan Pelanggan",
+            body: `${booking.customer_name || "Pelanggan"} membatalkan pesanan${bookingCode} untuk tanggal ${bookingDateText}.`,
+            actionUrl: "/me/venue",
+            metadata: {
+              bookingId,
+              bookingCode: booking.booking_code || null,
+              status,
+            },
+          })
+        )
+      );
+    } else {
+      const cleanNote = operatorNotes?.trim() ? ` Catatan: ${operatorNotes.trim()}` : "";
+      const customerCopy: Record<string, { title: string; body: string }> = {
+        confirmed: {
+          title: "Booking Venue Dikonfirmasi",
+          body: `Pesanan${bookingCode} di ${venueName} (${bookingDateText}) telah dikonfirmasi oleh pengelola.${cleanNote}`,
+        },
+        checked_in: {
+          title: "Check-In Venue Berhasil",
+          body: `Kehadiran Anda untuk pesanan${bookingCode} di ${venueName} telah tercatat Check-In.`,
+        },
+        completed: {
+          title: "Sesi Booking Venue Selesai",
+          body: `Sesi bermain untuk pesanan${bookingCode} di ${venueName} telah selesai. Terima kasih.`,
+        },
+        cancelled: {
+          title: "Booking Venue Dibatalkan",
+          body: `Pesanan${bookingCode} di ${venueName} dibatalkan oleh pengelola.${cleanNote}`,
+        },
+        no_show: {
+          title: "Booking Ditandai Tidak Hadir",
+          body: `Pesanan${bookingCode} di ${venueName} ditandai tidak hadir (No Show).${cleanNote}`,
+        },
+      };
+      const copy = customerCopy[status] || {
+        title: "Status Booking Venue Diperbarui",
+        body: `Status pesanan${bookingCode} di ${venueName} diperbarui menjadi ${status}.`,
+      };
+      await sendVenueBookingNotification(admin, {
+        accountId: booking.customer_account_id ? String(booking.customer_account_id) : null,
+        type: "booking_updated",
+        title: copy.title,
+        body: copy.body,
+        actionUrl: "/me/bookings",
+        metadata: {
+          bookingId,
+          bookingCode: booking.booking_code || null,
+          status,
+        },
+      });
+    }
 
     revalidatePath("/me/bookings");
     revalidatePath("/me/venue");

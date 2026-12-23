@@ -2,8 +2,13 @@
 
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
-import { isValidUuid } from "@/lib/security/hardening";
-import { isValidSpecialCardType, triggerTagRevalidation } from "@esport-sumbar/domain";
+import { checkAdminRateLimit, isValidUuid } from "@/lib/security/hardening";
+import {
+  formatIsoToJakartaDisplay,
+  getSpecialCardMeta,
+  isValidSpecialCardType,
+  triggerTagRevalidation,
+} from "@esport-sumbar/domain";
 import { revalidatePath } from "next/cache";
 
 const ARCHIVED_EMAIL_DOMAIN = "@deleted.esportsumbar.invalid";
@@ -298,14 +303,169 @@ export async function getAdminUsersAction(input?: AdminUsersQueryInput): Promise
   }
 }
 
+export interface AdminUserPrivateDetail {
+  fullName: string | null;
+  whatsappE164: string | null;
+  contactEmail: string | null;
+  addressStreet: string | null;
+  kecamatan: string | null;
+  nagariKelurahan: string | null;
+  gameAccountId: string | null;
+  gameServer: string | null;
+  managerName: string | null;
+  managerRole: string | null;
+  managerWhatsapp: string | null;
+}
+
+export interface AdminUserRatingDetail {
+  ovr: number | null;
+  esbrPoints: number | null;
+  matchesPlayed: number;
+  wins: number;
+  losses: number;
+  isProvisional: boolean;
+}
+
+export interface ExportUserRow {
+  accountId: string;
+  profileId: string | null;
+  esportId: string;
+  displayName: string;
+  ign: string;
+  slug: string;
+  email: string;
+  accountRole: string;
+  entityType: string;
+  entityLabel: string;
+  gameName: string;
+  gameShortName: string;
+  roleName: string;
+  bio: string;
+  regionName: string;
+  regionCode: string;
+  verificationStatus: string;
+  verifiedBadgeNo: string;
+  verifiedAt: string | null;
+  approvalStatus: string;
+  rarityTier: string;
+  specialCardType: string | null;
+  specialCardName: string;
+  specialCardLabel: string;
+  completenessScore: number;
+  likesCount: number;
+  followersCount: number;
+  followingCount: number;
+  ovr: number | null;
+  esbrPoints: number | null;
+  matchesPlayed: number;
+  wins: number;
+  losses: number;
+  isActive: boolean;
+  bannedAt: string | null;
+  bannedUntil: string | null;
+  bannedReason: string;
+  privateFullName: string;
+  privateWhatsapp: string;
+  privateContactEmail: string;
+  privateAddress: string;
+  privateKecamatan: string;
+  privateGameAccountId: string;
+  privateGameServer: string;
+  managerName: string;
+  managerRole: string;
+  managerWhatsapp: string;
+  createdAt: string;
+  createdAtWib: string;
+}
+
+export interface ExportEntityBreakdownItem {
+  entityType: string;
+  label: string;
+  count: number;
+  verifiedCount: number;
+}
+
+export interface ExportRegionBreakdownItem {
+  regionName: string;
+  regionCode: string;
+  count: number;
+  verifiedCount: number;
+}
+
+export interface ExportUsersSummary {
+  totalAccounts: number;
+  totalProfiles: number;
+  verifiedCount: number;
+  specialCardCount: number;
+  activeCount: number;
+  blockedCount: number;
+  byEntity: ExportEntityBreakdownItem[];
+  byRegion: ExportRegionBreakdownItem[];
+  exportedAtWib: string;
+  exportedAtIso: string;
+  filterLabel: string;
+}
+
+export interface ExportUsersPayload {
+  rows: ExportUserRow[];
+  summary: ExportUsersSummary;
+}
+
+export interface ExportAdminUsersOptions {
+  status?: "active" | "blocked" | "all";
+  branch?: string;
+  search?: string;
+  accountId?: string;
+  format: "excel" | "pdf";
+}
+
+const ENTITY_LABEL_MAP: Record<string, string> = {
+  player: "Pemain",
+  coach: "Pelatih",
+  team: "Tim",
+  community: "Komunitas",
+  venue: "Venue / Arena",
+  organizer: "Event Organizer (EO)",
+  campus: "Kampus",
+  school: "Sekolah",
+};
+
+const ENTITY_DISPLAY_ORDER = [
+  "player",
+  "coach",
+  "team",
+  "community",
+  "venue",
+  "organizer",
+  "campus",
+  "school",
+];
+
+function getEntityDisplayLabel(entityType: string | null | undefined): string {
+  if (!entityType) return "Belum Mengisi";
+  return ENTITY_LABEL_MAP[entityType] || entityType;
+}
+
+function chunkIds(ids: string[], size: number): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) {
+    chunks.push(ids.slice(i, i + size));
+  }
+  return chunks;
+}
+
 export async function getAdminUserDetailAction(id: string) {
   try {
     const auth = await requirePlatformAdmin();
     if (!auth.ok) {
       return { success: false, user: null, error: auth.error };
     }
+    if (!id || !isValidUuid(id)) {
+      return { success: false, user: null, error: "ID akun tidak valid." };
+    }
 
     const admin = createAdminClient();
+    const rawAdmin = admin as any;
     const { data: account, error: accError } = await admin
       .from("accounts")
       .select("*")
@@ -316,12 +476,12 @@ export async function getAdminUserDetailAction(id: string) {
       return { success: false, user: null, error: accError?.message || "Akun tidak ditemukan" };
     }
 
-    const { data: profileRows } = await admin
+    const { data: profileRows } = await rawAdmin
       .from("profiles")
       .select("*, regions(name, code), games(name, short_name)")
       .eq("account_id", id)
       .order("created_at", { ascending: true })
-      .limit(5);
+      .limit(10);
 
     const profile =
       (profileRows || []).find(
@@ -329,6 +489,55 @@ export async function getAdminUserDetailAction(id: string) {
       ) ||
       (profileRows || [])[0] ||
       null;
+
+    let profilePrivate: AdminUserPrivateDetail | null = null;
+    let rating: AdminUserRatingDetail | null = null;
+
+    if (profile?.id) {
+      const [privRes, ratingRes] = await Promise.allSettled([
+        rawAdmin
+          .from("profile_private")
+          .select(
+            "profile_id, full_name, whatsapp_e164, contact_email, address_street, kecamatan, nagari_kelurahan, game_account_id, game_server, manager_name, manager_role, manager_whatsapp"
+          )
+          .eq("profile_id", profile.id)
+          .maybeSingle(),
+        rawAdmin
+          .from("profile_ratings")
+          .select("profile_id, ovr, esbr_points, matches_played, wins, losses, is_provisional")
+          .eq("profile_id", profile.id)
+          .maybeSingle(),
+      ]);
+
+      if (privRes.status === "fulfilled" && privRes.value?.data) {
+        const pv = privRes.value.data;
+        profilePrivate = {
+          fullName: pv.full_name || null,
+          whatsappE164: pv.whatsapp_e164 || null,
+          contactEmail: pv.contact_email || null,
+          addressStreet: pv.address_street || null,
+          kecamatan: pv.kecamatan || null,
+          nagariKelurahan: pv.nagari_kelurahan || null,
+          gameAccountId: pv.game_account_id || null,
+          gameServer: pv.game_server || null,
+          managerName: pv.manager_name || null,
+          managerRole: pv.manager_role || null,
+          managerWhatsapp: pv.manager_whatsapp || null,
+        };
+      }
+
+      if (ratingRes.status === "fulfilled" && ratingRes.value?.data) {
+        const rt = ratingRes.value.data;
+        rating = {
+          ovr: typeof rt.ovr === "number" ? rt.ovr : null,
+          esbrPoints: typeof rt.esbr_points === "number" ? rt.esbr_points : null,
+          matchesPlayed: Number(rt.matches_played || 0),
+          wins: Number(rt.wins || 0),
+          losses: Number(rt.losses || 0),
+          isProvisional: Boolean(rt.is_provisional),
+        };
+      }
+    }
 
     const mappedProfile = profile
       ? {
@@ -338,7 +547,16 @@ export async function getAdminUserDetailAction(id: string) {
           ign: profile.ign || "-",
           esportId: profile.esport_id || "-",
           slug: profile.slug,
+          roleName: profile.role_name || null,
           verificationStatus: profile.verification_status,
+          verifiedBadgeNo: profile.verified_badge_no || null,
+          verifiedAt: profile.verified_at || null,
+          approvalStatus: (profile as any).approval_status || null,
+          rarityTier: profile.rarity_tier || "rookie",
+          completenessScore: Number(profile.completeness_score || 0),
+          likesCount: Number((profile as any).likes_count || 0),
+          followersCount: Number((profile as any).followers_count || 0),
+          followingCount: Number((profile as any).following_count || 0),
           specialCardType: isValidSpecialCardType((profile as any).special_card_type)
             ? String((profile as any).special_card_type)
             : null,
@@ -346,9 +564,12 @@ export async function getAdminUserDetailAction(id: string) {
             ? String((profile as any).special_card_label)
             : null,
           regionName: (profile as any)?.regions?.name || "-",
+          regionCode: (profile as any)?.regions?.code || "",
           gameName: (profile as any)?.games?.name || "-",
+          gameShortName: (profile as any)?.games?.short_name || "",
           avatarUrl: profile.avatar_url,
           bio: profile.bio,
+          createdAt: profile.created_at,
         }
       : null;
 
@@ -372,11 +593,514 @@ export async function getAdminUserDetailAction(id: string) {
         avatarUrl: mappedProfile?.avatarUrl,
         bio: mappedProfile?.bio,
         profile: mappedProfile,
+        profilePrivate,
+        rating,
+        profilesCount: (profileRows || []).length,
       },
     };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : "Gagal memuat rincian akun";
     return { success: false, user: null, error: errorMsg };
+  }
+}
+
+/**
+ * Export data khusus PENGGUNA & DETAIL PENGGUNA (Excel / PDF).
+ * Tidak pernah mengekspor iklan, banner, artikel, atau pengaturan sistem.
+ * Mendukung paginasi batch 500 akun (tanpa batas 1.000 baris PostgREST) serta audit log penuh.
+ */
+export async function exportAdminUsersDataAction(
+  options?: ExportAdminUsersOptions
+): Promise<{
+  success: boolean;
+  data?: ExportUsersPayload;
+  error?: string;
+}> {
+  const format: "excel" | "pdf" = options?.format === "pdf" ? "pdf" : "excel";
+  const statusFilter: "active" | "blocked" | "all" =
+    options?.status === "active" || options?.status === "blocked" ? options.status : "all";
+  const branchFilter =
+    options?.branch && options.branch !== "all" ? options.branch.trim() : null;
+  const searchClean = (options?.search || "").trim().slice(0, 120);
+  const searchLower = searchClean.toLowerCase();
+  const singleAccountId = options?.accountId ? options.accountId.trim() : null;
+
+  try {
+    const auth = await requirePlatformAdmin({ fresh: true });
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
+    }
+
+    if (!checkAdminRateLimit(`admin-users-export:${auth.adminId}`, 15, 60_000)) {
+      return {
+        success: false,
+        error: "Terlalu banyak permintaan export dalam 1 menit. Tunggu sebentar lalu coba lagi.",
+      };
+    }
+
+    if (singleAccountId && !isValidUuid(singleAccountId)) {
+      return { success: false, error: "ID akun untuk export detail tidak valid." };
+    }
+
+    const includeDemo =
+      Boolean(singleAccountId) ||
+      searchLower.includes("staging") ||
+      searchLower.includes("demo");
+
+    const admin = createAdminClient();
+    const rawAdmin = admin as any;
+
+    // 1. Ambil seluruh akun yang cocok secara bertahap (batch 500, tanpa cap artifisial)
+    const allAccounts: any[] = [];
+    let accountColMode: "full" | "legacy_demo" | "minimal" = "full";
+
+    const selectAccountCols = (mode: "full" | "legacy_demo" | "minimal") => {
+      if (mode === "full") {
+        return "id, email, role, is_active, is_demo, created_at, banned_at, banned_until, banned_reason";
+      }
+      if (mode === "legacy_demo") {
+        return "id, email, role, is_active, is_demo, created_at";
+      }
+      return "id, email, role, is_active, created_at";
+    };
+
+    const runAccountBatch = async (offset: number, batchSize: number) => {
+      let q = rawAdmin
+        .from("accounts")
+        .select(selectAccountCols(accountColMode));
+
+      if (singleAccountId) {
+        q = q.eq("id", singleAccountId);
+      } else {
+        q = q.not("email", "ilike", `%${ARCHIVED_EMAIL_DOMAIN}`);
+        if (statusFilter === "active") {
+          q = q.neq("is_active", false);
+        } else if (statusFilter === "blocked") {
+          q = q.eq("is_active", false);
+        }
+        if (!includeDemo && accountColMode !== "minimal") {
+          q = q.neq("is_demo", true);
+        }
+      }
+
+      return q
+        .order("created_at", { ascending: false })
+        .range(offset, offset + batchSize - 1);
+    };
+
+    const BATCH_SIZE = 500;
+    const MAX_BATCHES = 200;
+    for (let batchIdx = 0; batchIdx < MAX_BATCHES; batchIdx++) {
+      const offset = batchIdx * BATCH_SIZE;
+      let res = await runAccountBatch(offset, BATCH_SIZE);
+
+      if (res.error && res.error.code === "42703" && accountColMode === "full") {
+        accountColMode = "legacy_demo";
+        res = await runAccountBatch(offset, BATCH_SIZE);
+      }
+      if (res.error && res.error.code === "42703" && accountColMode === "legacy_demo") {
+        accountColMode = "minimal";
+        res = await runAccountBatch(offset, BATCH_SIZE);
+      }
+
+      if (res.error) {
+        return { success: false, error: `Gagal memuat data akun: ${res.error.message}` };
+      }
+
+      const batchRows: any[] = res.data || [];
+      for (const acc of batchRows) {
+        if (!includeDemo && acc.is_demo === true) continue;
+        allAccounts.push(acc);
+      }
+
+      if (singleAccountId || batchRows.length < BATCH_SIZE) {
+        break;
+      }
+    }
+
+    // 2. Ambil SELURUH profil milik akun tersebut per chunk 120 UUID (aman dari URL limit)
+    const profilesByAccount = new Map<string, any[]>();
+    let useFullProfileCols = true;
+
+    const fullProfileCols =
+      "id, account_id, esport_id, entity_type, display_name, ign, slug, role_name, bio, verification_status, verified_badge_no, verified_at, approval_status, rarity_tier, special_card_type, special_card_label, completeness_score, likes_count, followers_count, following_count, region_id, main_game_id, is_demo, created_at, regions(name, code), games(name, short_name)";
+    const fallbackProfileCols =
+      "id, account_id, esport_id, entity_type, display_name, ign, slug, role_name, bio, verification_status, verified_badge_no, verified_at, rarity_tier, completeness_score, region_id, main_game_id, is_demo, created_at, regions(name, code), games(name, short_name)";
+
+    const accountIdChunks = chunkIds(
+      allAccounts.map((a) => String(a.id)),
+      120
+    );
+
+    for (const accChunk of accountIdChunks) {
+      let profRes = await rawAdmin
+        .from("profiles")
+        .select(useFullProfileCols ? fullProfileCols : fallbackProfileCols)
+        .in("account_id", accChunk)
+        .order("created_at", { ascending: true });
+
+      if (profRes.error && profRes.error.code === "42703" && useFullProfileCols) {
+        useFullProfileCols = false;
+        profRes = await rawAdmin
+          .from("profiles")
+          .select(fallbackProfileCols)
+          .in("account_id", accChunk)
+          .order("created_at", { ascending: true });
+      }
+
+      if (profRes.error) {
+        return { success: false, error: `Gagal memuat data profil: ${profRes.error.message}` };
+      }
+
+      for (const p of (profRes.data || []) as any[]) {
+        if (!includeDemo && p.is_demo === true) continue;
+        const list = profilesByAccount.get(p.account_id) || [];
+        list.push(p);
+        profilesByAccount.set(p.account_id, list);
+      }
+    }
+
+    // 3. Terapkan filter branch & search persis seperti tampilan halaman Admin
+    const matchedPairs: Array<{ account: any; profile: any | null }> = [];
+    const retainedProfileIds: string[] = [];
+
+    for (const acc of allAccounts) {
+      const ownedProfiles = profilesByAccount.get(acc.id) || [];
+
+      if (singleAccountId) {
+        if (ownedProfiles.length > 0) {
+          for (const p of ownedProfiles) {
+            matchedPairs.push({ account: acc, profile: p });
+            retainedProfileIds.push(p.id);
+          }
+        } else {
+          matchedPairs.push({ account: acc, profile: null });
+        }
+        continue;
+      }
+
+      const branchFilteredProfiles = branchFilter
+        ? ownedProfiles.filter((p) => p.entity_type === branchFilter)
+        : ownedProfiles;
+
+      if (branchFilter && branchFilteredProfiles.length === 0) {
+        continue;
+      }
+
+      if (!searchLower) {
+        if (branchFilteredProfiles.length > 0) {
+          for (const p of branchFilteredProfiles) {
+            matchedPairs.push({ account: acc, profile: p });
+            retainedProfileIds.push(p.id);
+          }
+        } else {
+          matchedPairs.push({ account: acc, profile: null });
+        }
+        continue;
+      }
+
+      const emailMatches = String(acc.email || "")
+        .toLowerCase()
+        .includes(searchLower);
+
+      const matchingProfiles = branchFilteredProfiles.filter((p) => {
+        const haystacks = [
+          p.display_name,
+          p.ign,
+          p.esport_id,
+          p.role_name,
+          p.regions?.name,
+          p.games?.name,
+        ];
+        return haystacks.some(
+          (val) => typeof val === "string" && val.toLowerCase().includes(searchLower)
+        );
+      });
+
+      if (matchingProfiles.length > 0) {
+        for (const p of matchingProfiles) {
+          matchedPairs.push({ account: acc, profile: p });
+          retainedProfileIds.push(p.id);
+        }
+      } else if (emailMatches && !branchFilter) {
+        if (branchFilteredProfiles.length > 0) {
+          for (const p of branchFilteredProfiles) {
+            matchedPairs.push({ account: acc, profile: p });
+            retainedProfileIds.push(p.id);
+          }
+        } else {
+          matchedPairs.push({ account: acc, profile: null });
+        }
+      } else if (emailMatches && branchFilter && branchFilteredProfiles.length > 0) {
+        for (const p of branchFilteredProfiles) {
+          matchedPairs.push({ account: acc, profile: p });
+          retainedProfileIds.push(p.id);
+        }
+      }
+    }
+
+    // 4. Join profile_ratings & profile_private per chunk 120 profile_id
+    const ratingsByProfile = new Map<string, any>();
+    const privateByProfile = new Map<string, any>();
+    const profileIdChunks = chunkIds(Array.from(new Set(retainedProfileIds)), 120);
+
+    for (const pidChunk of profileIdChunks) {
+      const [ratingsRes, privateRes] = await Promise.allSettled([
+        rawAdmin
+          .from("profile_ratings")
+          .select("profile_id, ovr, esbr_points, matches_played, wins, losses")
+          .in("profile_id", pidChunk),
+        rawAdmin
+          .from("profile_private")
+          .select(
+            "profile_id, full_name, whatsapp_e164, contact_email, address_street, kecamatan, game_account_id, game_server, manager_name, manager_role, manager_whatsapp"
+          )
+          .in("profile_id", pidChunk),
+      ]);
+
+      if (ratingsRes.status === "fulfilled" && Array.isArray(ratingsRes.value?.data)) {
+        for (const rt of ratingsRes.value.data) {
+          ratingsByProfile.set(rt.profile_id, rt);
+        }
+      }
+
+      if (privateRes.status === "fulfilled" && Array.isArray(privateRes.value?.data)) {
+        for (const pv of privateRes.value.data) {
+          privateByProfile.set(pv.profile_id, pv);
+        }
+      }
+    }
+
+    // 5. Bangun ExportUserRow[] + ringkasan statistik eksekutif
+    const nowIso = new Date().toISOString();
+    const exportedAtWib = formatIsoToJakartaDisplay(nowIso);
+
+    const accountStatusMap = new Map<string, boolean>();
+    const entityCountMap = new Map<string, { count: number; verifiedCount: number }>();
+    const regionCountMap = new Map<
+      string,
+      { regionName: string; regionCode: string; count: number; verifiedCount: number }
+    >();
+
+    let totalProfiles = 0;
+    let verifiedCount = 0;
+    let specialCardCount = 0;
+
+    const rows: ExportUserRow[] = matchedPairs.map(({ account, profile }) => {
+      const isActive = account.is_active !== false;
+      accountStatusMap.set(account.id, isActive);
+
+      const rating = profile?.id ? ratingsByProfile.get(profile.id) : null;
+      const priv = profile?.id ? privateByProfile.get(profile.id) : null;
+
+      const entityType = profile?.entity_type || "unassigned";
+      const entityLabel = profile?.entity_type
+        ? getEntityDisplayLabel(profile.entity_type)
+        : "Belum Mengisi";
+
+      const isVerified = profile?.verification_status === "verified";
+      const specialType = isValidSpecialCardType(profile?.special_card_type)
+        ? String(profile.special_card_type)
+        : null;
+      const specialMeta = specialType ? getSpecialCardMeta(specialType) : null;
+
+      if (profile?.id) {
+        totalProfiles++;
+        if (isVerified) verifiedCount++;
+        if (specialMeta) specialCardCount++;
+
+        const eStat = entityCountMap.get(entityType) || { count: 0, verifiedCount: 0 };
+        eStat.count += 1;
+        if (isVerified) eStat.verifiedCount += 1;
+        entityCountMap.set(entityType, eStat);
+
+        const regName = profile?.regions?.name || "Belum Ditentukan";
+        const regCode = profile?.regions?.code || "";
+        const regKey = `${regCode}::${regName}`;
+        const rStat = regionCountMap.get(regKey) || {
+          regionName: regName,
+          regionCode: regCode,
+          count: 0,
+          verifiedCount: 0,
+        };
+        rStat.count += 1;
+        if (isVerified) rStat.verifiedCount += 1;
+        regionCountMap.set(regKey, rStat);
+      } else {
+        const eStat = entityCountMap.get("unassigned") || { count: 0, verifiedCount: 0 };
+        eStat.count += 1;
+        entityCountMap.set("unassigned", eStat);
+      }
+
+      const email = String(account.email || "");
+      const createdAt = profile?.created_at || account.created_at || nowIso;
+
+      return {
+        accountId: String(account.id),
+        profileId: profile?.id ? String(profile.id) : null,
+        esportId: profile?.esport_id ? String(profile.esport_id) : "",
+        displayName:
+          profile?.display_name || email.split("@")[0] || "Akun Terdaftar",
+        ign: profile?.ign ? String(profile.ign) : "",
+        slug: profile?.slug ? String(profile.slug) : "",
+        email,
+        accountRole: String(account.role || "user"),
+        entityType,
+        entityLabel,
+        gameName: profile?.games?.name ? String(profile.games.name) : "",
+        gameShortName: profile?.games?.short_name ? String(profile.games.short_name) : "",
+        roleName: profile?.role_name ? String(profile.role_name) : "",
+        bio: profile?.bio ? String(profile.bio) : "",
+        regionName: profile?.regions?.name ? String(profile.regions.name) : "",
+        regionCode: profile?.regions?.code ? String(profile.regions.code) : "",
+        verificationStatus: profile?.verification_status
+          ? String(profile.verification_status)
+          : isActive
+          ? "unverified"
+          : "suspended",
+        verifiedBadgeNo: profile?.verified_badge_no ? String(profile.verified_badge_no) : "",
+        verifiedAt: profile?.verified_at ? String(profile.verified_at) : null,
+        approvalStatus: profile?.approval_status ? String(profile.approval_status) : "",
+        rarityTier: profile?.rarity_tier ? String(profile.rarity_tier) : "rookie",
+        specialCardType: specialType,
+        specialCardName: specialMeta
+          ? `#${specialMeta.kastaRank} ${specialMeta.name}`
+          : "",
+        specialCardLabel: profile?.special_card_label
+          ? String(profile.special_card_label)
+          : "",
+        completenessScore: Number(profile?.completeness_score || 0),
+        likesCount: Number(profile?.likes_count || 0),
+        followersCount: Number(profile?.followers_count || 0),
+        followingCount: Number(profile?.following_count || 0),
+        ovr: typeof rating?.ovr === "number" ? rating.ovr : null,
+        esbrPoints: typeof rating?.esbr_points === "number" ? rating.esbr_points : null,
+        matchesPlayed: Number(rating?.matches_played || 0),
+        wins: Number(rating?.wins || 0),
+        losses: Number(rating?.losses || 0),
+        isActive,
+        bannedAt: account.banned_at ? String(account.banned_at) : null,
+        bannedUntil: account.banned_until ? String(account.banned_until) : null,
+        bannedReason: account.banned_reason ? String(account.banned_reason) : "",
+        privateFullName: priv?.full_name ? String(priv.full_name) : "",
+        privateWhatsapp: priv?.whatsapp_e164 ? String(priv.whatsapp_e164) : "",
+        privateContactEmail: priv?.contact_email ? String(priv.contact_email) : "",
+        privateAddress: priv?.address_street ? String(priv.address_street) : "",
+        privateKecamatan: priv?.kecamatan ? String(priv.kecamatan) : "",
+        privateGameAccountId: priv?.game_account_id ? String(priv.game_account_id) : "",
+        privateGameServer: priv?.game_server ? String(priv.game_server) : "",
+        managerName: priv?.manager_name ? String(priv.manager_name) : "",
+        managerRole: priv?.manager_role ? String(priv.manager_role) : "",
+        managerWhatsapp: priv?.manager_whatsapp ? String(priv.manager_whatsapp) : "",
+        createdAt,
+        createdAtWib: formatIsoToJakartaDisplay(createdAt),
+      };
+    });
+
+    let activeCount = 0;
+    let blockedCount = 0;
+    for (const active of accountStatusMap.values()) {
+      if (active) activeCount++;
+      else blockedCount++;
+    }
+
+    const byEntity: ExportEntityBreakdownItem[] = [];
+    for (const key of ENTITY_DISPLAY_ORDER) {
+      const stat = entityCountMap.get(key) || { count: 0, verifiedCount: 0 };
+      byEntity.push({
+        entityType: key,
+        label: getEntityDisplayLabel(key),
+        count: stat.count,
+        verifiedCount: stat.verifiedCount,
+      });
+    }
+    const unassignedStat = entityCountMap.get("unassigned");
+    if (unassignedStat && unassignedStat.count > 0) {
+      byEntity.push({
+        entityType: "unassigned",
+        label: "Belum Mengisi Profil",
+        count: unassignedStat.count,
+        verifiedCount: 0,
+      });
+    }
+
+    const byRegion: ExportRegionBreakdownItem[] = Array.from(regionCountMap.values()).sort(
+      (a, b) => b.count - a.count || a.regionName.localeCompare(b.regionName, "id-ID")
+    );
+
+    const filterParts: string[] = [];
+    if (singleAccountId) {
+      const targetName = rows[0]?.displayName || rows[0]?.email || singleAccountId;
+      filterParts.push(`Detail Akun Tunggal: ${targetName}`);
+    } else {
+      filterParts.push(
+        statusFilter === "active"
+          ? "Status: Akun Aktif"
+          : statusFilter === "blocked"
+          ? "Status: Terblokir / Banned"
+          : "Status: Semua Akun"
+      );
+      filterParts.push(
+        `Bidang: ${branchFilter ? getEntityDisplayLabel(branchFilter) : "Semua Bidang"}`
+      );
+      if (searchClean) {
+        filterParts.push(`Pencarian: "${searchClean}"`);
+      }
+    }
+    const filterLabel = filterParts.join(" | ");
+
+    const summary: ExportUsersSummary = {
+      totalAccounts: accountStatusMap.size,
+      totalProfiles,
+      verifiedCount,
+      specialCardCount,
+      activeCount,
+      blockedCount,
+      byEntity,
+      byRegion,
+      exportedAtWib,
+      exportedAtIso: nowIso,
+      filterLabel,
+    };
+
+    // 6. Catat audit log resmi export pengguna
+    try {
+      await admin.from("audit_logs").insert({
+        actor_account_id: auth.adminId,
+        actor_role: "platform_admin",
+        action: format === "pdf" ? "USERS_EXPORTED_PDF" : "USERS_EXPORTED_EXCEL",
+        target_type: singleAccountId ? "account" : "users_export",
+        target_id: singleAccountId || "users_directory",
+        new_status: "exported",
+        reason: `Admin mengekspor ${rows.length} baris data pengguna (${format.toUpperCase()}) | ${filterLabel}`,
+        metadata_jsonb: {
+          format,
+          exported_rows: rows.length,
+          total_accounts: summary.totalAccounts,
+          total_profiles: summary.totalProfiles,
+          filters: {
+            status: statusFilter,
+            branch: branchFilter || "all",
+            search: searchClean || null,
+            accountId: singleAccountId,
+          },
+        },
+      } as any);
+    } catch {
+      // Non-blocking audit log notice
+    }
+
+    return {
+      success: true,
+      data: {
+        rows,
+        summary,
+      },
+    };
+  } catch (err: unknown) {
+    const errorMsg =
+      err instanceof Error ? err.message : "Gagal menyiapkan data export pengguna.";
+    return { success: false, error: errorMsg };
   }
 }
 
@@ -852,6 +1576,27 @@ export async function unblockAdminUserAction(
         .from("profiles")
         .update({ verification_status: nextStatus, updated_at: nowIso } as any)
         .eq("id", sp.id);
+    }
+
+    // 4. Kirim notifikasi in-app pemulihan akses akun
+    try {
+      await admin.from("notifications_queue").insert({
+        id: crypto.randomUUID(),
+        account_id: accountId,
+        type: "security_alert",
+        status: "sent",
+        sent_at: nowIso,
+        created_at: nowIso,
+        payload_jsonb: {
+          channel: "in_app",
+          title: "Akses Akun Dipulihkan",
+          body: "Pemblokiran akun Anda telah dicabut oleh Admin ESPORT SUMBAR.",
+          actionUrl: "/me/card",
+          is_read: false,
+        },
+      });
+    } catch {
+      // Non-blocking notification insert
     }
 
     try {

@@ -11,6 +11,7 @@ import {
   isValidUuid,
   sanitizeSafeUrl,
 } from "@/lib/security/hardening";
+import { sendAdminInAppNotification } from "@/lib/in-app-notify";
 
 const VALID_GAME_GENRES = [
   "moba",
@@ -186,37 +187,103 @@ export async function createGameAdminAction(input: {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
-  const id = `game-${slug}`;
+  if (!slug) {
+    return { success: false, error: "Nama game harus mengandung huruf atau angka." };
+  }
 
   const normalizedGenre = normalizeGameGenre(input.genre);
   const normalizedPlatform = normalizeGamePlatform(input.platform);
+  const nowIso = new Date().toISOString();
 
   const admin = createAdminClient();
-  const { error } = await (admin as any).from("games").upsert(
-    {
-      id,
-      slug,
-      name: cleanName,
-      short_name: cleanShort,
-      genre: normalizedGenre,
-      platform: normalizedPlatform,
-      is_active: true,
-    },
-    { onConflict: "slug" }
-  );
 
-  if (error) return { success: false, error: error.message };
+  // Look up existing row by slug first so we NEVER collide on PK/FK when updating
+  const { data: existingBySlug } = await (admin as any)
+    .from("games")
+    .select("id, slug")
+    .eq("slug", slug)
+    .maybeSingle();
+
+  let resolvedId = `game-${slug}`;
+
+  if (existingBySlug?.id) {
+    resolvedId = existingBySlug.id;
+    const { error } = await (admin as any)
+      .from("games")
+      .update({
+        name: cleanName,
+        short_name: cleanShort,
+        genre: normalizedGenre,
+        platform: normalizedPlatform,
+        is_active: true,
+        updated_at: nowIso,
+      })
+      .eq("id", existingBySlug.id);
+
+    if (error) return { success: false, error: error.message };
+  } else {
+    const { data: existingById } = await (admin as any)
+      .from("games")
+      .select("id")
+      .eq("id", resolvedId)
+      .maybeSingle();
+
+    if (existingById?.id) {
+      const { error } = await (admin as any)
+        .from("games")
+        .update({
+          slug,
+          name: cleanName,
+          short_name: cleanShort,
+          genre: normalizedGenre,
+          platform: normalizedPlatform,
+          is_active: true,
+          updated_at: nowIso,
+        })
+        .eq("id", resolvedId);
+
+      if (error) return { success: false, error: error.message };
+    } else {
+      const { error } = await (admin as any).from("games").insert({
+        id: resolvedId,
+        slug,
+        name: cleanName,
+        short_name: cleanShort,
+        genre: normalizedGenre,
+        platform: normalizedPlatform,
+        is_active: true,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+
+      if (error) return { success: false, error: error.message };
+    }
+  }
 
   await recordAuditLog(admin as any, {
     actorId: auth.adminId,
     actorRole: "platform_admin",
-    action: "game_upserted",
+    action: existingBySlug?.id ? "game_updated" : "game_created",
     entityType: "game",
-    entityId: id,
-    details: { name: cleanName, shortName: cleanShort, genre: normalizedGenre, platform: normalizedPlatform },
+    entityId: resolvedId,
+    newStatus: "active",
+    details: {
+      slug,
+      name: cleanName,
+      shortName: cleanShort,
+      genre: normalizedGenre,
+      platform: normalizedPlatform,
+    },
   });
 
+  try {
+    await triggerTagRevalidation({ tags: ["games", "profiles"] });
+  } catch {
+    // Best-effort cross-app cache invalidation
+  }
+
   revalidatePath("/games");
+  revalidatePath("/tournaments");
   return { success: true };
 }
 
@@ -227,11 +294,30 @@ export async function toggleGameAdminAction(id: string, isActive: boolean) {
   const admin = createAdminClient();
   const { error } = await (admin as any)
     .from("games")
-    .update({ is_active: isActive })
+    .update({ is_active: isActive, updated_at: new Date().toISOString() })
     .eq("id", id);
 
   if (error) return { success: false, error: error.message };
+
+  await recordAuditLog(admin as any, {
+    actorId: auth.adminId,
+    actorRole: "platform_admin",
+    action: isActive ? "game_activated" : "game_deactivated",
+    entityType: "game",
+    entityId: id,
+    newStatus: isActive ? "active" : "inactive",
+    reason: isActive ? `Game ${id} diaktifkan kembali oleh admin.` : `Game ${id} dinonaktifkan oleh admin.`,
+    details: { gameId: id, isActive },
+  });
+
+  try {
+    await triggerTagRevalidation({ tags: ["games", "profiles"] });
+  } catch {
+    // Best-effort cross-app cache invalidation
+  }
+
   revalidatePath("/games");
+  revalidatePath("/tournaments");
   return { success: true };
 }
 
@@ -366,6 +452,37 @@ export async function createAchievementAdminAction(input: {
     details: { title: cleanTitle, level: normalizedLevel, nextRarity },
   });
 
+  const { data: targetProf } = await admin
+    .from("profiles")
+    .select("id, account_id, display_name, ign")
+    .eq("id", input.profileId)
+    .maybeSingle();
+
+  if (targetProf?.account_id) {
+    const ownerName = targetProf.ign || targetProf.display_name || "Profil Anda";
+    const placementLabel = input.placement.trim() || "Juara 1";
+    await sendAdminInAppNotification(admin, {
+      accountId: targetProf.account_id,
+      type: "achievement_validated",
+      title: "Prestasi Baru Divalidasi Admin!",
+      body: `Prestasi "${cleanTitle}" (${placementLabel} pada ${cleanEvent}) telah dicatat dan divalidasi untuk profil ${ownerName}.`,
+      actionUrl: `/me/card?profile=${input.profileId}`,
+      metadata: {
+        profileId: input.profileId,
+        title: cleanTitle,
+        eventName: cleanEvent,
+        placement: placementLabel,
+        level: normalizedLevel,
+      },
+    });
+  }
+
+  try {
+    await triggerTagRevalidation({ tags: ["profiles", "cards"] });
+  } catch {
+    // Best-effort cross-app revalidation
+  }
+
   revalidatePath("/achievements");
   return { success: true };
 }
@@ -385,7 +502,7 @@ export async function validateAchievementAdminAction(
   const admin = createAdminClient();
   const { data: achRow } = await (admin as any)
     .from("achievements")
-    .select("level, profile_id")
+    .select("id, title, event_name, placement, level, profile_id")
     .eq("id", id)
     .maybeSingle();
 
@@ -410,6 +527,54 @@ export async function validateAchievementAdminAction(
     );
     const nextRarity = list.length >= 3 || hasHighLevel ? "legend" : "elite";
     await admin.from("profiles").update({ rarity_tier: nextRarity } as any).eq("id", targetProfileId);
+  }
+
+  if (targetProfileId && isValidUuid(targetProfileId)) {
+    const { data: targetProf } = await admin
+      .from("profiles")
+      .select("id, account_id, display_name, ign")
+      .eq("id", targetProfileId)
+      .maybeSingle();
+
+    if (targetProf?.account_id) {
+      const ownerName = targetProf.ign || targetProf.display_name || "Profil Anda";
+      const achTitle = achRow?.title || "Prestasi Turnamen";
+      await sendAdminInAppNotification(admin, {
+        accountId: targetProf.account_id,
+        type: decision === "validated" ? "achievement_validated" : "achievement_rejected",
+        title:
+          decision === "validated"
+            ? "Prestasi Anda Divalidasi Admin!"
+            : "Pengajuan Prestasi Ditolak",
+        body:
+          decision === "validated"
+            ? `Prestasi "${achTitle}" untuk profil ${ownerName} telah resmi divalidasi dan tampil pada kartu digital Anda.`
+            : `Pengajuan prestasi "${achTitle}" untuk profil ${ownerName} belum dapat divalidasi oleh Admin.`,
+        actionUrl: `/me/card?profile=${targetProfileId}`,
+        metadata: {
+          achievementId: id,
+          profileId: targetProfileId,
+          title: achTitle,
+          decision,
+        },
+      });
+    }
+  }
+
+  await recordAuditLog(admin as any, {
+    actorId: auth.adminId,
+    actorRole: "platform_admin",
+    action: decision === "validated" ? "achievement_validated" : "achievement_rejected",
+    entityType: "achievement",
+    entityId: id,
+    newStatus: decision,
+    details: { profileId: targetProfileId || null, title: achRow?.title || null },
+  });
+
+  try {
+    await triggerTagRevalidation({ tags: ["profiles", "cards"] });
+  } catch {
+    // Best-effort cross-app revalidation
   }
 
   revalidatePath("/achievements");
@@ -560,8 +725,20 @@ export async function resolveReportAdminAction(input: {
   const admin = createAdminClient();
   const now = new Date().toISOString();
   const source = input.source || "reports";
+  const cleanNotes = input.notes?.trim() || "";
+
+  let reporterAccountId: string | null = null;
+  let reportCategory = "moderasi";
 
   if (source === "user_reports") {
+    const { data: existingReport } = await (admin as any)
+      .from("user_reports")
+      .select("reporter_id, category")
+      .eq("id", input.id)
+      .maybeSingle();
+    reporterAccountId = existingReport?.reporter_id || null;
+    reportCategory = existingReport?.category || "moderasi";
+
     const dbStatus =
       input.status === "resolved"
         ? "ACTION_TAKEN"
@@ -575,7 +752,7 @@ export async function resolveReportAdminAction(input: {
         status: dbStatus,
         resolved_at: input.status === "under_review" ? null : now,
         admin_notes:
-          input.notes?.trim() ||
+          cleanNotes ||
           (input.suspendProfileId
             ? `Profil ${input.suspendProfileId} ditangguhkan oleh admin.`
             : `Diproses oleh admin (${dbStatus}).`),
@@ -584,13 +761,21 @@ export async function resolveReportAdminAction(input: {
 
     if (error) return { success: false, error: error.message };
   } else {
+    const { data: existingReport } = await (admin as any)
+      .from("reports")
+      .select("reporter_account_id, category")
+      .eq("id", input.id)
+      .maybeSingle();
+    reporterAccountId = existingReport?.reporter_account_id || null;
+    reportCategory = existingReport?.category || "moderasi";
+
     const { error } = await (admin as any)
       .from("reports")
       .update({
         status: input.status,
         resolved_by: auth.adminId,
         resolution_notes:
-          input.notes?.trim() ||
+          cleanNotes ||
           (input.suspendProfileId
             ? `Laporan diselesaikan dan profil ${input.suspendProfileId} ditangguhkan.`
             : `Status laporan diperbarui menjadi ${input.status}.`),
@@ -606,6 +791,62 @@ export async function resolveReportAdminAction(input: {
       .from("profiles")
       .update({ verification_status: "suspended", updated_at: now } as any)
       .eq("id", input.suspendProfileId);
+
+    const { data: suspendedProf } = await admin
+      .from("profiles")
+      .select("id, account_id, display_name, ign")
+      .eq("id", input.suspendProfileId)
+      .maybeSingle();
+
+    if (suspendedProf?.account_id) {
+      const targetName = suspendedProf.ign || suspendedProf.display_name || "Profil Anda";
+      await sendAdminInAppNotification(admin, {
+        accountId: suspendedProf.account_id,
+        type: "verification_suspended",
+        title: "Profil Anda Ditangguhkan Sementara oleh Admin",
+        body: `Profil ${targetName} telah ditangguhkan berdasarkan hasil moderasi laporan (${reportCategory}).${
+          cleanNotes ? ` Catatan Admin: ${cleanNotes}` : ""
+        }`,
+        actionUrl: "/me/verification",
+        metadata: {
+          reportId: input.id,
+          profileId: input.suspendProfileId,
+          source,
+          notes: cleanNotes || null,
+        },
+      });
+    }
+
+    try {
+      await triggerTagRevalidation({ tags: ["profiles", "directory"] });
+    } catch {
+      // Best-effort cross-app revalidation
+    }
+  }
+
+  if (reporterAccountId && (input.status === "resolved" || input.status === "dismissed")) {
+    await sendAdminInAppNotification(admin, {
+      accountId: reporterAccountId,
+      type: "report_resolved",
+      title:
+        input.status === "resolved"
+          ? "Laporan Moderasi Anda Telah Ditindaklanjuti"
+          : "Laporan Moderasi Anda Telah Ditinjau",
+      body:
+        input.status === "resolved"
+          ? `Terima kasih telah menjaga ekosistem ESPORT SUMBAR. Laporan Anda terkait "${reportCategory}" telah diselesaikan oleh Admin.${
+              cleanNotes ? ` Catatan: ${cleanNotes}` : ""
+            }`
+          : `Laporan Anda terkait "${reportCategory}" telah selesai ditinjau oleh Admin.${
+              cleanNotes ? ` Catatan: ${cleanNotes}` : ""
+            }`,
+      actionUrl: "/me/notifications",
+      metadata: {
+        reportId: input.id,
+        source,
+        status: input.status,
+      },
+    });
   }
 
   await recordAuditLog(admin as any, {

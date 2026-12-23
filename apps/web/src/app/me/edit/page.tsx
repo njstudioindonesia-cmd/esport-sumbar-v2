@@ -8,6 +8,7 @@ import { Footer } from "@/components/layout/Footer";
 import { LifecycleProgressStrip } from "@/components/journey/LifecycleProgressStrip";
 import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { getUserEcosystem } from "@/lib/services/relations";
+import { getGamesCatalog } from "@/lib/services/games";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { isValidSpecialCardType, type SpecialCardType } from "@esport-sumbar/domain";
@@ -45,7 +46,7 @@ export default async function EditMyProfilePage({
     (sp.profile ? managed.find((p) => p.id === sp.profile) : null) || managed[0];
 
   const admin = createAdminClient();
-  const [fullRowRes, ratingRes, eco] = await Promise.all([
+  const [fullRowRes, ratingRes, eco, activeGames] = await Promise.all([
     admin.from("profiles").select("*").eq("id", active.id).maybeSingle(),
     (admin as any)
       .from("profile_ratings")
@@ -59,6 +60,7 @@ export default async function EditMyProfilePage({
       active: [],
       history: [],
     })),
+    getGamesCatalog().catch(() => OFFICIAL_GAMES),
   ]);
 
   const row = fullRowRes.data as Record<string, any> | null;
@@ -77,9 +79,13 @@ export default async function EditMyProfilePage({
   const currentRegionCode = matchedRegion?.code || "PDG";
   const currentRegionName = matchedRegion?.name || "Kota Padang";
 
+  const matchedDbGame = activeGames.find(
+    (g) => g.id === (row?.main_game_id || active.mainGameId)
+  );
   const currentGameName =
+    matchedDbGame?.name ||
     String(attrs.game_division || attrs.primary_game || "") ||
-    OFFICIAL_GAMES.find((g) => g.id === (row?.main_game_id || active.mainGameId))?.name ||
+    activeGames[0]?.name ||
     OFFICIAL_GAMES[0].name;
 
   const approvalStatusRaw = String(row?.approval_status || "approved");
@@ -156,7 +162,11 @@ export default async function EditMyProfilePage({
       />
 
       <main className="flex-1 flex flex-col">
-        <ProfileEditStudio managedProfiles={managed} initialProfile={initialProfile} />
+        <ProfileEditStudio
+          managedProfiles={managed}
+          initialProfile={initialProfile}
+          initialGames={activeGames}
+        />
       </main>
 
       <Footer />

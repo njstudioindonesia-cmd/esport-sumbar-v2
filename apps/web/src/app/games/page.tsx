@@ -4,9 +4,11 @@ import Link from "next/link";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
-import { OFFICIAL_GAMES, getGenreLabel } from "@/data/games";
-import { createPublicServerClient } from "@/lib/supabase/server";
+import { getGenreLabel } from "@/data/games";
+import { getGamesCatalog } from "@/lib/services/games";
 import { Gamepad2, ChevronRight, ArrowRight } from "lucide-react";
+
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "Katalog Cabang Game Kompetitif",
@@ -15,41 +17,7 @@ export const metadata: Metadata = {
 };
 
 export default async function GamesCatalogPage() {
-  let displayGames = OFFICIAL_GAMES.filter((g) => g.isActive);
-
-  try {
-    const supabase = createPublicServerClient();
-    const { data: dbGames } = await supabase
-      .from("games")
-      .select("id, slug, name, short_name, genre, platform, is_active")
-      .eq("is_active", true)
-      .order("name", { ascending: true });
-
-    if (dbGames && dbGames.length > 0) {
-      displayGames = dbGames.map((dg: any) => {
-        const staticMatch = OFFICIAL_GAMES.find(
-          (g) =>
-            g.id === dg.id ||
-            g.slug === dg.slug ||
-            g.name.toLowerCase() === dg.name.toLowerCase()
-        );
-        return {
-          id: dg.id,
-          slug: dg.slug || staticMatch?.slug || dg.id,
-          name: dg.name,
-          shortName: dg.short_name || staticMatch?.shortName || dg.name,
-          genre: dg.genre || staticMatch?.genre || "Esport",
-          platform: dg.platform || staticMatch?.platform || "Mobile / PC",
-          publisher: staticMatch?.publisher || "ESPORT SUMBAR",
-          category: staticMatch?.category || dg.genre || "Kompetitif",
-          roles: staticMatch?.roles || [],
-          isActive: true,
-        } as any;
-      });
-    }
-  } catch {
-    // Fallback cleanly to OFFICIAL_GAMES if Supabase query fails
-  }
+  const displayGames = await getGamesCatalog();
 
   return (
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans">
