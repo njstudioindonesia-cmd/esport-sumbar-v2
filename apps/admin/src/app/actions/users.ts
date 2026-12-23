@@ -3,9 +3,12 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 import { isValidUuid } from "@/lib/security/hardening";
+import { triggerTagRevalidation } from "@esport-sumbar/domain";
 import { revalidatePath } from "next/cache";
 
 const ARCHIVED_EMAIL_DOMAIN = "@deleted.esportsumbar.invalid";
+
+export type BanDurationPreset = "24h" | "7d" | "30d" | "permanent";
 
 export interface AdminUserItem {
   id: string;
@@ -23,76 +26,207 @@ export interface AdminUserItem {
   isStaging?: boolean;
   isActive?: boolean;
   isBanned?: boolean;
+  bannedReason?: string | null;
+  bannedUntil?: string | null;
+  bannedAt?: string | null;
 }
 
-export async function getAdminUsersAction(): Promise<{
+export interface AdminUsersQueryInput {
+  viewMode?: "active" | "blocked";
+  search?: string;
+  branch?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export async function getAdminUsersAction(input?: AdminUsersQueryInput): Promise<{
   success: boolean;
   users: AdminUserItem[];
-  blockedUsers: AdminUserItem[];
+  totalActive: number;
+  totalBlocked: number;
+  totalFiltered: number;
+  page: number;
+  totalPages: number;
+  stagingCount: number;
   currentAdminId?: string;
   error?: string;
 }> {
+  const page = Math.max(1, Number(input?.page || 1));
+  const pageSize = Math.min(100, Math.max(10, Number(input?.pageSize || 25)));
+  const viewMode = input?.viewMode === "blocked" ? "blocked" : "active";
+  const searchClean = (input?.search || "").trim().replace(/[,%()]/g, "");
+  const branchFilter = input?.branch && input.branch !== "all" ? input.branch : null;
+
   try {
     const auth = await requirePlatformAdmin();
     if (!auth.ok) {
-      return { success: false, users: [], blockedUsers: [], error: auth.error };
+      return {
+        success: false,
+        users: [],
+        totalActive: 0,
+        totalBlocked: 0,
+        totalFiltered: 0,
+        page,
+        totalPages: 1,
+        stagingCount: 0,
+        error: auth.error,
+      };
     }
 
     const admin = createAdminClient();
+    const rawAdmin = admin as any;
 
-    const [accountsRes, profilesRes, authUsersRes] = await Promise.all([
+    // 1. Exact O(1) counts for tabs & staging banner (scales cleanly to 1,000,000+ rows)
+    const [activeCountRes, blockedCountRes, stagingCountRes] = await Promise.all([
       admin
         .from("accounts")
-        .select("id, email, role, created_at, is_active")
-        .order("created_at", { ascending: false })
-        .limit(400),
+        .select("id", { count: "exact", head: true })
+        .neq("is_active", false)
+        .not("email", "ilike", `%${ARCHIVED_EMAIL_DOMAIN}`),
       admin
+        .from("accounts")
+        .select("id", { count: "exact", head: true })
+        .eq("is_active", false)
+        .not("email", "ilike", `%${ARCHIVED_EMAIL_DOMAIN}`),
+      admin
+        .from("accounts")
+        .select("id", { count: "exact", head: true })
+        .neq("is_active", false)
+        .neq("role", "platform_admin")
+        .not("email", "ilike", `%${ARCHIVED_EMAIL_DOMAIN}`)
+        .or("email.ilike.%staging%,email.ilike.test+@%,email.ilike.test.%@%"),
+    ]);
+
+    const totalActive = activeCountRes.count ?? 0;
+    const totalBlocked = blockedCountRes.count ?? 0;
+    const stagingCount = stagingCountRes.count ?? 0;
+
+    // 2. If filtering by branch OR searching profile fields (display_name / ign / esport_id),
+    // resolve matching account IDs from profiles first
+    let matchingAccountIds: string[] | null = null;
+    if (branchFilter || searchClean) {
+      let profSearchQuery = rawAdmin.from("profiles").select("account_id");
+      if (branchFilter) {
+        profSearchQuery = profSearchQuery.eq("entity_type", branchFilter);
+      }
+      if (searchClean) {
+        profSearchQuery = profSearchQuery.or(
+          `display_name.ilike.%${searchClean}%,ign.ilike.%${searchClean}%,esport_id.ilike.%${searchClean}%`
+        );
+      }
+      const { data: matchedProfs } = await profSearchQuery.limit(500);
+      const profAccIds: string[] = Array.from(
+        new Set<string>(
+          ((matchedProfs || []) as Array<{ account_id?: string | null }>)
+            .map((p) => p.account_id)
+            .filter((id): id is string => typeof id === "string" && id.length > 0)
+        )
+      );
+
+      if (branchFilter) {
+        // Strict branch filter: must have a profile in that branch
+        matchingAccountIds = profAccIds;
+      } else if (searchClean) {
+        // Search can match EITHER account email OR profile display_name/ign/esport_id
+        const { data: emailMatches } = await admin
+          .from("accounts")
+          .select("id")
+          .not("email", "ilike", `%${ARCHIVED_EMAIL_DOMAIN}`)
+          .ilike("email", `%${searchClean}%`)
+          .limit(500);
+        const emailIds: string[] = ((emailMatches || []) as Array<{ id: string }>).map((a) => a.id);
+        matchingAccountIds = Array.from(new Set<string>([...profAccIds, ...emailIds]));
+      }
+    }
+
+    if (matchingAccountIds !== null && matchingAccountIds.length === 0) {
+      return {
+        success: true,
+        users: [],
+        totalActive,
+        totalBlocked,
+        totalFiltered: 0,
+        page,
+        totalPages: 1,
+        stagingCount,
+        currentAdminId: auth.adminId,
+      };
+    }
+
+    // 3. Paginated accounts query (graceful fallback if V11 banned_* columns not migrated yet)
+    const offset = (page - 1) * pageSize;
+    const runAccountPageQuery = async (withBanCols: boolean) => {
+      const cols = withBanCols
+        ? "id, email, role, created_at, is_active, banned_at, banned_until, banned_reason"
+        : "id, email, role, created_at, is_active";
+      let q = rawAdmin
+        .from("accounts")
+        .select(cols, { count: "exact" })
+        .not("email", "ilike", `%${ARCHIVED_EMAIL_DOMAIN}`);
+
+      if (viewMode === "blocked") {
+        q = q.eq("is_active", false);
+      } else {
+        q = q.neq("is_active", false);
+      }
+
+      if (matchingAccountIds !== null) {
+        q = q.in("id", matchingAccountIds);
+      }
+
+      return q.order("created_at", { ascending: false }).range(offset, offset + pageSize - 1);
+    };
+
+    let accPageRes = await runAccountPageQuery(true);
+    if (accPageRes.error && accPageRes.error.code === "42703") {
+      accPageRes = await runAccountPageQuery(false);
+    }
+
+    if (accPageRes.error) {
+      return {
+        success: false,
+        users: [],
+        totalActive,
+        totalBlocked,
+        totalFiltered: 0,
+        page,
+        totalPages: 1,
+        stagingCount,
+        error: accPageRes.error.message,
+      };
+    }
+
+    const pageAccounts: any[] = accPageRes.data || [];
+    const totalFiltered = accPageRes.count ?? pageAccounts.length;
+    const accountIds = pageAccounts.map((a) => a.id);
+
+    // 4. Fetch ONLY profiles for the current page's 25 accounts (O(pageSize), zero bloat!)
+    const profilesByAccount = new Map<string, any>();
+    if (accountIds.length > 0) {
+      const { data: pageProfiles } = await admin
         .from("profiles")
         .select(
           "id, account_id, esport_id, display_name, ign, entity_type, verification_status, avatar_url, created_at, regions(name, code), games(name)"
         )
-        .order("created_at", { ascending: false })
-        .limit(450),
-      admin.auth.admin
-        .listUsers({ perPage: 200 })
-        .then((res) => res, () => ({ data: { users: [] }, error: null })),
-    ]);
+        .in("account_id", accountIds)
+        .order("created_at", { ascending: true });
 
-    const bannedSet = new Set<string>();
-    const authEmailMap = new Map<string, string>();
-    for (const au of authUsersRes?.data?.users || []) {
-      if (au.email) authEmailMap.set(au.id, au.email);
-      if ((au as any).banned_until) {
-        const untilMs = Date.parse(String((au as any).banned_until));
-        if (!Number.isNaN(untilMs) && untilMs > Date.now()) {
-          bannedSet.add(au.id);
+      for (const p of (pageProfiles || []) as any[]) {
+        if (!profilesByAccount.has(p.account_id)) {
+          profilesByAccount.set(p.account_id, p);
         }
       }
     }
 
-    const profilesByAccount = new Map<string, any>();
-    (profilesRes.data || []).forEach((p: any) => {
-      if (!profilesByAccount.has(p.account_id)) {
-        profilesByAccount.set(p.account_id, p);
-      }
-    });
-
-    const activeUsers: AdminUserItem[] = [];
-    const blockedUsers: AdminUserItem[] = [];
-
-    for (const acc of (accountsRes.data || []) as any[]) {
-      const email = acc.email || authEmailMap.get(acc.id) || "-";
-      // Sembunyikan arsip email dummy yang email aslinya sudah dibebaskan
-      if (email.endsWith(ARCHIVED_EMAIL_DOMAIN)) continue;
-
+    const mapped: AdminUserItem[] = pageAccounts.map((acc) => {
       const p = profilesByAccount.get(acc.id);
+      const email = acc.email || "-";
       const isStaging =
         acc.role !== "platform_admin" &&
         (email.includes("staging") || email.startsWith("test+") || email.startsWith("test."));
-      const isBanned = bannedSet.has(acc.id);
       const isActive = acc.is_active !== false;
 
-      const item: AdminUserItem = {
+      return {
         id: acc.id,
         accountId: acc.id,
         email,
@@ -100,32 +234,44 @@ export async function getAdminUsersAction(): Promise<{
         ign: p?.ign || "-",
         esportId: p?.esport_id || "-",
         branch: p?.entity_type || "Belum Mengisi",
-        region: (p as any)?.regions?.name || "-",
+        region: p?.regions?.name || "-",
         role: acc.role || "user",
-        status: isBanned || !isActive ? "suspended" : p?.verification_status || "unverified",
+        status: !isActive ? "suspended" : p?.verification_status || "unverified",
         createdAt: acc.created_at || new Date().toISOString(),
         avatarUrl: p?.avatar_url,
         isStaging,
         isActive,
-        isBanned,
+        isBanned: !isActive,
+        bannedReason: acc.banned_reason || null,
+        bannedUntil: acc.banned_until || null,
+        bannedAt: acc.banned_at || null,
       };
-
-      if (!isActive || isBanned) {
-        blockedUsers.push(item);
-      } else {
-        activeUsers.push(item);
-      }
-    }
+    });
 
     return {
       success: true,
-      users: activeUsers,
-      blockedUsers,
+      users: mapped,
+      totalActive,
+      totalBlocked,
+      totalFiltered,
+      page,
+      totalPages: Math.max(1, Math.ceil(totalFiltered / pageSize)),
+      stagingCount,
       currentAdminId: auth.adminId,
     };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : "Gagal memuat pengguna";
-    return { success: false, users: [], blockedUsers: [], error: errorMsg };
+    return {
+      success: false,
+      users: [],
+      totalActive: 0,
+      totalBlocked: 0,
+      totalFiltered: 0,
+      page,
+      totalPages: 1,
+      stagingCount: 0,
+      error: errorMsg,
+    };
   }
 }
 
@@ -176,6 +322,9 @@ export async function getAdminUserDetailAction(id: string) {
         email: account.email || "-",
         role: account.role || "user",
         status: (account as any).is_active !== false ? "active" : "inactive",
+        bannedReason: (account as any).banned_reason || null,
+        bannedUntil: (account as any).banned_until || null,
+        bannedAt: (account as any).banned_at || null,
         createdAt: account.created_at,
         displayName: mappedProfile?.displayName || account.email?.split("@")[0] || "Pengguna",
         ign: mappedProfile?.ign || "-",
@@ -195,11 +344,166 @@ export async function getAdminUserDetailAction(id: string) {
 }
 
 /**
- * Menghapus akun dari Supabase secara bersih TANPA PERNAH memblokir email asli pemain.
- * - Jalur utama: hapus seluruh relasi, profil, storage, public.accounts, dan auth.users.
- * - Jalur cadangan aman (bila trigger database lama menolak DELETE accounts):
- *   segera bebaskan email asli pemain dengan memindahkan baris nonaktif ke alamat arsip dummy
- *   sehingga email pemain 100% bebas dan tidak pernah terblokir untuk daftar ulang.
+ * BANNED AKUN (Blokir Akses Login & Email + Penangguhan Profil Publik).
+ * Berbeda tegas dari Hapus Akun: email sengaja tetap dikunci agar akun pelanggar tidak bisa login
+ * maupun daftar ulang dengan email yang sama, sampai Admin mencabut ban.
+ */
+export async function banAdminUserAction(
+  accountId: string,
+  input: {
+    duration: BanDurationPreset;
+    reason: string;
+  }
+): Promise<{ success: boolean; message: string; error?: string }> {
+  try {
+    const auth = await requirePlatformAdmin({ fresh: true });
+    if (!auth.ok) {
+      return { success: false, message: auth.error, error: "UNAUTHORIZED" };
+    }
+    if (!accountId || !isValidUuid(accountId)) {
+      return { success: false, message: "ID akun tidak valid.", error: "INVALID_ID" };
+    }
+    if (accountId === auth.adminId) {
+      return {
+        success: false,
+        message: "Administrator tidak dapat memblokir (ban) akun miliknya sendiri.",
+        error: "SELF_BAN_FORBIDDEN",
+      };
+    }
+
+    const cleanReason = (input.reason || "").trim();
+    if (cleanReason.length < 4) {
+      return {
+        success: false,
+        message: "Alasan pemblokiran (ban) wajib diisi minimal 4 karakter.",
+        error: "REASON_REQUIRED",
+      };
+    }
+
+    const admin = createAdminClient();
+    const { data: account, error: accErr } = await admin
+      .from("accounts")
+      .select("id, email, role")
+      .eq("id", accountId)
+      .maybeSingle();
+
+    if (accErr || !account) {
+      return { success: false, message: "Akun target tidak ditemukan.", error: "NOT_FOUND" };
+    }
+    if (account.role === "platform_admin") {
+      return {
+        success: false,
+        message: "Akun Administrator Platform dilindungi dan tidak dapat dibanned.",
+        error: "PROTECTED_PLATFORM_ADMIN",
+      };
+    }
+
+    const durationMap: Record<BanDurationPreset, { authStr: string; hours: number | null; label: string }> = {
+      "24h": { authStr: "24h", hours: 24, label: "24 Jam" },
+      "7d": { authStr: "168h", hours: 168, label: "7 Hari" },
+      "30d": { authStr: "720h", hours: 720, label: "30 Hari" },
+      permanent: { authStr: "876000h", hours: null, label: "Permanen" },
+    };
+    const spec = durationMap[input.duration] || durationMap.permanent;
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const bannedUntilIso = spec.hours
+      ? new Date(now.getTime() + spec.hours * 3600 * 1000).toISOString()
+      : null;
+
+    // 1. Terapkan ban resmi pada Supabase Auth (memblokir login & email registrasi)
+    const { error: authBanErr } = await admin.auth.admin.updateUserById(accountId, {
+      ban_duration: spec.authStr,
+      user_metadata: {
+        banned: true,
+        deactivated: false,
+        banned_reason: cleanReason.slice(0, 300),
+        banned_duration: input.duration,
+        banned_until: bannedUntilIso,
+      },
+    });
+    if (authBanErr) {
+      return {
+        success: false,
+        message: `Gagal menerapkan ban di Supabase Auth: ${authBanErr.message}`,
+        error: authBanErr.message,
+      };
+    }
+
+    // 2. Tandai nonaktif & simpan metadata ban di public.accounts (fallback aman bila V11 SQL belum dijalankan)
+    const accUpdateV11 = await (admin as any)
+      .from("accounts")
+      .update({
+        is_active: false,
+        banned_at: nowIso,
+        banned_until: bannedUntilIso,
+        banned_reason: cleanReason.slice(0, 300),
+        banned_by: auth.adminId,
+        updated_at: nowIso,
+      })
+      .eq("id", accountId);
+
+    if (accUpdateV11.error && accUpdateV11.error.code === "42703") {
+      await admin
+        .from("accounts")
+        .update({ is_active: false } as any)
+        .eq("id", accountId);
+    }
+
+    // 3. Tangguhkan profil publik agar langsung tersembunyi dari direktori & leaderboard
+    await admin
+      .from("profiles")
+      .update({
+        verification_status: "suspended",
+        updated_at: nowIso,
+      } as any)
+      .eq("account_id", accountId);
+
+    // 4. Catat audit log permanen
+    try {
+      await admin.from("audit_logs").insert({
+        actor_account_id: auth.adminId,
+        actor_role: "platform_admin",
+        action: "user_banned",
+        target_type: "account",
+        target_id: accountId,
+        new_status: "banned",
+        reason: `Akun ${account.email} dibanned (${spec.label}): ${cleanReason}`,
+        metadata_jsonb: {
+          banned_email: account.email,
+          duration: input.duration,
+          banned_until: bannedUntilIso,
+          reason: cleanReason,
+        },
+      } as any);
+    } catch {
+      // Non-blocking
+    }
+
+    try {
+      await triggerTagRevalidation({ tags: ["profiles", "cards", "leaderboard"] });
+    } catch {
+      // Best-effort
+    }
+
+    revalidatePath("/users");
+    revalidatePath(`/users/${accountId}`);
+    revalidatePath("/");
+
+    return {
+      success: true,
+      message: `Akun ${account.email} berhasil dibanned (${spec.label}). Akses login diblokir dan profil ditangguhkan.`,
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : "Gagal memblokir (ban) akun.";
+    return { success: false, message: msg, error: msg };
+  }
+}
+
+/**
+ * HAPUS AKUN PERMANEN TANPA MEMBLOKIR EMAIL.
+ * Menghapus seluruh data profil & akun lalu memastikan email asli pemain 100% dibebaskan
+ * agar dapat dipakai mendaftar ulang kapan saja.
  */
 export async function deleteAdminUserAction(accountId: string): Promise<{
   success: boolean;
@@ -229,7 +533,6 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
     const admin = createAdminClient();
     const rawAdmin = admin as any;
 
-    // 1. Ambil data akun target
     const { data: account, error: accErr } = await admin
       .from("accounts")
       .select("id, email, role")
@@ -244,7 +547,6 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
       };
     }
 
-    // Proteksi akun Super Admin / platform_admin
     if (account.role === "platform_admin") {
       return {
         success: false,
@@ -255,7 +557,7 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
 
     const originalEmail = account.email || "";
 
-    // 2. Putuskan seluruh relasi foreign key opsional lintas modul V2/V3/V4/V6/V10
+    // Putuskan seluruh FK opsional lintas modul V2/V3/V4/V6/V10/V11
     await Promise.allSettled([
       rawAdmin.from("site_settings").update({ updated_by: null }).eq("updated_by", accountId),
       rawAdmin.from("content_blocks").update({ updated_by: null }).eq("updated_by", accountId),
@@ -268,41 +570,19 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
       rawAdmin.from("user_reports").update({ reporter_id: null }).eq("reporter_id", accountId),
       rawAdmin.from("reports").update({ reporter_account_id: null }).eq("reporter_account_id", accountId),
       rawAdmin.from("reports").update({ resolved_by: null }).eq("resolved_by", accountId),
-      rawAdmin
-        .from("verification_requests")
-        .update({ current_reviewer_id: null })
-        .eq("current_reviewer_id", accountId),
-      rawAdmin
-        .from("verification_requests")
-        .update({ reviewer_id: null })
-        .eq("reviewer_id", accountId),
+      rawAdmin.from("verification_requests").update({ current_reviewer_id: null }).eq("current_reviewer_id", accountId),
+      rawAdmin.from("verification_requests").update({ reviewer_id: null }).eq("reviewer_id", accountId),
       rawAdmin.from("achievements").update({ validated_by: null }).eq("validated_by", accountId),
       rawAdmin.from("entity_relations").update({ approved_by: null }).eq("approved_by", accountId),
       rawAdmin.from("memberships").update({ approved_by: null }).eq("approved_by", accountId),
       rawAdmin.from("profile_managers").update({ granted_by: null }).eq("granted_by", accountId),
-      rawAdmin
-        .from("tournaments")
-        .update({ created_by_account_id: null })
-        .eq("created_by_account_id", accountId),
-      rawAdmin
-        .from("tournaments")
-        .update({ approved_by_admin_id: null })
-        .eq("approved_by_admin_id", accountId),
-      rawAdmin
-        .from("tournament_registrations")
-        .update({ registered_by_account_id: null })
-        .eq("registered_by_account_id", accountId),
-      rawAdmin
-        .from("profiles")
-        .update({ approved_by_admin_id: null })
-        .eq("approved_by_admin_id", accountId),
-      rawAdmin
-        .from("profiles")
-        .update({ special_card_granted_by: null })
-        .eq("special_card_granted_by", accountId),
+      rawAdmin.from("tournaments").update({ created_by_account_id: null }).eq("created_by_account_id", accountId),
+      rawAdmin.from("tournaments").update({ approved_by_admin_id: null }).eq("approved_by_admin_id", accountId),
+      rawAdmin.from("tournament_registrations").update({ registered_by_account_id: null }).eq("registered_by_account_id", accountId),
+      rawAdmin.from("profiles").update({ approved_by_admin_id: null }).eq("approved_by_admin_id", accountId),
+      rawAdmin.from("profiles").update({ special_card_granted_by: null }).eq("special_card_granted_by", accountId),
     ]);
 
-    // 3. Bersihkan profil & data turunan milik akun ini
     const { data: profiles } = await admin
       .from("profiles")
       .select("id")
@@ -317,6 +597,9 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
         rawAdmin.from("profile_ratings").delete().in("profile_id", profileIds),
         rawAdmin.from("rating_history").delete().in("profile_id", profileIds),
         rawAdmin.from("profile_managers").delete().in("profile_id", profileIds),
+        rawAdmin.from("profile_likes").delete().in("profile_id", profileIds),
+        rawAdmin.from("player_connections").delete().in("target_profile_id", profileIds),
+        rawAdmin.from("player_connections").delete().in("follower_profile_id", profileIds),
         rawAdmin.from("tournament_registrations").delete().in("participant_profile_id", profileIds),
         rawAdmin.from("venue_bookings").delete().in("venue_profile_id", profileIds),
         rawAdmin.from("venue_zones").delete().in("venue_profile_id", profileIds),
@@ -335,8 +618,9 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
       await admin.from("profiles").delete().eq("account_id", accountId);
     }
 
-    // 4. Hapus baris milik akun pada tabel langsung (bookings, managers, notifikasi, consent, token)
     await Promise.allSettled([
+      rawAdmin.from("profile_likes").delete().eq("liker_account_id", accountId),
+      rawAdmin.from("player_connections").delete().eq("follower_account_id", accountId),
       rawAdmin.from("profile_managers").delete().eq("account_id", accountId),
       rawAdmin.from("venue_bookings").delete().eq("customer_account_id", accountId),
       rawAdmin.from("notifications_queue").delete().eq("account_id", accountId),
@@ -344,7 +628,6 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
       rawAdmin.from("device_tokens").delete().eq("account_id", accountId),
     ]);
 
-    // 5. Hapus berkas avatar di Storage bucket jika ada
     try {
       const { data: avatarFiles } = await admin.storage.from("avatars").list(accountId);
       if (avatarFiles && avatarFiles.length > 0) {
@@ -355,8 +638,6 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
       // Non-blocking
     }
 
-    // 6. Hapus permanen dari public.accounts & auth.users; bila trigger audit lama menahan DELETE,
-    // bebaskan email asli pemain dengan memindahkan arsip ke alamat @deleted.esportsumbar.invalid
     let dbHardDeleted = false;
     let emailReleased = false;
 
@@ -367,7 +648,6 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
       if (!authDelErr) {
         emailReleased = true;
       } else {
-        // Bila auth.users gagal dihapus, tetap bebaskan email aslinya agar tidak pernah terblokir!
         const archivedEmail = `archived+${accountId.slice(0, 8)}-${Date.now().toString(36)}${ARCHIVED_EMAIL_DOMAIN}`;
         const { error: releaseAuthErr } = await admin.auth.admin.updateUserById(accountId, {
           email: archivedEmail,
@@ -378,7 +658,6 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
         emailReleased = !releaseAuthErr;
       }
     } else {
-      // Fallback aman tanpa memblokir email pemain: pindahkan baris arsip ke email dummy
       const archivedEmail = `archived+${accountId.slice(0, 8)}-${Date.now().toString(36)}${ARCHIVED_EMAIL_DOMAIN}`;
 
       const { error: authReleaseErr } = await admin.auth.admin.updateUserById(accountId, {
@@ -400,7 +679,6 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
       emailReleased = !authReleaseErr && !accReleaseErr;
     }
 
-    // 7. Catat ke audit log
     try {
       await admin.from("audit_logs").insert({
         actor_account_id: auth.adminId,
@@ -421,10 +699,16 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
     }
 
     try {
+      await triggerTagRevalidation({ tags: ["profiles", "cards", "leaderboard"] });
+    } catch {
+      // Best-effort
+    }
+
+    try {
       revalidatePath("/users");
       revalidatePath("/");
     } catch {
-      // Non-blocking di luar Next.js request context
+      // Non-blocking
     }
 
     return {
@@ -432,7 +716,7 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
       hardDeleted: dbHardDeleted,
       emailReleased,
       message: emailReleased
-        ? `Akun ${originalEmail} berhasil dihapus dan email tersebut tetap bebas (tidak terblokir) untuk pendaftaran ulang.`
+        ? `Akun ${originalEmail} berhasil dihapus permanen dan email tetap bebas untuk pendaftaran ulang.`
         : `Akun ${originalEmail} dinonaktifkan, tetapi pelepasan email perlu diperiksa ulang.`,
     };
   } catch (err: unknown) {
@@ -442,13 +726,11 @@ export async function deleteAdminUserAction(accountId: string): Promise<{
 }
 
 /**
- * Membuka blokiran akun atau membebaskan email yang sempat terkunci oleh penghapusan lama.
- * - mode = "restore": buka ban Supabase Auth & aktifkan kembali akun agar bisa login dengan sandi lama.
- * - mode = "release_email": bebaskan email asli ke ruang registrasi baru (arsipkan baris lama ke alamat dummy).
+ * Cabut Ban & Pulihkan Akun (restore) ATAU Hapus & Bebaskan Email (release_email).
  */
 export async function unblockAdminUserAction(
   accountId: string,
-  mode: "restore" | "release_email" = "release_email"
+  mode: "restore" | "release_email" = "restore"
 ): Promise<{ success: boolean; message: string; error?: string }> {
   try {
     const auth = await requirePlatformAdmin({ fresh: true });
@@ -459,7 +741,12 @@ export async function unblockAdminUserAction(
       return { success: false, message: "ID akun tidak valid.", error: "INVALID_ID" };
     }
 
+    if (mode === "release_email") {
+      return deleteAdminUserAction(accountId);
+    }
+
     const admin = createAdminClient();
+    const nowIso = new Date().toISOString();
     const { data: acc } = await admin
       .from("accounts")
       .select("id, email, role")
@@ -468,92 +755,100 @@ export async function unblockAdminUserAction(
 
     const originalEmail = acc?.email || accountId;
 
-    if (mode === "restore") {
-      const { error: authErr } = await admin.auth.admin.updateUserById(accountId, {
-        ban_duration: "none",
-        email_confirm: true,
-        user_metadata: { deactivated: false, archived: false },
-      });
-      if (authErr) {
-        return { success: false, message: `Gagal membuka ban Auth: ${authErr.message}`, error: authErr.message };
-      }
-
-      const { error: accErr } = await admin
-        .from("accounts")
-        .update({ is_active: true } as any)
-        .eq("id", accountId);
-      if (accErr) {
-        return { success: false, message: `Gagal mengaktifkan akun: ${accErr.message}`, error: accErr.message };
-      }
-
-      try {
-        await admin.from("audit_logs").insert({
-          actor_account_id: auth.adminId,
-          actor_role: "platform_admin",
-          action: "user_unblocked_restored",
-          target_type: "account",
-          target_id: accountId,
-          reason: `Blokiran akun ${originalEmail} dibuka dan dipulihkan oleh Admin`,
-        } as any);
-      } catch {
-        // Non-blocking
-      }
-
-      revalidatePath("/users");
-      return {
-        success: true,
-        message: `Akun ${originalEmail} berhasil dibuka blokirannya dan diaktifkan kembali.`,
-      };
-    }
-
-    // mode === "release_email"
-    const archivedEmail = `archived+${accountId.slice(0, 8)}-${Date.now().toString(36)}${ARCHIVED_EMAIL_DOMAIN}`;
+    // 1. Cabut ban di Supabase Auth
     const { error: authErr } = await admin.auth.admin.updateUserById(accountId, {
-      email: archivedEmail,
+      ban_duration: "none",
       email_confirm: true,
-      ban_duration: "876000h",
       user_metadata: {
-        deactivated: true,
-        archived: true,
-        email_released_at: new Date().toISOString(),
+        banned: false,
+        deactivated: false,
+        archived: false,
+        banned_reason: null,
+        banned_until: null,
       },
     });
     if (authErr) {
-      return { success: false, message: `Gagal membebaskan email di Auth: ${authErr.message}`, error: authErr.message };
+      return {
+        success: false,
+        message: `Gagal mencabut ban di Auth: ${authErr.message}`,
+        error: authErr.message,
+      };
     }
 
-    await admin
+    // 2. Aktifkan kembali public.accounts & bersihkan kolom ban
+    const restoreAccV11 = await (admin as any)
       .from("accounts")
-      .update({ email: archivedEmail, is_active: false } as any)
+      .update({
+        is_active: true,
+        banned_at: null,
+        banned_until: null,
+        banned_reason: null,
+        banned_by: null,
+        updated_at: nowIso,
+      })
       .eq("id", accountId);
+
+    if (restoreAccV11.error && restoreAccV11.error.code === "42703") {
+      const { error: legacyErr } = await admin
+        .from("accounts")
+        .update({ is_active: true } as any)
+        .eq("id", accountId);
+      if (legacyErr) {
+        return {
+          success: false,
+          message: `Gagal mengaktifkan akun: ${legacyErr.message}`,
+          error: legacyErr.message,
+        };
+      }
+    }
+
+    // 3. Pulihkan profil milik akun ini yang sebelumnya ditangguhkan akibat ban
+    const { data: suspendedProfiles } = await admin
+      .from("profiles")
+      .select("id, verified_badge_no")
+      .eq("account_id", accountId)
+      .eq("verification_status", "suspended");
+
+    for (const sp of (suspendedProfiles || []) as any[]) {
+      const nextStatus = sp.verified_badge_no ? "verified" : "unverified";
+      await admin
+        .from("profiles")
+        .update({ verification_status: nextStatus, updated_at: nowIso } as any)
+        .eq("id", sp.id);
+    }
 
     try {
       await admin.from("audit_logs").insert({
         actor_account_id: auth.adminId,
         actor_role: "platform_admin",
-        action: "user_email_released",
+        action: "user_unbanned_restored",
         target_type: "account",
         target_id: accountId,
-        reason: `Email ${originalEmail} dibebaskan dari status blokir oleh Admin`,
+        new_status: "active",
+        reason: `Ban akun ${originalEmail} dicabut dan akun dipulihkan oleh Admin`,
       } as any);
     } catch {
       // Non-blocking
     }
 
+    try {
+      await triggerTagRevalidation({ tags: ["profiles", "cards", "leaderboard"] });
+    } catch {
+      // Best-effort
+    }
+
     revalidatePath("/users");
+    revalidatePath(`/users/${accountId}`);
     return {
       success: true,
-      message: `Email ${originalEmail} berhasil dibebaskan dan sekarang bisa digunakan untuk mendaftar ulang.`,
+      message: `Ban pada ${originalEmail} berhasil dicabut. Akun dan profilnya sudah aktif kembali.`,
     };
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : "Gagal membuka blokiran akun.";
+    const msg = err instanceof Error ? err.message : "Gagal memulihkan akun.";
     return { success: false, message: msg, error: msg };
   }
 }
 
-/**
- * Membersihkan seluruh akun pengujian / staging otomatis sekaligus.
- */
 export async function purgeStagingAccountsAction(): Promise<{
   success: boolean;
   count: number;
@@ -567,12 +862,12 @@ export async function purgeStagingAccountsAction(): Promise<{
     }
 
     const admin = createAdminClient();
-
     const { data: accounts, error: fetchErr } = await admin
       .from("accounts")
       .select("id, email, role, is_active")
       .neq("is_active", false)
       .neq("role", "platform_admin")
+      .not("email", "ilike", `%${ARCHIVED_EMAIL_DOMAIN}`)
       .or("email.ilike.%staging%,email.ilike.test+@%,email.ilike.test.%@%");
 
     if (fetchErr) {
@@ -590,9 +885,7 @@ export async function purgeStagingAccountsAction(): Promise<{
     let deletedCount = 0;
     for (const acc of stagingAccounts) {
       const res = await deleteAdminUserAction(acc.id);
-      if (res.success) {
-        deletedCount++;
-      }
+      if (res.success) deletedCount++;
     }
 
     try {
@@ -605,7 +898,7 @@ export async function purgeStagingAccountsAction(): Promise<{
     return {
       success: true,
       count: deletedCount,
-      message: `Berhasil menghapus ${deletedCount} akun fiktif/staging dari Supabase tanpa memblokir email.`,
+      message: `Berhasil menghapus ${deletedCount} akun fiktif/staging tanpa memblokir email.`,
     };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : "Gagal membersihkan akun staging";

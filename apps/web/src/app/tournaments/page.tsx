@@ -6,6 +6,7 @@ import { Footer } from "@/components/layout/Footer";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import { getActiveAdsByPlacement } from "@/lib/services/ads";
 import { listPublicTournaments } from "@/lib/services/tournaments";
+import { safeAsync } from "@/lib/resilience/safe-async";
 import { createClient } from "@/lib/supabase/server";
 import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { TournamentsHubClient } from "@/components/tournaments/TournamentsHubClient";
@@ -36,9 +37,14 @@ async function resolveHasOrganizerProfile(): Promise<boolean> {
 
 export default async function TournamentsPage() {
   const [tournaments, premiumAds, hasOrganizerProfile] = await Promise.all([
-    listPublicTournaments({ limit: 50 }),
-    getActiveAdsByPlacement(["tournaments_premium_top"]),
-    resolveHasOrganizerProfile(),
+    safeAsync(() => listPublicTournaments({ limit: 50 }), [], "Tournaments.list", 5500),
+    safeAsync(
+      () => getActiveAdsByPlacement(["tournaments_premium_top"]),
+      [],
+      "Tournaments.ads",
+      4500
+    ),
+    safeAsync(() => resolveHasOrganizerProfile(), false, "Tournaments.hasEo", 4000),
   ]);
 
   return (

@@ -5,6 +5,7 @@ import { Footer } from "@/components/layout/Footer";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import { getActiveAdsByPlacement } from "@/lib/services/ads";
 import { getLiveRatingLeaderboard } from "@/lib/services/ratings";
+import { safeAsync } from "@/lib/resilience/safe-async";
 import { LeaderboardClient } from "@/components/rating/LeaderboardClient";
 
 export const metadata: Metadata = {
@@ -15,11 +16,36 @@ export const metadata: Metadata = {
 
 export default async function LeaderboardPage() {
   const [players, teams, coaches, organizers, premiumAds] = await Promise.all([
-    getLiveRatingLeaderboard({ entityType: "player", limit: 50 }),
-    getLiveRatingLeaderboard({ entityType: "team", limit: 50 }),
-    getLiveRatingLeaderboard({ entityType: "coach", limit: 50 }),
-    getLiveRatingLeaderboard({ entityType: "organizer", limit: 50 }),
-    getActiveAdsByPlacement(["leaderboard_premium_top"]),
+    safeAsync(
+      () => getLiveRatingLeaderboard({ entityType: "player", limit: 50 }),
+      [],
+      "Leaderboard.players",
+      5500
+    ),
+    safeAsync(
+      () => getLiveRatingLeaderboard({ entityType: "team", limit: 50 }),
+      [],
+      "Leaderboard.teams",
+      5500
+    ),
+    safeAsync(
+      () => getLiveRatingLeaderboard({ entityType: "coach", limit: 50 }),
+      [],
+      "Leaderboard.coaches",
+      5500
+    ),
+    safeAsync(
+      () => getLiveRatingLeaderboard({ entityType: "organizer", limit: 50 }),
+      [],
+      "Leaderboard.organizers",
+      5500
+    ),
+    safeAsync(
+      () => getActiveAdsByPlacement(["leaderboard_premium_top"]),
+      [],
+      "Leaderboard.ads",
+      4500
+    ),
   ]);
 
   return (

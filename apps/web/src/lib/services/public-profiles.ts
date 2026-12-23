@@ -57,6 +57,9 @@ export interface UnifiedProfileDetail {
   specialCardType?: SpecialCardType | null;
   specialCardLabel?: string | null;
   specialCardGrantedAt?: string | null;
+  likesCount?: number;
+  followersCount?: number;
+  followingCount?: number;
   completenessScore: number;
   isDemo: boolean;
   createdAt: string;
@@ -288,6 +291,9 @@ export async function getPublicProfileBySlug(
           : null,
         specialCardLabel: (profileRecord as any).special_card_label || null,
         specialCardGrantedAt: (profileRecord as any).special_card_granted_at || null,
+        likesCount: Number((profileRecord as any).likes_count) || 0,
+        followersCount: Number((profileRecord as any).followers_count) || 0,
+        followingCount: Number((profileRecord as any).following_count) || 0,
         completenessScore: profileRecord.completeness_score || 50,
         isDemo: profileRecord.is_demo ?? false,
         createdAt: profileRecord.created_at,
@@ -524,6 +530,9 @@ export async function getPublicProfilesList(
               : null,
             specialCardLabel: (p as any).special_card_label || null,
             specialCardGrantedAt: (p as any).special_card_granted_at || null,
+            likesCount: Number((p as any).likes_count) || 0,
+            followersCount: Number((p as any).followers_count) || 0,
+            followingCount: Number((p as any).following_count) || 0,
             completenessScore: p.completeness_score || 50,
             isDemo: p.is_demo ?? false,
             createdAt: p.created_at,

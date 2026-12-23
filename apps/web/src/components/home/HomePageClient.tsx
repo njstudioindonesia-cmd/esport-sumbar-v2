@@ -11,6 +11,7 @@ import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
 import { SponsorLogoStrip } from "@/components/ads/SponsorLogoStrip";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
+import { SectionErrorBoundary } from "@/components/resilience/SectionErrorBoundary";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { TOURNAMENT_TIER_CONFIG } from "@esport-sumbar/domain";
 import type { PlatformStats } from "@/lib/services/stats";
@@ -514,18 +515,22 @@ export function HomePageClient({
         {/* ================================================================ */}
         {/* ADMIN-CURATED PARTNER & SPONSOR LOGO STRIP                       */}
         {/* ================================================================ */}
-        <SponsorLogoStrip sponsors={sponsors} />
+        <SectionErrorBoundary sectionName="Strip Sponsor" tone="dark" silent>
+          <SponsorLogoStrip sponsors={sponsors} />
+        </SectionErrorBoundary>
 
         {/* PREMIUM PRIME AD SLOT (Shows active ad or non-clickable SPACE AVAILABLE) */}
         <div className="bg-[#0B0C10] border-b border-white/10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
-            <AdBannerSlot
-              ads={premiumAds}
-              tier="premium"
-              placementSlot="home_premium_prime"
-              fallbackPlacements={["home_top"]}
-              tone="dark"
-            />
+            <SectionErrorBoundary sectionName="Banner Premium" tone="dark" silent>
+              <AdBannerSlot
+                ads={premiumAds}
+                tier="premium"
+                placementSlot="home_premium_prime"
+                fallbackPlacements={["home_top"]}
+                tone="dark"
+              />
+            </SectionErrorBoundary>
           </div>
         </div>
 
@@ -964,13 +969,15 @@ export function HomePageClient({
         {/* STANDARD MID-PAGE AD SLOT (Shows active ad or non-clickable SPACE AVAILABLE) */}
         <div className="bg-[#0B0C10] border-b border-white/10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <AdBannerSlot
-              ads={standardAds}
-              tier="standard"
-              placementSlot="home_standard_mid"
-              fallbackPlacements={["home_middle"]}
-              tone="dark"
-            />
+            <SectionErrorBoundary sectionName="Banner Standard" tone="dark" silent>
+              <AdBannerSlot
+                ads={standardAds}
+                tier="standard"
+                placementSlot="home_standard_mid"
+                fallbackPlacements={["home_middle"]}
+                tone="dark"
+              />
+            </SectionErrorBoundary>
           </div>
         </div>
 

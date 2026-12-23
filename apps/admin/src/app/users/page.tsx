@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import {
@@ -8,40 +8,55 @@ import {
   Search,
   Loader2,
   Trash2,
+  Ban,
   ExternalLink,
   AlertTriangle,
   CheckCircle2,
-  Sparkles,
   RefreshCw,
   Unlock,
   MailCheck,
+  ShieldAlert,
 } from "lucide-react";
 import { DataTable, StatusBadge, Button, Input, Select, Dialog } from "@esport-sumbar/ui";
 import {
   getAdminUsersAction,
   deleteAdminUserAction,
+  banAdminUserAction,
   unblockAdminUserAction,
   purgeStagingAccountsAction,
   type AdminUserItem,
+  type BanDurationPreset,
 } from "@/app/actions/users";
-import { getAdminCache, setAdminCache, invalidateAdminCache } from "@/lib/cache/client-cache";
+import { formatIsoToJakartaDisplay } from "@esport-sumbar/domain";
+import { invalidateAdminCache } from "@/lib/cache/client-cache";
 
 const USERS_PER_PAGE = 25;
 
 export default function AdminUsersPage() {
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [branch, setBranch] = useState("all");
   const [viewMode, setViewMode] = useState<"active" | "blocked">("active");
   const [page, setPage] = useState(1);
+
   const [users, setUsers] = useState<AdminUserItem[]>([]);
-  const [blockedUsers, setBlockedUsers] = useState<AdminUserItem[]>([]);
+  const [totalActive, setTotalActive] = useState(0);
+  const [totalBlocked, setTotalBlocked] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [stagingCount, setStagingCount] = useState(0);
   const [currentAdminId, setCurrentAdminId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [unblockingId, setUnblockingId] = useState<string | null>(null);
 
-  // Deletion state
+  // Action dialogs: Delete Account vs Ban Account
   const [targetToDelete, setTargetToDelete] = useState<AdminUserItem | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const [targetToBan, setTargetToBan] = useState<AdminUserItem | null>(null);
+  const [banDuration, setBanDuration] = useState<BanDurationPreset>("permanent");
+  const [banReason, setBanReason] = useState("");
+  const [isBanning, setIsBanning] = useState(false);
+
+  const [unblockingId, setUnblockingId] = useState<string | null>(null);
 
   // Batch purge state
   const [isPurgeOpen, setIsPurgeOpen] = useState(false);
@@ -53,107 +68,55 @@ export default function AdminUsersPage() {
     message: string;
   } | null>(null);
 
-  const loadUsers = async (force = false) => {
-    const cacheKey = "admin:users:list:v2";
-    const cached = !force
-      ? getAdminCache<{
-          users: AdminUserItem[];
-          blockedUsers: AdminUserItem[];
-          currentAdminId: string | null;
-        }>(cacheKey)
-      : null;
-    if (cached) {
-      setUsers(cached.users);
-      setBlockedUsers(cached.blockedUsers || []);
-      if (cached.currentAdminId) setCurrentAdminId(cached.currentAdminId);
-      setIsLoading(false);
-    } else {
-      setIsLoading(true);
-    }
+  // Debounce search for snappy server-side pagination
+  useEffect(() => {
+    const t = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 260);
+    return () => clearTimeout(t);
+  }, [search]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [branch, viewMode]);
+
+  const loadUsers = useCallback(async () => {
+    setIsLoading(true);
     try {
-      const res = await getAdminUsersAction();
+      const res = await getAdminUsersAction({
+        viewMode,
+        search: debouncedSearch,
+        branch,
+        page,
+        pageSize: USERS_PER_PAGE,
+      });
       if (res.success) {
         setUsers(res.users);
-        setBlockedUsers(res.blockedUsers || []);
+        setTotalActive(res.totalActive);
+        setTotalBlocked(res.totalBlocked);
+        setTotalPages(res.totalPages);
+        setStagingCount(res.stagingCount);
         if (res.currentAdminId) setCurrentAdminId(res.currentAdminId);
-        setAdminCache(cacheKey, {
-          users: res.users,
-          blockedUsers: res.blockedUsers || [],
-          currentAdminId: res.currentAdminId || null,
-        });
-      } else if (!cached) {
+      } else {
         setNotification({
           type: "error",
           message: res.error || "Gagal memuat pengguna dari Supabase",
         });
       }
     } catch (err: unknown) {
-      console.error("Gagal memuat pengguna:", err);
-      if (!cached) {
-        setNotification({
-          type: "error",
-          message: err instanceof Error ? err.message : "Terjadi kesalahan koneksi",
-        });
-      }
+      setNotification({
+        type: "error",
+        message: err instanceof Error ? err.message : "Terjadi kesalahan koneksi",
+      });
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [viewMode, debouncedSearch, branch, page]);
 
   useEffect(() => {
-    loadUsers(false);
-  }, []);
-
-  useEffect(() => {
-    setPage(1);
-  }, [search, branch, viewMode]);
-
-  const stagingAccounts = useMemo(() => {
-    return users.filter(
-      (u) =>
-        u.isStaging &&
-        u.role !== "platform_admin" &&
-        (!currentAdminId || u.accountId !== currentAdminId)
-    );
-  }, [users, currentAdminId]);
-
-  const filteredUsers = useMemo(() => {
-    const source = viewMode === "blocked" ? blockedUsers : users;
-    return source.filter((u) => {
-      const q = search.toLowerCase();
-      const matchSearch =
-        u.displayName.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.esportId.toLowerCase().includes(q) ||
-        u.id.toLowerCase().includes(q);
-      const matchBranch = branch === "all" || u.branch === branch;
-      return matchSearch && matchBranch;
-    });
-  }, [users, blockedUsers, viewMode, search, branch]);
-
-  const handleUnblockUser = async (
-    item: AdminUserItem,
-    mode: "restore" | "release_email"
-  ) => {
-    setUnblockingId(item.accountId);
-    try {
-      const res = await unblockAdminUserAction(item.accountId, mode);
-      if (res.success) {
-        invalidateAdminCache("admin:users:");
-        invalidateAdminCache("admin:dashboard:");
-        setNotification({ type: "success", message: res.message });
-        await loadUsers(true);
-      } else {
-        setNotification({
-          type: "error",
-          message: res.message || res.error || "Gagal membuka blokiran akun.",
-        });
-      }
-    } finally {
-      setUnblockingId(null);
-    }
-  };
+    loadUsers();
+  }, [loadUsers]);
 
   const handleDeleteUser = async () => {
     if (!targetToDelete) return;
@@ -161,14 +124,11 @@ export default function AdminUsersPage() {
     try {
       const res = await deleteAdminUserAction(targetToDelete.accountId);
       if (res.success) {
-        setUsers((prev) => prev.filter((u) => u.accountId !== targetToDelete.accountId));
         invalidateAdminCache("admin:users:");
         invalidateAdminCache("admin:dashboard:");
-        setNotification({
-          type: "success",
-          message: res.message,
-        });
+        setNotification({ type: "success", message: res.message });
         setTargetToDelete(null);
+        await loadUsers();
       } else {
         setNotification({
           type: "error",
@@ -185,30 +145,82 @@ export default function AdminUsersPage() {
     }
   };
 
+  const openBanModal = (item: AdminUserItem) => {
+    setTargetToBan(item);
+    setBanDuration("permanent");
+    setBanReason("");
+  };
+
+  const handleBanUser = async () => {
+    if (!targetToBan) return;
+    setIsBanning(true);
+    try {
+      const res = await banAdminUserAction(targetToBan.accountId, {
+        duration: banDuration,
+        reason: banReason,
+      });
+      if (res.success) {
+        invalidateAdminCache("admin:users:");
+        invalidateAdminCache("admin:dashboard:");
+        setNotification({ type: "success", message: res.message });
+        setTargetToBan(null);
+        setBanReason("");
+        await loadUsers();
+      } else {
+        setNotification({
+          type: "error",
+          message: res.message || res.error || "Gagal memblokir akun",
+        });
+      }
+    } catch (err: unknown) {
+      setNotification({
+        type: "error",
+        message: err instanceof Error ? err.message : "Kesalahan server saat memblokir akun",
+      });
+    } finally {
+      setIsBanning(false);
+    }
+  };
+
+  const handleUnblockUser = async (
+    item: AdminUserItem,
+    mode: "restore" | "release_email"
+  ) => {
+    setUnblockingId(item.accountId);
+    try {
+      const res = await unblockAdminUserAction(item.accountId, mode);
+      if (res.success) {
+        invalidateAdminCache("admin:users:");
+        invalidateAdminCache("admin:dashboard:");
+        setNotification({ type: "success", message: res.message });
+        await loadUsers();
+      } else {
+        setNotification({
+          type: "error",
+          message: res.message || res.error || "Gagal memproses akun terblokir.",
+        });
+      }
+    } finally {
+      setUnblockingId(null);
+    }
+  };
+
   const handlePurgeStaging = async () => {
     setIsPurging(true);
     try {
       const res = await purgeStagingAccountsAction();
       if (res.success) {
-        setNotification({
-          type: "success",
-          message: res.message,
-        });
+        setNotification({ type: "success", message: res.message });
         setIsPurgeOpen(false);
         invalidateAdminCache("admin:users:");
         invalidateAdminCache("admin:dashboard:");
-        await loadUsers(true);
+        await loadUsers();
       } else {
         setNotification({
           type: "error",
           message: res.message || res.error || "Gagal membersihkan akun staging",
         });
       }
-    } catch (err: unknown) {
-      setNotification({
-        type: "error",
-        message: err instanceof Error ? err.message : "Kesalahan saat membersihkan akun staging",
-      });
     } finally {
       setIsPurging(false);
     }
@@ -223,7 +235,7 @@ export default function AdminUsersPage() {
           <div className="flex items-center gap-1.5">
             <span className="font-mono text-xs font-bold text-[#D8A93A]">{item.esportId}</span>
             {item.isStaging && (
-              <span className="px-1.5 py-0.2 rounded text-[9px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/20 font-semibold">
+              <span className="px-1.5 py-0.5 rounded text-[9px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/20 font-semibold">
                 STAGING
               </span>
             )}
@@ -238,15 +250,26 @@ export default function AdminUsersPage() {
       render: (item: AdminUserItem) => (
         <div className="flex items-center gap-2.5">
           {item.avatarUrl ? (
-            <img src={item.avatarUrl} alt="" loading="lazy" className="w-8 h-8 rounded-lg object-cover border border-white/10" />
+            /* eslint-disable-next-line @next/next/no-img-element */
+            <img
+              src={item.avatarUrl}
+              alt=""
+              loading="lazy"
+              className="w-8 h-8 rounded-lg object-cover border border-white/10"
+            />
           ) : (
             <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center font-bold text-xs text-white">
               {item.displayName.charAt(0).toUpperCase()}
             </div>
           )}
-          <div className="flex flex-col">
-            <span className="font-bold text-xs text-white">{item.displayName}</span>
-            <span className="text-[11px] text-white/50">{item.email}</span>
+          <div className="flex flex-col min-w-0">
+            <span className="font-bold text-xs text-white truncate">{item.displayName}</span>
+            <span className="text-[11px] text-white/50 truncate">{item.email}</span>
+            {viewMode === "blocked" && item.bannedReason && (
+              <span className="text-[10px] text-amber-300/90 truncate max-w-[240px] mt-0.5">
+                Alasan: {item.bannedReason}
+              </span>
+            )}
           </div>
         </div>
       ),
@@ -260,7 +283,18 @@ export default function AdminUsersPage() {
         </span>
       ),
     },
-    { key: "region", header: "Wilayah" },
+    {
+      key: "region",
+      header: viewMode === "blocked" ? "Masa Ban" : "Wilayah",
+      render: (item: AdminUserItem) =>
+        viewMode === "blocked" ? (
+          <span className="font-mono text-[11px] text-amber-300">
+            {item.bannedUntil ? `s/d ${formatIsoToJakartaDisplay(item.bannedUntil)}` : "Permanen"}
+          </span>
+        ) : (
+          <span className="text-xs text-white/80">{item.region}</span>
+        ),
+    },
     {
       key: "role",
       header: "Peran",
@@ -279,7 +313,14 @@ export default function AdminUsersPage() {
     {
       key: "status",
       header: "Status",
-      render: (item: AdminUserItem) => <StatusBadge status={item.status as any} size="sm" />,
+      render: (item: AdminUserItem) =>
+        viewMode === "blocked" ? (
+          <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase bg-rose-500/20 text-rose-300 border border-rose-500/35">
+            BANNED
+          </span>
+        ) : (
+          <StatusBadge status={item.status as any} size="sm" />
+        ),
     },
     {
       key: "action",
@@ -291,26 +332,26 @@ export default function AdminUsersPage() {
 
         if (viewMode === "blocked") {
           return (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                disabled={unblockingId === item.accountId}
-                onClick={() => handleUnblockUser(item, "release_email")}
-                className="px-2.5 py-1.5 rounded-lg bg-[#2BB673]/15 hover:bg-[#2BB673]/25 text-[#6EE7B7] border border-[#2BB673]/35 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                title="Bebaskan email agar pemain bisa daftar ulang"
-              >
-                <MailCheck className="w-3.5 h-3.5" />
-                <span>Bebaskan Email</span>
-              </button>
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 disabled={unblockingId === item.accountId}
                 onClick={() => handleUnblockUser(item, "restore")}
-                className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 border border-amber-500/35 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
-                title="Buka blokir dan aktifkan kembali akun lama"
+                className="px-2.5 py-1.5 rounded-lg bg-[#2BB673]/15 hover:bg-[#2BB673]/25 text-[#6EE7B7] border border-[#2BB673]/35 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                title="Cabut ban dan aktifkan kembali akun serta profilnya"
               >
                 <Unlock className="w-3.5 h-3.5" />
-                <span>Pulihkan</span>
+                <span>Cabut Ban</span>
+              </button>
+              <button
+                type="button"
+                disabled={unblockingId === item.accountId}
+                onClick={() => handleUnblockUser(item, "release_email")}
+                className="px-2.5 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/35 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                title="Hapus akun permanen dan bebaskan email untuk daftar ulang"
+              >
+                <MailCheck className="w-3.5 h-3.5" />
+                <span>Hapus &amp; Bebaskan</span>
               </button>
             </div>
           );
@@ -327,14 +368,26 @@ export default function AdminUsersPage() {
               <ExternalLink className="w-3.5 h-3.5" />
             </Link>
             {!isProtected && (
-              <button
-                type="button"
-                onClick={() => setTargetToDelete(item)}
-                className="p-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 border border-red-500/20 hover:border-red-500/40 transition-colors"
-                title="Hapus Akun & Bebaskan Email"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => openBanModal(item)}
+                  className="px-2 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  title="Banned Akun (Blokir login & email)"
+                >
+                  <Ban className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">Ban</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTargetToDelete(item)}
+                  className="px-2 py-1.5 rounded-lg bg-red-500/15 hover:bg-red-500/25 text-red-300 border border-red-500/35 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  title="Hapus Akun Permanen (Email tetap bebas untuk daftar ulang)"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden xl:inline">Hapus</span>
+                </button>
+              </>
             )}
           </div>
         );
@@ -343,35 +396,36 @@ export default function AdminUsersPage() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#0B0C10] text-white flex">
+    <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col lg:flex-row">
       <AdminNavbar />
 
-      <main className="flex-1 p-6 md:p-10 flex flex-col gap-6 overflow-y-auto">
+      <main className="flex-1 p-5 sm:p-8 flex flex-col gap-6 overflow-y-auto max-w-[1440px] w-full mx-auto">
         {/* Header Bar */}
-        <div className="flex flex-col gap-1 border-b border-white/[0.08] pb-6">
+        <div className="flex flex-col gap-1 border-b border-white/[0.08] pb-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
-                <Users className="w-7 h-7 text-[#FF1752]" />
-                Manajemen Pengguna &amp; Anggota
+              <h1 className="font-heading text-2xl sm:text-3xl font-extrabold uppercase text-white tracking-tight flex items-center gap-2.5">
+                <Users className="w-7 h-7 text-[#D91147]" />
+                <span>Manajemen Pengguna, Hapus &amp; Banned</span>
               </h1>
-              <p className="text-xs text-white/50 mt-1">
-                Direktori akun terdaftar lintas 8 bidang resmi se-Sumatera Barat langsung dari Supabase Live.
+              <p className="text-xs text-[#9BA3C2] mt-1">
+                Pisahkan tindakan <strong className="text-red-300">Hapus Akun</strong> (bebaskan email untuk daftar ulang) dan{" "}
+                <strong className="text-amber-300">Banned Akun</strong> (blokir login &amp; email pelanggar dengan durasi + alasan).
               </p>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => loadUsers(true)}
+                onClick={loadUsers}
                 disabled={isLoading}
-                className="p-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-white/70 hover:text-white transition-all disabled:opacity-50"
-                title="Segarkan Data"
+                className="min-h-[38px] px-3 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-white/80 hover:text-white transition-all disabled:opacity-50 inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
               >
-                <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin text-[#D8A93A]" : ""}`} />
+                <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin text-[#D8A93A]" : ""}`} />
+                <span>Segarkan</span>
               </button>
 
-              {stagingAccounts.length > 0 && (
+              {stagingCount > 0 && (
                 <Button
                   variant="ghost"
                   size="sm"
@@ -379,13 +433,9 @@ export default function AdminUsersPage() {
                   className="bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-mono"
                   leftIcon={<Trash2 className="w-3.5 h-3.5" />}
                 >
-                  Bersihkan {stagingAccounts.length} Akun Staging
+                  Bersihkan {stagingCount} Akun Staging
                 </Button>
               )}
-
-              <span className="px-3 py-1.5 rounded-full bg-white/10 text-xs font-mono text-white/80">
-                {users.length} Akun Terdaftar
-              </span>
             </div>
           </div>
         </div>
@@ -393,7 +443,8 @@ export default function AdminUsersPage() {
         {/* Notification Banner */}
         {notification && (
           <div
-            className={`p-4 rounded-2xl border flex items-center justify-between gap-3 text-xs ${
+            role="status"
+            className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 text-xs ${
               notification.type === "success"
                 ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
                 : "bg-red-500/10 border-red-500/30 text-red-300"
@@ -410,59 +461,45 @@ export default function AdminUsersPage() {
             <button
               type="button"
               onClick={() => setNotification(null)}
-              className="text-white/40 hover:text-white text-xs font-mono underline"
+              className="text-white/60 hover:text-white text-xs font-mono underline cursor-pointer"
             >
               Tutup
             </button>
           </div>
         )}
 
-        {/* Info Box about Accounts */}
-        {stagingAccounts.length > 0 && (
-          <div className="p-4 rounded-2xl bg-amber-500/5 border border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-            <div className="flex items-start gap-3">
-              <Sparkles className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-              <div className="space-y-0.5">
-                <span className="font-bold text-amber-300">Terdeteksi {stagingAccounts.length} Akun Pengujian (Staging)</span>
-                <p className="text-white/60 text-[11px]">
-                  Akun berformat <code>*.staging@esportsumbar.id</code> dibuat saat pengujian skrip otomatis awal. Anda dapat menghapusnya satu per satu melalui tombol sampah merah, atau membersihkan sekaligus menggunakan tombol di atas.
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Active vs Blocked Tabs */}
+        {/* Active vs Banned/Blocked Tabs */}
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setViewMode("active")}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
               viewMode === "active"
                 ? "bg-[#D91147] text-white"
                 : "bg-[#14161D] border border-white/[0.08] text-white/70 hover:text-white"
             }`}
           >
-            Akun Aktif ({users.length})
+            Akun Aktif ({totalActive.toLocaleString("id-ID")})
           </button>
           <button
             type="button"
             onClick={() => setViewMode("blocked")}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+            className={`px-4 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
               viewMode === "blocked"
                 ? "bg-amber-500 text-[#0B0C10]"
                 : "bg-[#14161D] border border-white/[0.08] text-white/70 hover:text-white"
             }`}
           >
-            Terblokir / Nonaktif ({blockedUsers.length})
+            <Ban className="w-3.5 h-3.5" />
+            <span>Terblokir / Banned ({totalBlocked.toLocaleString("id-ID")})</span>
           </button>
         </div>
 
         {/* Search & Filter Controls */}
         <div className="flex flex-wrap items-center gap-3 bg-[#14161D] p-4 rounded-xl border border-white/[0.08]">
-          <div className="flex-1 min-w-[200px]">
+          <div className="flex-1 min-w-[220px]">
             <Input
-              placeholder="Cari nama, email, atau ESPORT ID..."
+              placeholder="Cari nama, IGN, email, atau ESPORT ID (pencarian server-side)..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               leftIcon={<Search className="w-4 h-4" />}
@@ -487,35 +524,127 @@ export default function AdminUsersPage() {
           </div>
         </div>
 
-        {/* Users Table */}
+        {/* Users Table (Server-Side Paginated for Unlimited Scale) */}
         {isLoading ? (
           <div className="flex items-center justify-center py-20 text-white/40 text-xs gap-2">
             <Loader2 className="w-5 h-5 animate-spin text-[#D8A93A]" />
-            Memuat data pengguna dari Supabase...
+            <span>Memuat data pengguna dari Supabase...</span>
           </div>
         ) : (
           <DataTable
             columns={COLUMNS}
-            data={filteredUsers.slice((page - 1) * USERS_PER_PAGE, page * USERS_PER_PAGE)}
+            data={users}
             keyExtractor={(item: AdminUserItem) => item.id}
             page={page}
-            totalPages={Math.max(1, Math.ceil(filteredUsers.length / USERS_PER_PAGE))}
+            totalPages={totalPages}
             onPageChange={setPage}
-            emptyMessage="Belum ada data pengguna yang cocok dengan kriteria pencarian."
+            emptyMessage={
+              viewMode === "blocked"
+                ? "Tidak ada akun yang sedang dibanned / terblokir."
+                : "Belum ada data pengguna yang cocok dengan kriteria pencarian."
+            }
           />
         )}
 
-        {/* Dialog Hapus Akun Tunggal */}
+        {/* DIALOG 1: BANNED AKUN (BLOCK LOGIN & EMAIL + SUSPEND PROFILES) */}
+        <Dialog
+          isOpen={!!targetToBan}
+          onClose={() => !isBanning && setTargetToBan(null)}
+          title={
+            <div className="flex items-center gap-2 text-amber-400">
+              <ShieldAlert className="w-5 h-5" />
+              <span>Banned Akun Pengguna</span>
+            </div>
+          }
+          description="Tindakan ini memblokir login & email pengguna di Supabase Auth serta menangguhkan seluruh profil publiknya."
+          actions={
+            <>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={isBanning}
+                onClick={() => setTargetToBan(null)}
+              >
+                Batal
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={isBanning || banReason.trim().length < 4}
+                className="bg-amber-600 hover:bg-amber-500 text-white border-0 text-xs font-bold"
+                onClick={handleBanUser}
+              >
+                {isBanning ? (
+                  <span className="flex items-center gap-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    Memproses Banned...
+                  </span>
+                ) : (
+                  "Konfirmasi Banned Akun"
+                )}
+              </Button>
+            </>
+          }
+        >
+          {targetToBan && (
+            <div className="flex flex-col gap-3.5 text-xs">
+              <div className="p-3.5 rounded-xl bg-white/[0.04] border border-white/[0.08] flex flex-col gap-1.5">
+                <div className="flex justify-between">
+                  <span className="text-white/50">Pengguna:</span>
+                  <span className="font-bold text-white">{targetToBan.displayName}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-white/50">Email (akan diblokir):</span>
+                  <span className="font-mono text-amber-300">{targetToBan.email}</span>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-semibold text-[#A8ABB6]">Durasi Banned</label>
+                <select
+                  value={banDuration}
+                  onChange={(e) => setBanDuration(e.target.value as BanDurationPreset)}
+                  className="min-h-[40px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.12] text-white"
+                >
+                  <option value="24h">24 Jam (Peringatan Ringan)</option>
+                  <option value="7d">7 Hari (Skorsing Sementara)</option>
+                  <option value="30d">30 Hari (Pelanggaran Sedang)</option>
+                  <option value="permanent">Permanen (Pelanggaran Berat)</option>
+                </select>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="font-semibold text-[#A8ABB6]">
+                  Alasan Pemblokiran (Wajib, min. 4 karakter) *
+                </label>
+                <textarea
+                  rows={3}
+                  required
+                  value={banReason}
+                  onChange={(e) => setBanReason(e.target.value)}
+                  placeholder="Contoh: Pemalsuan identitas turnamen / perilaku toksik berulang..."
+                  className="p-3 rounded-xl bg-[#1C1F29] border border-white/[0.12] text-white"
+                />
+              </div>
+
+              <p className="text-[11px] text-amber-200/85">
+                Ban dapat dicabut kapan saja melalui tab <strong>Terblokir / Banned</strong>. Jika Anda hanya ingin menghapus akun tanpa memblokir emailnya, gunakan tombol <strong>Hapus Akun</strong>.
+              </p>
+            </div>
+          )}
+        </Dialog>
+
+        {/* DIALOG 2: HAPUS AKUN PERMANEN (BEBASKAN EMAIL) */}
         <Dialog
           isOpen={!!targetToDelete}
           onClose={() => !isDeleting && setTargetToDelete(null)}
           title={
             <div className="flex items-center gap-2 text-red-400">
               <Trash2 className="w-5 h-5" />
-              <span>Hapus Akun Permanen</span>
+              <span>Hapus Akun Permanen (Email Tetap Bebas)</span>
             </div>
           }
-          description="Tindakan ini akan menghapus akun langsung dari database dan sistem autentikasi Supabase secara permanen."
+          description="Menghapus seluruh profil, relasi, prestasi, dan akun dari Supabase sambil membebaskan email pengguna agar tidak terblokir."
           actions={
             <>
               <Button
@@ -536,10 +665,10 @@ export default function AdminUsersPage() {
                 {isDeleting ? (
                   <span className="flex items-center gap-2">
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Menghapus dari Supabase...
+                    Menghapus Akun...
                   </span>
                 ) : (
-                  "Hapus Permanen Dari Supabase"
+                  "Hapus Akun & Bebaskan Email"
                 )}
               </Button>
             </>
@@ -559,28 +688,24 @@ export default function AdminUsersPage() {
                 <span className="text-white/50">ESPORT ID:</span>
                 <span className="font-mono text-[#D8A93A]">{targetToDelete.esportId}</span>
               </div>
-              <div className="flex justify-between items-center border-b border-white/[0.06] pb-2">
-                <span className="text-white/50">Peran:</span>
-                <span className="uppercase font-mono text-white/80">{targetToDelete.role}</span>
-              </div>
               <p className="text-[11px] text-emerald-300/90 mt-1">
-                Data profil, pengajuan verifikasi, prestasi, dan avatar akan dihapus. Email pengguna otomatis dibebaskan (tidak terblokir) sehingga tetap bisa digunakan untuk mendaftar kembali.
+                Data profil, pengajuan verifikasi, prestasi, dan avatar akan dihapus permanen. Email pengguna otomatis dibebaskan (tidak diblokir) sehingga tetap bisa digunakan untuk mendaftar ulang.
               </p>
             </div>
           )}
         </Dialog>
 
-        {/* Dialog Bersihkan Seluruh Akun Staging */}
+        {/* DIALOG 3: BERSIHKAN AKUN STAGING */}
         <Dialog
           isOpen={isPurgeOpen}
           onClose={() => !isPurging && setIsPurgeOpen(false)}
           title={
             <div className="flex items-center gap-2 text-amber-400">
               <AlertTriangle className="w-5 h-5" />
-              <span>Bersihkan Seluruh Akun Staging ({stagingAccounts.length} Akun)</span>
+              <span>Bersihkan Akun Staging ({stagingCount} Akun)</span>
             </div>
           }
-          description="Anda akan menghapus semua akun fiktif/pengujian yang terdaftar dari pengujian awal sistem di Supabase."
+          description="Menghapus seluruh akun fiktif/pengujian tanpa memblokir email atau mengganggu akun pengguna riil."
           actions={
             <>
               <Button
@@ -610,21 +735,9 @@ export default function AdminUsersPage() {
             </>
           }
         >
-          <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/[0.08] flex flex-col gap-2 text-xs">
-            <p className="text-white/70">
-              Total <strong className="text-white">{stagingAccounts.length} akun pengujian</strong> akan dihapus permanen dari Supabase.
-            </p>
-            <div className="max-h-36 overflow-y-auto space-y-1 p-2 rounded-xl bg-black/30 border border-white/5 font-mono text-[11px] text-white/60">
-              {stagingAccounts.map((a) => (
-                <div key={a.id} className="truncate">
-                  • {a.email} ({a.displayName})
-                </div>
-              ))}
-            </div>
-            <p className="text-[11px] text-amber-300/80 mt-1">
-              Akun Administrator Platform dan akun pengguna riil lainnya tidak akan terpengaruh.
-            </p>
-          </div>
+          <p className="text-xs text-white/75">
+            Total <strong className="text-white">{stagingCount} akun staging</strong> akan dihapus permanen. Akun Administrator Platform dan akun pengguna riil tidak terpengaruh.
+          </p>
         </Dialog>
       </main>
     </div>

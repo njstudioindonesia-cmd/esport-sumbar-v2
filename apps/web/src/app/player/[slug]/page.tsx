@@ -2,6 +2,11 @@ import React from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getPublicProfileBySlug } from "@/lib/services/public-profiles";
+import {
+  createEmptySocialSnapshot,
+  getProfileSocialSnapshot,
+} from "@/lib/services/social";
+import { safeAsync } from "@/lib/resilience/safe-async";
 import { createClient } from "@/lib/supabase/server";
 import { EntityProfileDispatcher } from "@/components/profile/EntityProfileDispatcher";
 
@@ -43,22 +48,33 @@ export default async function PlayerProfilePage({
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const supabase = await createClient();
-  const { data: authData } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
-  const profile = await getPublicProfileBySlug(slug, authData?.user?.id);
+  const authUserId = await safeAsync(
+    async () => {
+      const supabase = await createClient();
+      const { data: authData } = await supabase.auth.getUser();
+      return authData?.user?.id || undefined;
+    },
+    undefined,
+    "PlayerProfilePage.auth"
+  );
+  const profile = await safeAsync(
+    () => getPublicProfileBySlug(slug, authUserId),
+    null,
+    `PlayerProfilePage.profile(${slug})`
+  );
 
   if (!profile) {
     return (
-      <div className="min-h-screen bg-[#05051A] text-white flex flex-col items-center justify-center p-6 text-center">
-        <h1 className="text-xl font-heading font-black text-[#D4AF37] mb-2">
+      <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col items-center justify-center p-6 text-center">
+        <h1 className="text-xl font-heading font-black text-[#D8A93A] mb-2">
           Atlet Tidak Ditemukan
         </h1>
-        <p className="text-xs text-white/50 mb-5 max-w-sm">
+        <p className="text-xs text-white/60 mb-5 max-w-sm">
           Profil atlet tidak terdaftar atau belum dipublikasikan.
         </p>
         <Link
           href="/players"
-          className="px-5 py-2.5 rounded-full bg-[#161A24] border border-white/10 text-white font-heading font-bold text-xs uppercase hover:bg-white/10 transition-colors"
+          className="px-5 py-2.5 rounded-lg bg-[#D91147] text-white font-heading font-bold text-xs uppercase hover:bg-[#B80D3B] transition-colors"
         >
           Lihat Direktori Atlet
         </Link>
@@ -66,5 +82,12 @@ export default async function PlayerProfilePage({
     );
   }
 
-  return <EntityProfileDispatcher profile={profile} />;
+  const initialSocial = await safeAsync(
+    () => getProfileSocialSnapshot(profile.id, authUserId),
+    createEmptySocialSnapshot(profile.id),
+    `PlayerProfilePage.social(${profile.id})`,
+    4500
+  );
+
+  return <EntityProfileDispatcher profile={profile} initialSocial={initialSocial} />;
 }

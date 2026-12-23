@@ -3,21 +3,52 @@
 import React, { useState } from "react";
 import { Globe, Play } from "lucide-react";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
+import {
+  createEmptySocialSnapshot,
+  type ProfileSocialSnapshot,
+} from "@/types/social";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import {
   ProfileViewLayout,
   EditorialEcosystemSection,
   EditorialAchievementsList,
 } from "@/components/profile/ProfileViewLayout";
+import {
+  PlayerSocialActionButtons,
+  PlayerSocialDirectoryPanel,
+  usePlayerSocialState,
+} from "@/components/profile/PlayerSocialSection";
+import { SectionErrorBoundary } from "@/components/resilience/SectionErrorBoundary";
 
-export function PlayerProfileTemplate({ profile }: { profile: UnifiedProfileDetail }) {
-  const [activeTab, setActiveTab] = useState<string>("ecosystem");
+export function PlayerProfileTemplate({
+  profile,
+  initialSocial,
+}: {
+  profile: UnifiedProfileDetail;
+  initialSocial?: ProfileSocialSnapshot;
+}) {
+  const [activeTab, setActiveTab] = useState<string>("social");
   const { attributes, achievements = [] } = profile;
   const isLookingForTeam = Boolean(attributes.is_looking_for_team);
   const social = attributes.social_media || {};
   const card = mapProfileToCardVariantItem(profile);
   const relationCount = Object.values(profile.groupedRelations || {}).flat().length;
   const activeTeamName = card.data.team?.name || "Free Agent";
+
+  const fallbackSocial = initialSocial ?? {
+    ...createEmptySocialSnapshot(profile.id),
+    likesCount: profile.likesCount ?? 0,
+    followersCount: profile.followersCount ?? 0,
+    followingCount: profile.followingCount ?? 0,
+  };
+
+  const { snapshot, busyAction, feedback, toggleLike, toggleConnect } = usePlayerSocialState(
+    profile.id,
+    profile.slug,
+    fallbackSocial
+  );
+
+  const totalConnections = snapshot.followersCount + snapshot.followingCount;
 
   return (
     <ProfileViewLayout
@@ -41,11 +72,26 @@ export function PlayerProfileTemplate({ profile }: { profile: UnifiedProfileDeta
       heroBio={profile.bio || undefined}
       heroMetrics={[
         { label: "Game Utama", value: profile.mainGameName || "Esport" },
-        { label: "Peran", value: profile.roleName || attributes.role || "Flex", accent: "crimson" },
         { label: "Tim Aktif", value: activeTeamName },
-        { label: "Wilayah", value: profile.regionName || "Sumbar", accent: "gold" },
+        { label: "Koneksi Teman", value: totalConnections, accent: "gold" },
+        { label: "Total Like", value: snapshot.likesCount, accent: "crimson" },
       ]}
+      extraActions={
+        <SectionErrorBoundary sectionName="Aksi Sosial Player" tone="dark" silent>
+          <PlayerSocialActionButtons
+            profileSlug={profile.slug}
+            isOwner={Boolean(profile.isOwner)}
+            snapshot={snapshot}
+            busyAction={busyAction}
+            feedback={feedback}
+            onToggleLike={toggleLike}
+            onToggleConnect={toggleConnect}
+            onOpenSocialTab={() => setActiveTab("social")}
+          />
+        </SectionErrorBoundary>
+      }
       tabs={[
+        { id: "social", label: `Koneksi & Like (${totalConnections + snapshot.likesCount})` },
         { id: "ecosystem", label: `Ekosistem (${relationCount})` },
         { id: "summary", label: "Ringkasan" },
         { id: "achievements", label: `Prestasi (${achievements.length})` },
@@ -53,8 +99,19 @@ export function PlayerProfileTemplate({ profile }: { profile: UnifiedProfileDeta
       activeTab={activeTab}
       onTabChange={setActiveTab}
     >
+      {activeTab === "social" && (
+        <SectionErrorBoundary sectionName="Koneksi & Like Profil" tone="light">
+          <PlayerSocialDirectoryPanel
+            playerName={profile.ign || profile.displayName}
+            snapshot={snapshot}
+          />
+        </SectionErrorBoundary>
+      )}
+
       {activeTab === "ecosystem" && (
-        <EditorialEcosystemSection profile={profile} isOwner={profile.isOwner} />
+        <SectionErrorBoundary sectionName="Ekosistem Profil" tone="light">
+          <EditorialEcosystemSection profile={profile} isOwner={profile.isOwner} />
+        </SectionErrorBoundary>
       )}
 
       {activeTab === "summary" && (

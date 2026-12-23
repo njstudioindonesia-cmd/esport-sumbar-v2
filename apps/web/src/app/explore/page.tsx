@@ -3,10 +3,16 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import { getActiveAdsByPlacement } from "@/lib/services/ads";
+import { safeAsync } from "@/lib/resilience/safe-async";
 import { DesktopExplore } from "@/components/explore/DesktopExplore";
 
 export default async function ExplorePage() {
-  const standardAds = await getActiveAdsByPlacement(["explore_standard_mid", "explore"]);
+  const standardAds = await safeAsync(
+    () => getActiveAdsByPlacement(["explore_standard_mid", "explore"]),
+    [],
+    "Explore.ads",
+    4500
+  );
 
   return (
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans overflow-x-clip selection:bg-[#D91147]/30 selection:text-white">

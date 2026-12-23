@@ -32,6 +32,7 @@ import { SharedProfileActions, VerificationStatusBadge } from "./templates/Share
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
+import { SectionErrorBoundary } from "@/components/resilience/SectionErrorBoundary";
 
 export interface ProfileHeroMetric {
   label: string;
@@ -412,14 +413,16 @@ export function ProfileViewLayout({
 
           <RevealBlock>{children}</RevealBlock>
 
-          {/* Basic Footer Ad Slot (Active ad or non-clickable SPACE AVAILABLE) */}
+          {/* Basic Footer Ad Slot (Isolated so ad errors never affect profile content) */}
           <div className="mt-12 pt-8 border-t border-[#111216]/12">
-            <AdBannerSlot
-              tier="basic"
-              placementSlot="profile_basic_footer"
-              fallbackPlacements={["profile_sidebar"]}
-              tone="light"
-            />
+            <SectionErrorBoundary sectionName="Ruang Iklan" tone="light" silent>
+              <AdBannerSlot
+                tier="basic"
+                placementSlot="profile_basic_footer"
+                fallbackPlacements={["profile_sidebar"]}
+                tone="light"
+              />
+            </SectionErrorBoundary>
           </div>
         </div>
       </section>

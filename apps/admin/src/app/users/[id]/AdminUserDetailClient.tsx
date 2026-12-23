@@ -16,16 +16,27 @@ import {
   Lock,
   ExternalLink,
   Clock,
+  Ban,
+  Trash2,
+  Unlock,
 } from "lucide-react";
 import { AdminNavbar } from "@/components/AdminNavbar";
-import { Footer, QuietSurface, StatusBadge } from "@esport-sumbar/ui";
-import { getAdminUserDetailAction } from "@/app/actions/users";
+import { QuietSurface, StatusBadge } from "@esport-sumbar/ui";
+import {
+  getAdminUserDetailAction,
+  banAdminUserAction,
+  deleteAdminUserAction,
+  unblockAdminUserAction,
+  type BanDurationPreset,
+} from "@/app/actions/users";
 
 interface UserDetail {
   id: string;
   email: string;
   role: string;
   status: "active" | "inactive";
+  bannedReason?: string | null;
+  bannedUntil?: string | null;
   createdAt: string;
   profile?: {
     id: string;
@@ -42,17 +53,27 @@ export function AdminUserDetailClient({ id }: { id: string }) {
   const router = useRouter();
   const [user, setUser] = useState<UserDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [busyAction, setBusyAction] = useState(false);
+  const [banOpen, setBanOpen] = useState(false);
+  const [banDuration, setBanDuration] = useState<BanDurationPreset>("permanent");
+  const [banReason, setBanReason] = useState("");
+  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  const reloadDetail = async () => {
+    if (!id) return;
+    const res = await getAdminUserDetailAction(id);
+    if (res.success && res.user) {
+      setUser(res.user as any);
+    } else {
+      setUser(null);
+    }
+  };
 
   useEffect(() => {
     async function loadUser() {
       setIsLoading(true);
       try {
-        const res = await getAdminUserDetailAction(id);
-        if (res.success && res.user) {
-          setUser(res.user as any);
-        } else {
-          setUser(null);
-        }
+        await reloadDetail();
       } catch (err) {
         console.warn("Gagal memuat detail akun:", err);
         setUser(null);
@@ -64,7 +85,60 @@ export function AdminUserDetailClient({ id }: { id: string }) {
     if (id) {
       loadUser();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  const handleBan = async () => {
+    if (!user || banReason.trim().length < 4) return;
+    setBusyAction(true);
+    setFeedback(null);
+    const res = await banAdminUserAction(user.id, {
+      duration: banDuration,
+      reason: banReason,
+    });
+    setBusyAction(false);
+    if (res.success) {
+      setBanOpen(false);
+      setBanReason("");
+      setFeedback({ type: "ok", text: res.message });
+      await reloadDetail();
+    } else {
+      setFeedback({ type: "err", text: res.message });
+    }
+  };
+
+  const handleUnban = async () => {
+    if (!user) return;
+    setBusyAction(true);
+    setFeedback(null);
+    const res = await unblockAdminUserAction(user.id, "restore");
+    setBusyAction(false);
+    if (res.success) {
+      setFeedback({ type: "ok", text: res.message });
+      await reloadDetail();
+    } else {
+      setFeedback({ type: "err", text: res.message });
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!user) return;
+    if (
+      !confirm(
+        `Hapus permanen akun ${user.email}? Profil akan dihapus dan email akan dibebaskan (tidak terblokir) agar bisa mendaftar ulang.`
+      )
+    ) {
+      return;
+    }
+    setBusyAction(true);
+    const res = await deleteAdminUserAction(user.id);
+    setBusyAction(false);
+    if (res.success) {
+      router.replace("/users");
+    } else {
+      setFeedback({ type: "err", text: res.message });
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#0B0C10] text-white flex">
@@ -115,12 +189,107 @@ export function AdminUserDetailClient({ id }: { id: string }) {
                             : "bg-rose-500/10 text-rose-400 border border-rose-500/20"
                         }`}
                       >
-                        {user.status === "active" ? "Aktif" : "Nonaktif"}
+                        {user.status === "active" ? "Aktif" : "Banned / Nonaktif"}
                       </span>
                     </div>
                   </div>
                 </div>
+
+                {user.role !== "platform_admin" && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {user.status === "active" ? (
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={() => setBanOpen((v) => !v)}
+                        className="px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Ban className="w-3.5 h-3.5" />
+                        <span>Banned Akun</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={handleUnban}
+                        className="px-3 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                      >
+                        <Unlock className="w-3.5 h-3.5" />
+                        <span>Cabut Ban</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={handleDelete}
+                      className="px-3 py-2 rounded-xl bg-red-500/15 hover:bg-red-500/25 border border-red-500/40 text-red-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Hapus Akun</span>
+                    </button>
+                  </div>
+                )}
               </div>
+
+              {feedback && (
+                <div
+                  className={`mb-4 p-3 rounded-xl border text-xs ${
+                    feedback.type === "ok"
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                      : "bg-red-500/10 border-red-500/30 text-red-300"
+                  }`}
+                >
+                  {feedback.text}
+                </div>
+              )}
+
+              {user.status !== "active" && user.bannedReason && (
+                <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200">
+                  <strong>Alasan Banned:</strong> {user.bannedReason}
+                </div>
+              )}
+
+              {banOpen && (
+                <div className="mb-4 p-4 rounded-xl bg-[#14161D] border border-amber-500/35 flex flex-col gap-3 text-xs">
+                  <div className="flex flex-col sm:flex-row gap-3">
+                    <select
+                      value={banDuration}
+                      onChange={(e) => setBanDuration(e.target.value as BanDurationPreset)}
+                      className="min-h-[38px] px-3 rounded-lg bg-[#1C1F29] border border-white/10 text-white"
+                    >
+                      <option value="24h">24 Jam</option>
+                      <option value="7d">7 Hari</option>
+                      <option value="30d">30 Hari</option>
+                      <option value="permanent">Permanen</option>
+                    </select>
+                    <input
+                      type="text"
+                      value={banReason}
+                      onChange={(e) => setBanReason(e.target.value)}
+                      placeholder="Masukkan alasan banned (min. 4 karakter)..."
+                      className="flex-1 min-h-[38px] px-3 rounded-lg bg-[#1C1F29] border border-white/10 text-white"
+                    />
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setBanOpen(false)}
+                      className="px-3 py-1.5 rounded-lg bg-white/10 text-white/75 cursor-pointer"
+                    >
+                      Batal
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAction || banReason.trim().length < 4}
+                      onClick={handleBan}
+                      className="px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold cursor-pointer disabled:opacity-50"
+                    >
+                      Konfirmasi Banned
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 pt-4 border-t border-white/10 text-xs">
                 <div>

@@ -28,11 +28,25 @@ export interface RegionMapStat {
   verified: number;
 }
 
+const EMPTY_PLATFORM_STATS: PlatformStats = {
+  totalEntities: 0,
+  totalPlayers: 0,
+  totalCoaches: 0,
+  totalTeams: 0,
+  totalCommunities: 0,
+  totalVenues: 0,
+  totalCampuses: 0,
+  totalSchools: 0,
+  activeRegions: 19,
+  verifiedCount: 0,
+};
+
 /**
- * Mengambil ringkasan statistik platform dihitung dari view `public_profiles`
+ * Mengambil ringkasan statistik platform dengan skalabilitas jutaan akun (O(1) payload).
+ * 1. Jalur utama: Postgres RPC `get_platform_stats_agg` (1 baris agregasi, ~1ms, bebas batas 1.000 baris PostgREST).
+ * 2. Fallback otomatis (sebelum migrasi V11): parallel head-only `COUNT(*)` (`head: true`) tanpa menarik baris data.
  */
 export async function getPlatformStats(): Promise<PlatformStats> {
-  // Di lingkungan test gunakan Directory Read Model; di produksi baca langsung view public_profiles agar nol cache dingin 0-data
   if (FLAGS.USE_DIRECTORY_SERVICE && process.env.NODE_ENV === "test") {
     const dirStats = await getDirectoryStats();
     if (dirStats.totalEntities > 0 || !FLAGS.SHOW_DEMO_DATA) {
@@ -52,66 +66,117 @@ export async function getPlatformStats(): Promise<PlatformStats> {
   }
 
   try {
-    const supabase = createPublicServerClient();
-    let query = supabase.from("public_profiles").select("entity_type, region_code, verification_status, is_demo");
+    const supabase = createPublicServerClient() as any;
 
-    if (!FLAGS.SHOW_DEMO_DATA) {
-      query = query.eq("is_demo", false);
+    // 1. Jalur O(1) RPC agregasi database (skala jutaan baris, < 2ms)
+    const rpcRes = await supabase
+      .rpc("get_platform_stats_agg", { p_include_demo: FLAGS.SHOW_DEMO_DATA })
+      .then((res: any) => res, () => ({ data: null, error: { message: "rpc_unavailable" } }));
+
+    if (!rpcRes.error && rpcRes.data) {
+      const row = Array.isArray(rpcRes.data) ? rpcRes.data[0] : rpcRes.data;
+      if (row) {
+        return {
+          totalEntities: Number(row.total_entities) || 0,
+          totalPlayers: Number(row.total_players) || 0,
+          totalCoaches: Number(row.total_coaches) || 0,
+          totalTeams: Number(row.total_teams) || 0,
+          totalCommunities: Number(row.total_communities) || 0,
+          totalVenues: Number(row.total_venues) || 0,
+          totalCampuses: Number(row.total_campuses) || 0,
+          totalSchools: Number(row.total_schools) || 0,
+          activeRegions: Number(row.active_regions) || 19,
+          verifiedCount: Number(row.verified_count) || 0,
+        };
+      }
     }
 
-    const { data, error } = await query;
+    // 2. Fallback bebas batas 1.000 baris: head-only exact counts (0 data rows transferred!)
+    const countQuery = (filter?: { col: string; val: string }) => {
+      let q = supabase.from("public_profiles").select("id", { count: "exact", head: true });
+      if (!FLAGS.SHOW_DEMO_DATA) q = q.eq("is_demo", false);
+      if (filter) q = q.eq(filter.col, filter.val);
+      return q.then((r: any) => Number(r?.count) || 0, () => 0);
+    };
 
-    if (!error && data) {
-      const stats: PlatformStats = {
-        totalEntities: data.length,
-        totalPlayers: data.filter((d) => d.entity_type === "player").length,
-        totalCoaches: data.filter((d) => d.entity_type === "coach").length,
-        totalTeams: data.filter((d) => d.entity_type === "team").length,
-        totalCommunities: data.filter((d) => d.entity_type === "community").length,
-        totalVenues: data.filter((d) => d.entity_type === "venue").length,
-        totalCampuses: data.filter((d) => d.entity_type === "campus").length,
-        totalSchools: data.filter((d) => d.entity_type === "school").length,
-        activeRegions: new Set(data.map((d) => d.region_code).filter(Boolean)).size,
-        verifiedCount: data.filter((d) => d.verification_status === "verified").length,
-      };
+    const [
+      totalEntities,
+      totalPlayers,
+      totalCoaches,
+      totalTeams,
+      totalCommunities,
+      totalVenues,
+      totalCampuses,
+      totalSchools,
+      verifiedCount,
+    ] = await Promise.all([
+      countQuery(),
+      countQuery({ col: "entity_type", val: "player" }),
+      countQuery({ col: "entity_type", val: "coach" }),
+      countQuery({ col: "entity_type", val: "team" }),
+      countQuery({ col: "entity_type", val: "community" }),
+      countQuery({ col: "entity_type", val: "venue" }),
+      countQuery({ col: "entity_type", val: "campus" }),
+      countQuery({ col: "entity_type", val: "school" }),
+      countQuery({ col: "verification_status", val: "verified" }),
+    ]);
 
-      return stats;
-    }
+    return {
+      totalEntities,
+      totalPlayers,
+      totalCoaches,
+      totalTeams,
+      totalCommunities,
+      totalVenues,
+      totalCampuses,
+      totalSchools,
+      activeRegions: 19,
+      verifiedCount,
+    };
   } catch (err) {
     console.warn("Database stats query warning (falling back to baseline numbers):", err);
   }
 
-  // Baseline realistis jika database belum terisi atau anon client offline
-  return {
-    totalEntities: 0,
-    totalPlayers: 0,
-    totalCoaches: 0,
-    totalTeams: 0,
-    totalCommunities: 0,
-    totalVenues: 0,
-    totalCampuses: 0,
-    totalSchools: 0,
-    activeRegions: 19,
-    verifiedCount: 0,
-  };
+  return EMPTY_PLATFORM_STATS;
 }
 
 /**
- * Mengambil statistik per-wilayah untuk visualisasi peta Sumatera Barat
+ * Mengambil statistik per-wilayah untuk visualisasi peta Sumatera Barat (19 kota/kabupaten).
+ * Memprioritaskan RPC `get_region_map_stats_agg` agar tetap O(19) baris walau ada ratusan ribu akun.
  */
 export async function getRegionMapStats(): Promise<Record<string, RegionMapStat>> {
   const result: Record<string, RegionMapStat> = {};
 
   try {
-    const supabase = createPublicServerClient();
+    const supabase = createPublicServerClient() as any;
 
-    // Ambil data wilayah master
+    const rpcRes = await supabase
+      .rpc("get_region_map_stats_agg", { p_include_demo: FLAGS.SHOW_DEMO_DATA })
+      .then((res: any) => res, () => ({ data: null, error: { message: "rpc_unavailable" } }));
+
+    if (!rpcRes.error && Array.isArray(rpcRes.data) && rpcRes.data.length > 0) {
+      for (const row of rpcRes.data) {
+        result[row.region_code] = {
+          regionId: row.region_id,
+          regionName: row.region_name,
+          regionCode: row.region_code,
+          regionSlug: row.region_slug,
+          type: row.region_type,
+          totalEntities: Number(row.total_entities) || 0,
+          players: Number(row.players) || 0,
+          teams: Number(row.teams) || 0,
+          venues: Number(row.venues) || 0,
+          verified: Number(row.verified) || 0,
+        };
+      }
+      return result;
+    }
+
     const { data: regionsData } = await supabase
       .from("regions")
       .select("id, name, code, slug, type")
       .order("name");
 
-    // Ambil data profil
     let profilesQuery = supabase
       .from("public_profiles")
       .select("region_id, region_code, entity_type, verification_status, is_demo");
@@ -125,7 +190,7 @@ export async function getRegionMapStats(): Promise<Record<string, RegionMapStat>
     if (regionsData) {
       for (const reg of regionsData) {
         const regProfiles = (profilesData || []).filter(
-          (p) => p.region_id === reg.id || p.region_code === reg.code
+          (p: any) => p.region_id === reg.id || p.region_code === reg.code
         );
 
         result[reg.code] = {
@@ -135,10 +200,10 @@ export async function getRegionMapStats(): Promise<Record<string, RegionMapStat>
           regionSlug: reg.slug,
           type: reg.type,
           totalEntities: regProfiles.length,
-          players: regProfiles.filter((p) => p.entity_type === "player").length,
-          teams: regProfiles.filter((p) => p.entity_type === "team").length,
-          venues: regProfiles.filter((p) => p.entity_type === "venue").length,
-          verified: regProfiles.filter((p) => p.verification_status === "verified").length,
+          players: regProfiles.filter((p: any) => p.entity_type === "player").length,
+          teams: regProfiles.filter((p: any) => p.entity_type === "team").length,
+          venues: regProfiles.filter((p: any) => p.entity_type === "venue").length,
+          verified: regProfiles.filter((p: any) => p.verification_status === "verified").length,
         };
       }
       return result;

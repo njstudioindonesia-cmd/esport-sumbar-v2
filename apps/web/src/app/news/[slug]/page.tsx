@@ -15,6 +15,7 @@ import { RevealBlock } from "@/components/motion/EditorialMotion";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import { getActiveAdsByPlacement } from "@/lib/services/ads";
 import { getArticleBySlug, getLatestArticles } from "@/lib/services/news";
+import { safeAsync } from "@/lib/resilience/safe-async";
 
 export const instant = false;
 
@@ -66,8 +67,13 @@ export default async function NewsDetailPage({
   };
 
   const [dbRelated, basicAds] = await Promise.all([
-    getLatestArticles({ limit: 4 }),
-    getActiveAdsByPlacement(["news_detail_basic"]),
+    safeAsync(() => getLatestArticles({ limit: 4 }), [], "NewsDetail.related", 4500),
+    safeAsync(
+      () => getActiveAdsByPlacement(["news_detail_basic"]),
+      [],
+      "NewsDetail.ads",
+      4500
+    ),
   ]);
   const relatedArticles = dbRelated
     .filter((n) => n.slug !== article.slug)

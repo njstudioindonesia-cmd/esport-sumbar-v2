@@ -17,17 +17,20 @@ import { CampusProfileTemplate } from "./templates/CampusProfileTemplate";
 import { SchoolProfileTemplate } from "./templates/SchoolProfileTemplate";
 import { OrganizerProfileTemplate } from "./templates/OrganizerProfileTemplate";
 import type { TournamentSummary } from "@/lib/services/tournaments";
+import type { ProfileSocialSnapshot } from "@/types/social";
 import { DemoBanner } from "@/components/ui/DemoBanner";
 import { OwnerControlBar } from "./OwnerControlBar";
 
 interface EntityProfileDispatcherProps {
   profile: UnifiedProfileDetail;
   hostedTournaments?: TournamentSummary[];
+  initialSocial?: ProfileSocialSnapshot;
 }
 
 export function EntityProfileDispatcher({
   profile,
   hostedTournaments,
+  initialSocial,
 }: EntityProfileDispatcherProps) {
   const router = useRouter();
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
@@ -57,7 +60,12 @@ export function EntityProfileDispatcher({
   const renderTemplate = () => {
     switch (profile.entityType) {
       case "player":
-        return <PlayerProfileTemplate profile={effectiveProfile} />;
+        return (
+          <PlayerProfileTemplate
+            profile={effectiveProfile}
+            initialSocial={initialSocial}
+          />
+        );
       case "coach":
         return <CoachProfileTemplate profile={effectiveProfile} />;
       case "team":
