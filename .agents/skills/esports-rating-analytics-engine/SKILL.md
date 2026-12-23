@@ -7,6 +7,7 @@ description: Esports Analyst mathematical rating architecture for ESPORT SUMBAR 
 
 ## 1. Core Principles
 A serious regional competitive rating system MUST be:
+- **Rule 0 — Strict Match-Only Player OVR Purity**: Joining a team, joining a community, completing profile fields, or receiving an Admin Special Holographic Card MUST NEVER increase or alter a Player's OVR. Every unrated Player starts at pure baseline `OVR = 58 (Provisional, 0 match)` and `rarity_tier = rookie`. Player OVR moves ONLY from actual rated tournament/match performance. (Team OVR is derived from its roster players, NEVER the other way around.)
 - **Deterministic & Auditable**: Pure TypeScript functions in `packages/domain/src/rating/` producing identical outputs from immutable match & stat inputs, with every rating delta recorded in `rating_history`.
 - **Event-Performance Driven (Zero Unfair Single-Game Drop)**: Playing 1 match or losing a match NEVER drops a player's OVR, and another player's rating gap NEVER subtracts points from a player. Ratings adjust cleanly from actual event performance.
 - **Balanced Anti-Spike Progression**: Winning a match or event raises each pillar smoothly within strict per-match caps (`+0` to `+3` per pillar), preventing overnight inflation while rewarding consistent tournament execution.

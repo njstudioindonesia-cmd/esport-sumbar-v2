@@ -43,6 +43,10 @@ import {
   type SponsorTier,
 } from "@/app/actions/ads";
 import { getAdminCache, setAdminCache, invalidateAdminCache } from "@/lib/cache/client-cache";
+import {
+  formatIsoToJakartaInput,
+  formatIsoToJakartaDisplay,
+} from "@esport-sumbar/domain";
 
 const PLACEMENT_OPTIONS: Array<{
   value: string;
@@ -202,6 +206,13 @@ export default function AdminAdsInsightsPage() {
     isActive: true,
   });
 
+  const [nowTimestamp, setNowTimestamp] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const id = setInterval(() => setNowTimestamp(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, []);
+
   const notify = (type: "ok" | "err", text: string) => {
     setToast({ type, text });
     setTimeout(() => setToast(null), 4000);
@@ -280,8 +291,8 @@ export default function AdminAdsInsightsPage() {
       priority: ad.priority,
       targetDevice: ad.targetDevice,
       status: ad.status,
-      startAt: ad.startAt ? ad.startAt.slice(0, 16) : "",
-      endAt: ad.endAt ? ad.endAt.slice(0, 16) : "",
+      startAt: formatIsoToJakartaInput(ad.startAt),
+      endAt: formatIsoToJakartaInput(ad.endAt),
     });
     setAdModalOpen(true);
   };
@@ -1198,14 +1209,30 @@ export default function AdminAdsInsightsPage() {
                               </span>
                               <span
                                 className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase ${
-                                  ad.status === "published"
+                                  ad.status === "published" &&
+                                  ad.startAt &&
+                                  Date.parse(ad.startAt) > nowTimestamp
+                                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/35"
+                                    : ad.status === "published" &&
+                                      ad.endAt &&
+                                      Date.parse(ad.endAt) < nowTimestamp
+                                    ? "bg-white/10 text-[#9BA3C2]"
+                                    : ad.status === "published"
                                     ? "bg-[#2BB673]/20 text-[#2BB673]"
                                     : ad.status === "scheduled"
                                     ? "bg-[#D8A93A]/20 text-[#D8A93A]"
                                     : "bg-white/10 text-[#9BA3C2]"
                                 }`}
                               >
-                                {ad.status}
+                                {ad.status === "published" &&
+                                ad.startAt &&
+                                Date.parse(ad.startAt) > nowTimestamp
+                                  ? `TERJADWAL (${formatIsoToJakartaDisplay(ad.startAt)})`
+                                  : ad.status === "published" &&
+                                    ad.endAt &&
+                                    Date.parse(ad.endAt) < nowTimestamp
+                                  ? "BERAKHIR"
+                                  : ad.status}
                               </span>
                               <span className="px-2 py-0.5 rounded bg-[#1C1F29] text-[10px] font-mono text-[#A8ABB6]">
                                 {ad.placement}
@@ -1667,22 +1694,32 @@ export default function AdminAdsInsightsPage() {
                   />
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#A8ABB6]">Mulai Tayang</label>
+                  <label className="font-semibold text-[#A8ABB6]">
+                    Mulai Tayang (WIB)
+                  </label>
                   <input
                     type="datetime-local"
                     value={adForm.startAt}
                     onChange={(e) => setAdForm({ ...adForm, startAt: e.target.value })}
                     className="min-h-[40px] px-2.5 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
+                  <span className="text-[10px] text-[#8B8F9C]">
+                    Kosongkan untuk langsung tayang sekarang
+                  </span>
                 </div>
                 <div className="flex flex-col gap-1">
-                  <label className="font-semibold text-[#A8ABB6]">Selesai Tayang</label>
+                  <label className="font-semibold text-[#A8ABB6]">
+                    Selesai Tayang (WIB)
+                  </label>
                   <input
                     type="datetime-local"
                     value={adForm.endAt}
                     onChange={(e) => setAdForm({ ...adForm, endAt: e.target.value })}
                     className="min-h-[40px] px-2.5 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-white"
                   />
+                  <span className="text-[10px] text-[#8B8F9C]">
+                    Opsional (tanpa batas bila kosong)
+                  </span>
                 </div>
               </div>
 

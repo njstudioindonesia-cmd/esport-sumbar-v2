@@ -1,5 +1,6 @@
 import { createPublicServerClient } from "@/lib/supabase/server";
 import type { EntityType, RarityTier, VerificationStatus } from "@/lib/supabase/database.types";
+import { isValidSpecialCardType, type SpecialCardType } from "@esport-sumbar/domain";
 import { FLAGS } from "@/lib/config/flags";
 import {
   getPublicProfileRelations,
@@ -53,6 +54,9 @@ export interface UnifiedProfileDetail {
   verificationExpiresAt?: string | null;
   verifiedBadgeNo?: string | null;
   rarityTier: RarityTier;
+  specialCardType?: SpecialCardType | null;
+  specialCardLabel?: string | null;
+  specialCardGrantedAt?: string | null;
   completenessScore: number;
   isDemo: boolean;
   createdAt: string;
@@ -279,6 +283,11 @@ export async function getPublicProfileBySlug(
         verificationExpiresAt: profileRecord.verification_expires_at,
         verifiedBadgeNo: profileRecord.verified_badge_no,
         rarityTier: (profileRecord.rarity_tier as RarityTier) || "rookie",
+        specialCardType: isValidSpecialCardType((profileRecord as any).special_card_type)
+          ? ((profileRecord as any).special_card_type as SpecialCardType)
+          : null,
+        specialCardLabel: (profileRecord as any).special_card_label || null,
+        specialCardGrantedAt: (profileRecord as any).special_card_granted_at || null,
         completenessScore: profileRecord.completeness_score || 50,
         isDemo: profileRecord.is_demo ?? false,
         createdAt: profileRecord.created_at,
@@ -510,6 +519,11 @@ export async function getPublicProfilesList(
             verificationExpiresAt: p.verification_expires_at,
             verifiedBadgeNo: p.verified_badge_no,
             rarityTier: (p.rarity_tier as RarityTier) || "rookie",
+            specialCardType: isValidSpecialCardType((p as any).special_card_type)
+              ? ((p as any).special_card_type as SpecialCardType)
+              : null,
+            specialCardLabel: (p as any).special_card_label || null,
+            specialCardGrantedAt: (p as any).special_card_granted_at || null,
             completenessScore: p.completeness_score || 50,
             isDemo: p.is_demo ?? false,
             createdAt: p.created_at,
@@ -631,6 +645,11 @@ export async function getPublicProfileByAccountId(
       verificationExpiresAt: p.verification_expires_at,
       verifiedBadgeNo: p.verified_badge_no,
       rarityTier: (p.rarity_tier as RarityTier) || "rookie",
+      specialCardType: isValidSpecialCardType((p as any).special_card_type)
+        ? ((p as any).special_card_type as SpecialCardType)
+        : null,
+      specialCardLabel: (p as any).special_card_label || null,
+      specialCardGrantedAt: (p as any).special_card_granted_at || null,
       completenessScore: p.completeness_score || 50,
       isDemo: p.is_demo ?? false,
       createdAt: p.created_at,

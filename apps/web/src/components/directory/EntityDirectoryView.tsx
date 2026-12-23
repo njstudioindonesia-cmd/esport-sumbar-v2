@@ -6,6 +6,7 @@ import { Search, X, RotateCcw, UserPlus, ArrowRight } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { EsportCard } from "@/components/card/EsportCard";
+import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import { REGIONS_DETAIL } from "@/data/regions";
@@ -306,6 +307,15 @@ export function EntityDirectoryView({
                 </div>
               </RevealBlock>
             )}
+
+            {/* Basic Directory Footer Ad Slot (Active ad or non-clickable SPACE AVAILABLE) */}
+            <div className="mt-14 pt-8 border-t border-white/10">
+              <AdBannerSlot
+                tier="basic"
+                placementSlot="directory_basic_inline"
+                tone="dark"
+              />
+            </div>
           </div>
         </section>
       </main>

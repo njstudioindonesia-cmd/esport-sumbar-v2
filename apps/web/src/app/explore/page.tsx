@@ -12,18 +12,17 @@ export default async function ExplorePage() {
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans overflow-x-clip selection:bg-[#D91147]/30 selection:text-white">
       <Navbar />
       <main className="flex-1 w-full pb-16 lg:pb-0">
-        {standardAds.length > 0 && (
-          <div className="w-full bg-[#0B0C10] border-b border-white/10">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
-              <AdBannerSlot
-                ads={standardAds}
-                tier="standard"
-                placementSlot="explore_standard_mid"
-                tone="dark"
-              />
-            </div>
+        <div className="w-full bg-[#0B0C10] border-b border-white/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
+            <AdBannerSlot
+              ads={standardAds}
+              tier="standard"
+              placementSlot="explore_standard_mid"
+              fallbackPlacements={["explore"]}
+              tone="dark"
+            />
           </div>
-        )}
+        </div>
         <Suspense
           fallback={
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center text-sm font-mono text-[#A8ABB6]">

@@ -31,6 +31,7 @@ import { ConnectEntityButton } from "@/components/ecosystem/ConnectEntityButton"
 import { SharedProfileActions, VerificationStatusBadge } from "./templates/SharedProfileHeader";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 
 export interface ProfileHeroMetric {
   label: string;
@@ -410,6 +411,16 @@ export function ProfileViewLayout({
           )}
 
           <RevealBlock>{children}</RevealBlock>
+
+          {/* Basic Footer Ad Slot (Active ad or non-clickable SPACE AVAILABLE) */}
+          <div className="mt-12 pt-8 border-t border-[#111216]/12">
+            <AdBannerSlot
+              tier="basic"
+              placementSlot="profile_basic_footer"
+              fallbackPlacements={["profile_sidebar"]}
+              tone="light"
+            />
+          </div>
         </div>
       </section>
     </div>

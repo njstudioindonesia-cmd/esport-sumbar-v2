@@ -516,19 +516,18 @@ export function HomePageClient({
         {/* ================================================================ */}
         <SponsorLogoStrip sponsors={sponsors} />
 
-        {/* PREMIUM PRIME AD SLOT (Collapses cleanly to 0px when no published ad) */}
-        {premiumAds.length > 0 && (
-          <div className="bg-[#0B0C10] border-b border-white/10">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
-              <AdBannerSlot
-                ads={premiumAds}
-                tier="premium"
-                placementSlot="home_premium_prime"
-                tone="dark"
-              />
-            </div>
+        {/* PREMIUM PRIME AD SLOT (Shows active ad or non-clickable SPACE AVAILABLE) */}
+        <div className="bg-[#0B0C10] border-b border-white/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5">
+            <AdBannerSlot
+              ads={premiumAds}
+              tier="premium"
+              placementSlot="home_premium_prime"
+              fallbackPlacements={["home_top"]}
+              tone="dark"
+            />
           </div>
-        )}
+        </div>
 
         {/* ================================================================ */}
         {/* BAND 2: WARM EDITORIAL STONE (#F3F0E8)                           */}
@@ -962,19 +961,18 @@ export function HomePageClient({
           </div>
         </section>
 
-        {/* STANDARD MID-PAGE AD SLOT (Collapses cleanly when empty) */}
-        {standardAds.length > 0 && (
-          <div className="bg-[#0B0C10] border-b border-white/10">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-              <AdBannerSlot
-                ads={standardAds}
-                tier="standard"
-                placementSlot="home_standard_mid"
-                tone="dark"
-              />
-            </div>
+        {/* STANDARD MID-PAGE AD SLOT (Shows active ad or non-clickable SPACE AVAILABLE) */}
+        <div className="bg-[#0B0C10] border-b border-white/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <AdBannerSlot
+              ads={standardAds}
+              tier="standard"
+              placementSlot="home_standard_mid"
+              fallbackPlacements={["home_middle"]}
+              tone="dark"
+            />
           </div>
-        )}
+        </div>
 
         {/* ================================================================ */}
         {/* BAND 4: ARENA OBSIDIAN (#0B0C10): ETALASE KARTU MARAWA MONOLITH */}

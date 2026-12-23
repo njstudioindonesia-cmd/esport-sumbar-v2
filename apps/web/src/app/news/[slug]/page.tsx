@@ -185,16 +185,14 @@ export default async function NewsDetailPage({
               </div>
             </article>
 
-            {basicAds.length > 0 && (
-              <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
-                <AdBannerSlot
-                  ads={basicAds}
-                  tier="basic"
-                  placementSlot="news_detail_basic"
-                  tone="light"
-                />
-              </div>
-            )}
+            <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 mt-10">
+              <AdBannerSlot
+                ads={basicAds}
+                tier="basic"
+                placementSlot="news_detail_basic"
+                tone="light"
+              />
+            </div>
           </RevealBlock>
         </section>
 

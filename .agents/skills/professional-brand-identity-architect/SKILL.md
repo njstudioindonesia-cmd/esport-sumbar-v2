@@ -50,7 +50,10 @@ All 4 tiers use rich dark-architectural metallic chassis with unmistakably disti
 - **Elite (`77-87` + Verified Gold):** Deep Anodized Obsidian-Gold chassis (`#191409` -> `#0B0904`) + **24K Championship Gold Bevel** (`#F6D776` / `#C49222`) + subtle **Songket Minang diamond micro-emboss** in the upper corner, luminous gold OVR & crisp white stats.
 - **Legend (`88-99` + Verified + >=15 matches):** Forged Carbon Black chassis (`#110C12` -> `#070609`) + **Sculpted Bagonjong Gold Crown Crest** + **Marawa Prismatic Crimson-Gold Bevel** (`#D91147` -> `#F6D776`) + diagonal forged-carbon weave texture.
 
-## 4. Brand Audit Checklist Before Shipping Any Visual Asset
+## 4. Five Exclusive Admin-Granted Holographic Prestige Editions (V10)
+In addition to the 4 competitive standard tiers, Platform Admins exclusively grant 5 prestige holographic editions (strict hierarchy: `#1 Black Card` > `#2 Legends` > `#3 Pro` > `#4 Official` > `#5 Gold Esport Sumbar`). Each edition uses its own distinct architectural silhouette, GPU-composited holographic foil sheen, and optional Admin prestige label while keeping the player's pure match OVR completely untouched. See `holographic-prestige-card-and-admin-publishing-architect` for full geometry & governance specs.
+
+## 5. Brand Audit Checklist Before Shipping Any Visual Asset
 - [ ] Does the card look 100% original to ESPORT SUMBAR and NOT like an EA FC clone?
 - [ ] Is the card silhouette 100% identical across all 8 entities and across Front & Back?
 - [ ] Is every number, label, serial, button, and QR code 100% inside the safe zone with ZERO clipping at `sm`, `md`, `lg`, and mobile widths?

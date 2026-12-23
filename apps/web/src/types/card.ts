@@ -1,3 +1,7 @@
+import type { SpecialCardType } from "@esport-sumbar/domain";
+
+export type { SpecialCardType };
+
 export type CardEntityType =
   | "player"
   | "coach"
@@ -160,6 +164,14 @@ export interface UnifiedCardData {
     isProvisional?: boolean;
     subStats?: Record<string, number>;
   };
+
+  // Exclusive Admin-Granted Holographic Prestige Edition (V10)
+  // Visual prestige skin + optional admin label; NEVER modifies numeric match OVR.
+  specialCard?: {
+    type: SpecialCardType;
+    label?: string | null;
+    grantedAt?: string | null;
+  };
 }
 
 export interface CardVariantItem {
@@ -168,6 +180,7 @@ export interface CardVariantItem {
   type: CardEntityType;
   rarity: CardRarity;
   verification: CardVerification;
+  specialCardType?: SpecialCardType | null;
   tagline?: string;
   data: UnifiedCardData;
 }

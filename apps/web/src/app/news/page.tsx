@@ -329,28 +329,38 @@ export default function NewsIndexPage() {
             {/* State 2: Clean Empty Database */}
             {!isLoading && articles.length === 0 && (
               <RevealBlock>
-                <div className="py-16 border-y border-[#111216]/14 flex flex-col md:flex-row md:items-center justify-between gap-8">
-                  <div className="max-w-xl">
-                    <span className="font-mono text-xs uppercase tracking-widest text-[#8A6208] font-bold block mb-2">
-                      Portal Publikasi Warta ESPORT SUMBAR
-                    </span>
-                    <h2 className="font-heading text-3xl sm:text-4xl font-black uppercase text-[#111216] tracking-tight">
-                      Belum Ada Warta Diterbitkan
-                    </h2>
-                    <p className="text-sm sm:text-base text-[#4E5260] mt-3 leading-relaxed">
-                      Seluruh siaran pers, laporan turnamen daerah, dan agenda ekosistem sedang
-                      dipersiapkan dan dikurasi oleh tim redaksi ESPORT SUMBAR.
-                    </p>
+                <div className="flex flex-col gap-10">
+                  <div className="py-16 border-y border-[#111216]/14 flex flex-col md:flex-row md:items-center justify-between gap-8">
+                    <div className="max-w-xl">
+                      <span className="font-mono text-xs uppercase tracking-widest text-[#8A6208] font-bold block mb-2">
+                        Portal Publikasi Warta ESPORT SUMBAR
+                      </span>
+                      <h2 className="font-heading text-3xl sm:text-4xl font-black uppercase text-[#111216] tracking-tight">
+                        Belum Ada Warta Diterbitkan
+                      </h2>
+                      <p className="text-sm sm:text-base text-[#4E5260] mt-3 leading-relaxed">
+                        Seluruh siaran pers, laporan turnamen daerah, dan agenda ekosistem sedang
+                        dipersiapkan dan dikurasi oleh tim redaksi ESPORT SUMBAR.
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                      <Link href="/explore" className="btn-v5-primary text-xs uppercase tracking-wider">
+                        <span>Jelajahi Ekosistem</span>
+                        <ArrowRight className="w-4 h-4" />
+                      </Link>
+                      <Link href="/" className="btn-v5-outline-light text-xs uppercase tracking-wider">
+                        Kembali ke Beranda
+                      </Link>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-3 shrink-0">
-                    <Link href="/explore" className="btn-v5-primary text-xs uppercase tracking-wider">
-                      <span>Jelajahi Ekosistem</span>
-                      <ArrowRight className="w-4 h-4" />
-                    </Link>
-                    <Link href="/" className="btn-v5-outline-light text-xs uppercase tracking-wider">
-                      Kembali ke Beranda
-                    </Link>
-                  </div>
+
+                  <AdBannerSlot
+                    ads={newsAds}
+                    tier="standard"
+                    placementSlot="news_standard_mid"
+                    fallbackPlacements={["news"]}
+                    tone="light"
+                  />
                 </div>
               </RevealBlock>
             )}
@@ -467,15 +477,14 @@ export default function NewsIndexPage() {
                   </article>
                 </RevealBlock>
 
-                {/* Standard Mid-Page Ad Slot (Collapses cleanly when empty) */}
-                {newsAds.length > 0 && (
-                  <AdBannerSlot
-                    ads={newsAds}
-                    tier="standard"
-                    placementSlot="news_standard_mid"
-                    tone="light"
-                  />
-                )}
+                {/* Standard Mid-Page Ad Slot (Active ad or SPACE AVAILABLE) */}
+                <AdBannerSlot
+                  ads={newsAds}
+                  tier="standard"
+                  placementSlot="news_standard_mid"
+                  fallbackPlacements={["news"]}
+                  tone="light"
+                />
 
                 {/* Crisp Borderless Hairline Headline Index for Remaining Stories */}
                 {listItems.length > 0 && (

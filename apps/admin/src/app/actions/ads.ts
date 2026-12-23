@@ -2,6 +2,7 @@
 
 import crypto from "crypto";
 import { revalidatePath } from "next/cache";
+import { parseJakartaDateTimeToIso } from "@esport-sumbar/domain";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 import { checkProhibitedTerms } from "@esport-sumbar/contracts";
@@ -637,9 +638,15 @@ export async function saveAdCampaignAdminAction(
         ? input.targetDevice
         : "all";
 
-    const startAt = input.startAt ? new Date(input.startAt).toISOString() : null;
-    const endAt = input.endAt ? new Date(input.endAt).toISOString() : null;
+    const startAt = parseJakartaDateTimeToIso(input.startAt);
+    const endAt = parseJakartaDateTimeToIso(input.endAt);
 
+    if (input.startAt && input.startAt.trim() && !startAt) {
+      return { success: false, error: "Format waktu mulai tayang (WIB) tidak valid." };
+    }
+    if (input.endAt && input.endAt.trim() && !endAt) {
+      return { success: false, error: "Format waktu selesai tayang (WIB) tidak valid." };
+    }
     if (startAt && endAt && new Date(endAt) <= new Date(startAt)) {
       return { success: false, error: "Tanggal selesai tayang harus setelah tanggal mulai." };
     }

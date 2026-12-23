@@ -1,5 +1,11 @@
 import { OFFICIAL_GAMES } from "@/data/games";
-import { resolveCardRarityFromOvr } from "@esport-sumbar/domain";
+import {
+  ESBR_CONSTANTS,
+  isValidSpecialCardType,
+  resolveCardRarityFromOvr,
+  sanitizeSpecialCardLabel,
+  type SpecialCardType,
+} from "@esport-sumbar/domain";
 import {
   type UnifiedCardData,
   type CardVariantItem,
@@ -191,44 +197,74 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
       }))
     : undefined;
 
-  // 5. Resolusi Rating ESBR (live dari profile_ratings atau baseline terukur)
+  // 5. Resolusi Rating ESBR murni dari profile_ratings (Aturan Kemurnian Rating V10:
+  // OVR tidak pernah dinaikkan hanya karena rarity_tier, gabung tim, komunitas, atau verifikasi)
   const rawRating = profile.rating;
-  const fallbackOvr =
-    profile.rarityTier === "legend"
-      ? 90
-      : profile.rarityTier === "elite"
-      ? 82
-      : profile.rarityTier === "contender"
-      ? 71
-      : 58;
+  const baselineOvr = ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR; // 58
+  const rawMatchesPlayed = rawRating
+    ? Number(rawRating.matchesPlayed ?? rawRating.matches_played) || 0
+    : 0;
+  const isZeroMatchPlayer = entityType === "player" && rawMatchesPlayed === 0;
 
-  const mappedRating = rawRating
+  const mappedRating =
+    rawRating && !isZeroMatchPlayer
+      ? {
+          ovr: Number(rawRating.ovr) || baselineOvr,
+          esbrPoints:
+            Number(rawRating.esbrPoints ?? rawRating.esbr_points) ||
+            ESBR_CONSTANTS.INITIAL_POINTS,
+          peakOvr:
+            Number(rawRating.peakOvr ?? rawRating.peak_ovr) ||
+            Number(rawRating.ovr) ||
+            baselineOvr,
+          matchesPlayed: rawMatchesPlayed,
+          wins: Number(rawRating.wins) || 0,
+          losses: Number(rawRating.losses) || 0,
+          draws: Number(rawRating.draws) || 0,
+          mvpCount: Number(rawRating.mvpCount ?? rawRating.mvp_count) || 0,
+          podiumCount: Number(rawRating.podiumCount ?? rawRating.podium_count) || 0,
+          isProvisional: Boolean(rawRating.isProvisional ?? rawRating.is_provisional),
+          subStats: rawRating.subStats || rawRating.sub_stats_jsonb || undefined,
+        }
+      : {
+          ovr: baselineOvr,
+          esbrPoints: ESBR_CONSTANTS.INITIAL_POINTS,
+          peakOvr: baselineOvr,
+          matchesPlayed: 0,
+          wins: 0,
+          losses: 0,
+          draws: 0,
+          mvpCount: 0,
+          podiumCount: 0,
+          isProvisional: true,
+          subStats: undefined,
+        };
+
+  // 6. Resolusi Kartu Khusus Hologram (Hanya bisa diberikan oleh Admin Platform)
+  const rawSpecialType =
+    profile.specialCardType ??
+    profile.special_card_type ??
+    profile.specialCard?.type ??
+    null;
+  const validSpecialType: SpecialCardType | null = isValidSpecialCardType(rawSpecialType)
+    ? rawSpecialType
+    : null;
+  const specialCard = validSpecialType
     ? {
-        ovr: Number(rawRating.ovr) || fallbackOvr,
-        esbrPoints: Number(rawRating.esbrPoints ?? rawRating.esbr_points) || 1200,
-        peakOvr: Number(rawRating.peakOvr ?? rawRating.peak_ovr) || Number(rawRating.ovr) || fallbackOvr,
-        matchesPlayed: Number(rawRating.matchesPlayed ?? rawRating.matches_played) || 0,
-        wins: Number(rawRating.wins) || 0,
-        losses: Number(rawRating.losses) || 0,
-        draws: Number(rawRating.draws) || 0,
-        mvpCount: Number(rawRating.mvpCount ?? rawRating.mvp_count) || 0,
-        podiumCount: Number(rawRating.podiumCount ?? rawRating.podium_count) || 0,
-        isProvisional: Boolean(rawRating.isProvisional ?? rawRating.is_provisional),
-        subStats: rawRating.subStats || rawRating.sub_stats_jsonb || undefined,
+        type: validSpecialType,
+        label: sanitizeSpecialCardLabel(
+          profile.specialCardLabel ??
+            profile.special_card_label ??
+            profile.specialCard?.label ??
+            null
+        ),
+        grantedAt:
+          profile.specialCardGrantedAt ??
+          profile.special_card_granted_at ??
+          profile.specialCard?.grantedAt ??
+          null,
       }
-    : {
-        ovr: fallbackOvr,
-        esbrPoints: 1200,
-        peakOvr: fallbackOvr,
-        matchesPlayed: 0,
-        wins: 0,
-        losses: 0,
-        draws: 0,
-        mvpCount: 0,
-        podiumCount: 0,
-        isProvisional: true,
-        subStats: undefined,
-      };
+    : undefined;
 
   return {
     slug: profile.slug,
@@ -331,6 +367,7 @@ export function mapProfileToUnifiedCardData(profile: any): UnifiedCardData {
         : undefined,
 
     rating: mappedRating,
+    specialCard,
   };
 }
 
@@ -340,13 +377,25 @@ export function mapProfileToCardVariantItem(profile: any): CardVariantItem {
   const verification = mapVerificationToCard(rawVerificationStatus);
   const data = mapProfileToUnifiedCardData(profile);
 
-  // Sync rarity tier from live rating when available (respecting A3 Verified Gold Gate)
+  // Sync rarity tier from live rating when available; enforce rookie for 0-match players
+  const matchesPlayed = Number(
+    profile.rating?.matchesPlayed ?? profile.rating?.matches_played ?? 0
+  );
   let rarity = (profile.rarityTier || profile.rarity_tier || "rookie") as CardRarity;
-  if (profile.rating && (profile.rating.matchesPlayed ?? 0) > 0) {
+  if (entityType === "player") {
+    rarity =
+      matchesPlayed > 0 && profile.rating
+        ? resolveCardRarityFromOvr(
+            profile.rating.ovr,
+            rawVerificationStatus,
+            matchesPlayed
+          )
+        : "rookie";
+  } else if (profile.rating && matchesPlayed > 0) {
     rarity = resolveCardRarityFromOvr(
       profile.rating.ovr,
       rawVerificationStatus,
-      profile.rating.matchesPlayed
+      matchesPlayed
     );
   }
 
@@ -356,6 +405,7 @@ export function mapProfileToCardVariantItem(profile: any): CardVariantItem {
     type: entityType,
     rarity,
     verification,
+    specialCardType: data.specialCard?.type ?? null,
     data,
   };
 }

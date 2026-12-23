@@ -1238,17 +1238,15 @@ export async function getLiveRatingLeaderboard(options?: {
 
     const combined: LeaderboardEntry[] = profiles.map((p: any) => {
       const r = ratingMap.get(p.id);
-      const fallbackOvr =
-        p.rarity_tier === "legend"
-          ? 90
-          : p.rarity_tier === "elite"
-          ? 82
-          : p.rarity_tier === "contender"
-          ? 71
-          : 58;
-
-      const ovr = Number(r?.ovr) || fallbackOvr;
-      const esbrPoints = Number(r?.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS;
+      const matchesPlayed = Number(r?.matches_played) || 0;
+      // Aturan Kemurnian Rating V10: Player tanpa pertandingan rated selalu baseline OVR 58 (Provisional), tidak pernah ditarik dari rarity_tier.
+      const isZeroMatchPlayer = p.entity_type === "player" && matchesPlayed === 0;
+      const ovr = isZeroMatchPlayer
+        ? ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR
+        : Number(r?.ovr) || ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR;
+      const esbrPoints = isZeroMatchPlayer
+        ? ESBR_CONSTANTS.INITIAL_POINTS
+        : Number(r?.esbr_points) || ESBR_CONSTANTS.INITIAL_POINTS;
       const rels = relationsMap.get(p.id) || [];
       const activeTeam = rels.find(
         (rel: any) =>
@@ -1277,12 +1275,12 @@ export async function getLiveRatingLeaderboard(options?: {
         regionName: p.region_name || "Sumatera Barat",
         regionCode: p.region_code || "SB",
         gameName: p.main_game_name || "Esport",
-        rarityTier: p.rarity_tier || "rookie",
+        rarityTier: isZeroMatchPlayer ? "rookie" : p.rarity_tier || "rookie",
         verificationStatus: p.verification_status || "unverified",
         ovr,
         esbrPoints,
-        peakOvr: Number(r?.peak_ovr) || ovr,
-        matchesPlayed: Number(r?.matches_played) || 0,
+        peakOvr: isZeroMatchPlayer ? ovr : Number(r?.peak_ovr) || ovr,
+        matchesPlayed,
         wins: Number(r?.wins) || 0,
         losses: Number(r?.losses) || 0,
         mvpCount: Number(r?.mvp_count) || 0,

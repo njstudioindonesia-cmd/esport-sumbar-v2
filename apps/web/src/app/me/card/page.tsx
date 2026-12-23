@@ -108,6 +108,9 @@ export default async function MyCardPage({
   const mergedProfileForCard = detail
     ? {
         ...detail,
+        specialCardType: detail.specialCardType ?? active.specialCardType,
+        specialCardLabel: detail.specialCardLabel ?? active.specialCardLabel,
+        specialCardGrantedAt: detail.specialCardGrantedAt ?? active.specialCardGrantedAt,
         relations:
           detail.relations && detail.relations.length > 0
             ? detail.relations

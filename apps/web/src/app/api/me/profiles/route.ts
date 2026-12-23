@@ -17,18 +17,26 @@ export async function GET() {
     const managed = await getManagedProfilesForAccount(authData.user.id);
     const admin = createAdminClient();
 
-    let regionMap = new Map<string, { name: string; code: string }>();
-    let gameMap = new Map<string, { name: string; short_name: string }>();
-    let extraProfileMap = new Map<string, { role_name: string | null; attributes: Record<string, any>; is_demo: boolean; created_at: string }>();
+    const regionMap = new Map<string, { name: string; code: string }>();
+    const gameMap = new Map<string, { name: string; short_name: string }>();
+    const extraProfileMap = new Map<string, { role_name: string | null; attributes: Record<string, any>; is_demo: boolean; created_at: string }>();
+    const ratingMap = new Map<string, any>();
 
     if (managed.length > 0) {
       const ids = managed.map((m) => m.id);
-      const { data: fullRows } = await admin
-        .from("profiles")
-        .select("id, role_name, attributes, is_demo, created_at, regions(name, code), games(name, short_name)")
-        .in("id", ids);
+      const [fullRes, ratingsRes] = await Promise.all([
+        admin
+          .from("profiles")
+          .select("id, role_name, attributes, is_demo, created_at, regions(name, code), games(name, short_name)")
+          .in("id", ids),
+        (admin as any)
+          .from("profile_ratings")
+          .select("*")
+          .in("profile_id", ids)
+          .then((res: any) => res, () => ({ data: [] })),
+      ]);
 
-      (fullRows || []).forEach((r: any) => {
+      (fullRes.data || []).forEach((r: any) => {
         if (r.regions) regionMap.set(r.id, r.regions);
         if (r.games) gameMap.set(r.id, r.games);
         extraProfileMap.set(r.id, {
@@ -36,6 +44,22 @@ export async function GET() {
           attributes: r.attributes || {},
           is_demo: Boolean(r.is_demo),
           created_at: r.created_at,
+        });
+      });
+
+      (ratingsRes?.data || []).forEach((row: any) => {
+        ratingMap.set(row.profile_id, {
+          ovr: Number(row.ovr) || 58,
+          esbrPoints: Number(row.esbr_points) || 1200,
+          peakOvr: Number(row.peak_ovr) || Number(row.ovr) || 58,
+          matchesPlayed: Number(row.matches_played) || 0,
+          wins: Number(row.wins) || 0,
+          losses: Number(row.losses) || 0,
+          draws: Number(row.draws) || 0,
+          mvpCount: Number(row.mvp_count) || 0,
+          podiumCount: Number(row.podium_count) || 0,
+          isProvisional: Boolean(row.is_provisional),
+          subStats: (row.sub_stats_jsonb as Record<string, number>) || {},
         });
       });
     }
@@ -62,6 +86,10 @@ export async function GET() {
         approvedAt: m.approvedAt,
         approvalNotes: m.approvalNotes,
         rarityTier: m.rarityTier,
+        specialCardType: m.specialCardType,
+        specialCardLabel: m.specialCardLabel,
+        specialCardGrantedAt: m.specialCardGrantedAt,
+        rating: ratingMap.get(m.id),
         completenessScore: m.completenessScore,
         attributes: extra?.attributes || {},
         isDemo: extra?.is_demo || false,

@@ -558,8 +558,13 @@ export async function respondRelationAction(
       }
     };
 
-    if (src?.id) await upgradeRaritySafely(src.id, src.completeness_score, src.rarity_tier);
-    if (tgt?.id) await upgradeRaritySafely(tgt.id, tgt.completeness_score, tgt.rarity_tier);
+    // Aturan Kemurnian Rating V10: Rarity & OVR Player murni dari pertandingan ber-rating, BUKAN dari gabung tim/komunitas.
+    if (src?.id && src?.entity_type !== "player") {
+      await upgradeRaritySafely(src.id, src.completeness_score, src.rarity_tier);
+    }
+    if (tgt?.id && tgt?.entity_type !== "player") {
+      await upgradeRaritySafely(tgt.id, tgt.completeness_score, tgt.rarity_tier);
+    }
 
     // Sinkronisasi Rating Tim & Pelatih otomatis saat roster berubah
     if (src?.entity_type === "team" && src?.id) {

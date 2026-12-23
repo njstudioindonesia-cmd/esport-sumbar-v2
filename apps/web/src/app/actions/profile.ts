@@ -430,11 +430,15 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       rawMeta
     );
 
-    const rarityTier: RarityTier = calculateRarityTier({
-      completenessScore: completeness,
-      confirmedRelationsCount: 0,
-      validatedAchievementsCount: 0,
-    });
+    // Aturan Kemurnian Rating V10: Player baru selalu mulai dari rookie (OVR 58 Provisional) sampai bertanding di event rated.
+    const rarityTier: RarityTier =
+      input.entityType === "player"
+        ? "rookie"
+        : calculateRarityTier({
+            completenessScore: completeness,
+            confirmedRelationsCount: 0,
+            validatedAchievementsCount: 0,
+          });
 
     // 5. Sanitasi atribut publik (H-09: Keluarkan seluruh PII sebelum simpan ke profiles)
     const publicAttributes = stripSensitiveAttributes(rawMeta);

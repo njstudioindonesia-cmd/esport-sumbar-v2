@@ -1,5 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import type { EntityType } from "@/lib/supabase/database.types";
+import { isValidSpecialCardType, type SpecialCardType } from "@esport-sumbar/domain";
 
 export const PERSONAL_ENTITY_TYPES: readonly EntityType[] = ["player", "coach"];
 export const ORGANIZATION_ENTITY_TYPES: readonly EntityType[] = [
@@ -25,6 +26,9 @@ export interface ManagedProfileSummary {
   mainGameId: string | null;
   regionId: string;
   rarityTier: string;
+  specialCardType: SpecialCardType | null;
+  specialCardLabel: string | null;
+  specialCardGrantedAt: string | null;
   completenessScore: number;
   verificationStatus: string;
   approvalStatus: ProfileApprovalStatus;
@@ -53,6 +57,13 @@ function mapProfileRow(row: any, managerRole: "owner" | "manager"): ManagedProfi
     mainGameId: row.main_game_id || null,
     regionId: row.region_id || "reg-pdg",
     rarityTier: row.rarity_tier || "rookie",
+    specialCardType: isValidSpecialCardType(row.special_card_type)
+      ? (row.special_card_type as SpecialCardType)
+      : null,
+    specialCardLabel: row.special_card_label ? String(row.special_card_label) : null,
+    specialCardGrantedAt: row.special_card_granted_at
+      ? String(row.special_card_granted_at)
+      : null,
     completenessScore: row.completeness_score || 50,
     verificationStatus: row.verification_status || "unverified",
     approvalStatus: normalizeApprovalStatus(row.approval_status),
@@ -75,29 +86,36 @@ export async function getManagedProfilesForAccount(
   const admin = createAdminClient();
   const byId = new Map<string, ManagedProfileSummary>();
 
-  // 1. Profil yang dimiliki langsung oleh account_id (termasuk approval_status terbaru)
-  const ownedPrimary = await (admin as any)
+  // 1. Profil yang dimiliki langsung oleh account_id (termasuk approval_status & special_card_* V10 dengan fallback aman)
+  const ownedV10 = await (admin as any)
     .from("profiles")
     .select(
-      "id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status, approval_status, approved_at, approval_notes, created_at"
+      "id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, special_card_type, special_card_label, special_card_granted_at, completeness_score, verification_status, approval_status, approved_at, approval_notes, created_at"
     )
     .eq("account_id", accountId)
     .order("created_at", { ascending: true });
 
-  let ownedRows: any[] = ownedPrimary.data || [];
-  if (
-    ownedPrimary.error &&
-    (ownedPrimary.error.code === "42703" ||
-      String(ownedPrimary.error.message || "").toLowerCase().includes("approval_status"))
-  ) {
-    const ownedFallback = await admin
+  let ownedRows: any[] = ownedV10.data || [];
+  if (ownedV10.error && ownedV10.error.code === "42703") {
+    const ownedV6 = await (admin as any)
       .from("profiles")
       .select(
-        "id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status, created_at"
+        "id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status, approval_status, approved_at, approval_notes, created_at"
       )
       .eq("account_id", accountId)
       .order("created_at", { ascending: true });
-    ownedRows = ownedFallback.data || [];
+    if (ownedV6.error && ownedV6.error.code === "42703") {
+      const ownedFallback = await admin
+        .from("profiles")
+        .select(
+          "id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status, created_at"
+        )
+        .eq("account_id", accountId)
+        .order("created_at", { ascending: true });
+      ownedRows = ownedFallback.data || [];
+    } else {
+      ownedRows = ownedV6.data || [];
+    }
   }
 
   ownedRows.forEach((row: any) => {

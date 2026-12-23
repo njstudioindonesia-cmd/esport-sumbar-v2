@@ -25,6 +25,7 @@ import {
   ExternalLink,
   ArrowUpRight,
   Command,
+  Sparkles,
 } from "lucide-react";
 import { adminSignOutAction } from "@/app/actions/auth";
 import { getAdminNavBadgesAction, type AdminNavBadges } from "@/app/actions/dashboard";
@@ -70,8 +71,8 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
       },
       {
         href: "/tournaments",
-        label: "Turnamen & Rating",
-        shortDesc: "Pengesahan bobot ESBR Tier 1/2",
+        label: "Turnamen & Event",
+        shortDesc: "Buat & publish event resmi + rating ESBR",
         icon: Trophy,
       },
       {
@@ -91,6 +92,12 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
         label: "Pengguna",
         shortDesc: "Direktori akun & profil 8 entitas",
         icon: Users,
+      },
+      {
+        href: "/cards",
+        label: "Kartu Khusus",
+        shortDesc: "Pemberian 5 kartu hologram eksklusif",
+        icon: Sparkles,
       },
       {
         href: "/achievements",

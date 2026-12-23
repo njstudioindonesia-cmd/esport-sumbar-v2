@@ -406,6 +406,27 @@
   animation-play-state: paused;
 }
 
+/* 60fps GPU-Composited Holographic Foil Drift for Exclusive Admin-Granted Special Cards */
+@keyframes esb-holo-sweep {
+  0% {
+    transform: translate3d(-32%, -18%, 0) rotate(18deg);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(28%, 14%, 0) rotate(18deg);
+    opacity: 0.72;
+  }
+  100% {
+    transform: translate3d(-32%, -18%, 0) rotate(18deg);
+    opacity: 0.42;
+  }
+}
+
+.esb-holo-beam {
+  animation: esb-holo-sweep 6.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 /* Scrollbar Clean Utility */
 .scrollbar-none {
   -ms-overflow-style: none;
@@ -421,7 +442,8 @@
     scroll-behavior: auto;
   }
 
-  .animate-marawa-marquee {
+  .animate-marawa-marquee,
+  .esb-holo-beam {
     animation: none !important;
     transform: none !important;
   }

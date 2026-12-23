@@ -265,9 +265,10 @@ export async function transitionVerificationAction(
 
     let targetRegionId: string | null = null;
     let currentRarity: string | null = null;
+    let targetEntityType: string | null = null;
     const { data: profData } = await adminDb
       .from("profiles")
-      .select("id, account_id, region_id, verification_status, rarity_tier")
+      .select("id, account_id, entity_type, region_id, verification_status, rarity_tier")
       .eq("id", targetProfileId)
       .maybeSingle();
 
@@ -275,6 +276,7 @@ export async function transitionVerificationAction(
       targetAccountId = profData.account_id;
       targetRegionId = profData.region_id;
       currentRarity = profData.rarity_tier;
+      targetEntityType = profData.entity_type;
     }
 
     // 2. Integritas Admin (Bagian 11.2): Admin dilarang memverifikasi atau mengubah status akun miliknya sendiri
@@ -302,11 +304,14 @@ export async function transitionVerificationAction(
     if (input.newStatus === "verified") {
       profileUpdates.verified_at = now;
       profileUpdates.verified_badge_no = generatedBadgeNo;
-      profileUpdates.rarity_tier = await computeVerifiedRarityTier(
-        adminDb,
-        targetProfileId,
-        currentRarity
-      );
+      // Aturan Kemurnian Rating V10: Verifikasi player tidak boleh menaikkan rarity/OVR tanpa pertandingan ber-rating.
+      if (targetEntityType !== "player") {
+        profileUpdates.rarity_tier = await computeVerifiedRarityTier(
+          adminDb,
+          targetProfileId,
+          currentRarity
+        );
+      }
     } else {
       profileUpdates.verified_at = null;
       profileUpdates.verified_badge_no = null;

@@ -29,13 +29,22 @@ export async function GET(request: NextRequest) {
       .slice(0, 6);
 
     if (placements.length === 0) {
-      return NextResponse.json({ ads: [] });
+      return NextResponse.json(
+        { ads: [] },
+        { headers: { "Cache-Control": "no-store, max-age=0" } }
+      );
     }
 
     const ads = await getActiveAdsByPlacement(placements);
-    return NextResponse.json({ ads });
+    return NextResponse.json(
+      { ads },
+      { headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   } catch (err) {
     console.error("API /api/ads error:", err);
-    return NextResponse.json({ ads: [] }, { status: 200 });
+    return NextResponse.json(
+      { ads: [] },
+      { status: 200, headers: { "Cache-Control": "no-store, max-age=0" } }
+    );
   }
 }

@@ -41,3 +41,8 @@ Design a commercial-grade, high-conversion regional esports advertising & sponso
   - Tier Comparison Breakdown (`Premium` vs `Standard` vs `Basic` CTR & volume).
   - Placement & Device Breakdown (`Desktop` vs `Mobile` share & CTR).
   - Per-Campaign Table with one-click **Export CSV Report** ready to send to paying advertisers.
+
+## 5. V10 Timezone Accuracy, Live Refresh & SPACE AVAILABLE Inventory Visibility
+1. **WIB (`Asia/Jakarta`, `+07:00`) Schedule Normalization:** Every `datetime-local` input in Admin Portal MUST parse Indonesian local time with `+07:00` before converting to UTC ISO `TIMESTAMPTZ`. Leaving `start_at` blank defaults to immediate live broadcast (`NULL`).
+2. **Zero-Stale-Cache Live Ad Hydration:** Every `AdBannerSlot` hydrates fresh active ads from `/api/ads?placements=...` (`Cache-Control: no-store`) in addition to SSR props, so Admin Publish/Pause actions appear live within 1 second even when CDN edge cache is warm.
+3. **Non-Clickable `SPACE AVAILABLE` Visual Showcase:** Whenever an ad slot has `0` active published banners, render a crisp, editorial, non-clickable **`SPACE AVAILABLE`** banner displaying the exact Tier (`PREMIUM` / `STANDARD` / `BASIC`), slot label, placement ID, and recommended Desktop/Mobile dimensions (`CLS = 0`) so admins and visitors clearly see every ad position across the entire web.
