@@ -33,11 +33,11 @@ const PREVIEW_SPECS: Record<SpecialCardType, SpecialCardVisualSpec> = {
     name: "BLACK CARD",
     kastaRank: 1,
     outerPath:
-      "M 20 10 L 106 10 L 120 3 L 180 3 L 194 10 L 280 10 L 296 26 L 296 194 L 291 203 L 291 217 L 296 226 L 296 394 L 280 416 L 20 416 L 4 394 L 4 226 L 9 217 L 9 203 L 4 194 L 4 26 Z",
+      "M 15 9 L 106 9 L 119 3 L 181 3 L 194 9 L 285 9 L 296 20 L 296 196 L 292 204 L 292 216 L 296 224 L 296 400 L 285 416 L 15 416 L 4 400 L 4 224 L 8 216 L 8 204 L 4 196 L 4 20 Z",
     innerPath:
-      "M 23 15 L 108 15 L 122 8 L 178 8 L 192 15 L 277 15 L 290 28 L 290 192 L 285 201 L 285 219 L 290 228 L 290 392 L 277 410 L 23 410 L 10 392 L 10 228 L 15 219 L 15 201 L 10 192 L 10 28 Z",
+      "M 16 14 L 107 14 L 120 8 L 180 8 L 193 14 L 284 14 L 290 20 L 290 195 L 286.5 203 L 286.5 217 L 290 225 L 290 399 L 283 411 L 17 411 L 10 399 L 10 225 L 13.5 217 L 13.5 203 L 10 195 L 10 20 Z",
     clipPolygon:
-      "polygon(6.7% 2.4%, 35.3% 2.4%, 40% 0.7%, 60% 0.7%, 64.7% 2.4%, 93.3% 2.4%, 98.7% 6.2%, 98.7% 93.8%, 93.3% 99%, 6.7% 99%, 1.3% 93.8%, 1.3% 6.2%)",
+      "polygon(5% 2.1%, 35.3% 2.1%, 39.7% 0.7%, 60.3% 0.7%, 64.7% 2.1%, 95% 2.1%, 98.7% 4.8%, 98.7% 46.7%, 97.3% 48.6%, 97.3% 51.4%, 98.7% 53.3%, 98.7% 95.2%, 95% 99%, 5% 99%, 1.3% 95.2%, 1.3% 53.3%, 2.7% 51.4%, 2.7% 48.6%, 1.3% 46.7%, 1.3% 4.8%)",
     rimStops: ["#FFF1B8", "#3F3F46", "#E11D48", "#F4D37E"],
     innerHairline: "rgba(244, 211, 126, 0.75)",
     bodyStops: ["#0A0A0E", "#030305"],
@@ -61,11 +61,11 @@ const PREVIEW_SPECS: Record<SpecialCardType, SpecialCardVisualSpec> = {
     name: "LEGENDS",
     kastaRank: 2,
     outerPath:
-      "M 12 3 L 38 12 L 114 12 L 150 4 L 186 12 L 262 12 L 288 3 L 296 24 L 296 394 L 278 416 L 22 416 L 4 394 L 4 24 Z",
+      "M 12 3 L 36 10 L 118 10 L 150 3 L 182 10 L 264 10 L 288 3 L 296 17 L 296 404 L 284 416 L 16 416 L 4 404 L 4 17 Z",
     innerPath:
-      "M 16 10 L 38 17 L 115 17 L 150 10 L 185 17 L 262 17 L 284 10 L 290 26 L 290 391 L 275 410 L 25 410 L 10 391 L 10 26 Z",
+      "M 15 9 L 36 14 L 119 14 L 150 8 L 181 14 L 264 14 L 285 9 L 290 19 L 290 403 L 283 410 L 17 410 L 10 403 L 10 19 Z",
     clipPolygon:
-      "polygon(4% 0.7%, 12.7% 2.9%, 38% 2.9%, 50% 1%, 62% 2.9%, 87.3% 2.9%, 96% 0.7%, 98.7% 5.7%, 98.7% 93.8%, 92.7% 99%, 7.3% 99%, 1.3% 93.8%, 1.3% 5.7%)",
+      "polygon(4% 0.7%, 12% 2.4%, 39.3% 2.4%, 50% 0.7%, 60.7% 2.4%, 88% 2.4%, 96% 0.7%, 98.7% 4%, 98.7% 96.2%, 94.7% 99%, 5.3% 99%, 1.3% 96.2%, 1.3% 4%)",
     rimStops: ["#F5D06B", "#C084FC", "#7E22CE", "#FDE68A"],
     innerHairline: "rgba(192, 132, 252, 0.65)",
     bodyStops: ["#180D2C", "#080512"],
@@ -89,11 +89,11 @@ const PREVIEW_SPECS: Record<SpecialCardType, SpecialCardVisualSpec> = {
     name: "PRO",
     kastaRank: 3,
     outerPath:
-      "M 26 4 L 284 4 L 296 18 L 296 382 L 272 416 L 16 416 L 4 402 L 4 32 Z",
+      "M 20 4 L 284 4 L 296 16 L 296 398 L 280 416 L 16 416 L 4 404 L 4 22 Z",
     innerPath:
-      "M 28 10 L 281 10 L 290 20 L 290 379 L 269 410 L 19 410 L 10 399 L 10 34 Z",
+      "M 20 10 L 282 10 L 290 18 L 290 399 L 280 410 L 18 410 L 10 402 L 10 21 Z",
     clipPolygon:
-      "polygon(8.7% 1%, 94.7% 1%, 98.7% 4.3%, 98.7% 91%, 90.7% 99%, 5.3% 99%, 1.3% 95.7%, 1.3% 7.6%)",
+      "polygon(6.7% 1%, 94.7% 1%, 98.7% 3.8%, 98.7% 94.8%, 93.3% 99%, 5.3% 99%, 1.3% 96.2%, 1.3% 5.2%)",
     rimStops: ["#38BDF8", "#FF2A6D", "#0EA5E9", "#FF4D79"],
     innerHairline: "rgba(56, 189, 248, 0.65)",
     bodyStops: ["#0B172B", "#050914"],
@@ -117,11 +117,11 @@ const PREVIEW_SPECS: Record<SpecialCardType, SpecialCardVisualSpec> = {
     name: "OFFICIAL",
     kastaRank: 4,
     outerPath:
-      "M 18 8 L 88 8 L 98 3 L 202 3 L 212 8 L 282 8 L 296 20 L 296 400 L 282 416 L 18 416 L 4 400 L 4 20 Z",
+      "M 16 8 L 90 8 L 100 3 L 200 3 L 210 8 L 284 8 L 296 20 L 296 404 L 284 416 L 16 416 L 4 404 L 4 20 Z",
     innerPath:
-      "M 20 13 L 90 13 L 100 8 L 200 8 L 210 13 L 280 13 L 290 22 L 290 398 L 280 410 L 20 410 L 10 398 L 10 22 Z",
+      "M 17 13 L 92 13 L 102 8 L 198 8 L 208 13 L 283 13 L 290 20 L 290 403 L 283 410 L 17 410 L 10 403 L 10 20 Z",
     clipPolygon:
-      "polygon(6% 1.9%, 29.3% 1.9%, 32.7% 0.7%, 67.3% 0.7%, 70.7% 1.9%, 94% 1.9%, 98.7% 4.8%, 98.7% 95.2%, 94% 99%, 6% 99%, 1.3% 95.2%, 1.3% 4.8%)",
+      "polygon(5.3% 1.9%, 30% 1.9%, 33.3% 0.7%, 66.7% 0.7%, 70% 1.9%, 94.7% 1.9%, 98.7% 4.8%, 98.7% 96.2%, 94.7% 99%, 5.3% 99%, 1.3% 96.2%, 1.3% 4.8%)",
     rimStops: ["#6EE7B7", "#E5B94E", "#0F766E", "#A7F3D0"],
     innerHairline: "rgba(110, 231, 183, 0.58)",
     bodyStops: ["#0B1A1B", "#050D0E"],
@@ -145,11 +145,11 @@ const PREVIEW_SPECS: Record<SpecialCardType, SpecialCardVisualSpec> = {
     name: "GOLD ESB",
     kastaRank: 5,
     outerPath:
-      "M 22 4 L 278 4 L 278 13 L 296 13 L 296 407 L 278 407 L 278 416 L 22 416 L 22 407 L 4 407 L 4 13 L 22 13 Z",
+      "M 17 4 L 283 4 L 283 11 L 296 11 L 296 409 L 283 409 L 283 416 L 17 416 L 17 409 L 4 409 L 4 11 L 17 11 Z",
     innerPath:
-      "M 26 10 L 274 10 L 274 18 L 290 18 L 290 402 L 274 402 L 274 410 L 26 410 L 26 402 L 10 402 L 10 18 L 26 18 Z",
+      "M 20 9 L 280 9 L 280 15 L 290 15 L 290 405 L 280 405 L 280 411 L 20 411 L 20 405 L 10 405 L 10 15 L 20 15 Z",
     clipPolygon:
-      "polygon(7.3% 1%, 92.7% 1%, 92.7% 3.1%, 98.7% 3.1%, 98.7% 96.9%, 92.7% 96.9%, 92.7% 99%, 7.3% 99%, 7.3% 96.9%, 1.3% 96.9%, 1.3% 3.1%, 7.3% 3.1%)",
+      "polygon(5.7% 1%, 94.3% 1%, 94.3% 2.6%, 98.7% 2.6%, 98.7% 97.4%, 94.3% 97.4%, 94.3% 99%, 5.7% 99%, 5.7% 97.4%, 1.3% 97.4%, 1.3% 2.6%, 5.7% 2.6%)",
     rimStops: ["#FFF7C2", "#F5C542", "#9A6708", "#FDE68A"],
     innerHairline: "rgba(253, 230, 138, 0.72)",
     bodyStops: ["#241907", "#0F0A02"],
@@ -313,6 +313,37 @@ export function SpecialHoloCardPreview({
                 strokeOpacity="0.3"
               />
             </pattern>
+            <pattern
+              id={`p-aero-${uid}`}
+              width="28"
+              height="28"
+              patternUnits="userSpaceOnUse"
+              patternTransform="rotate(-32)"
+            >
+              <line x1="0" y1="6" x2="28" y2="6" stroke="#38BDF8" strokeWidth="0.8" strokeOpacity="0.22" />
+              <line x1="0" y1="18" x2="28" y2="18" stroke="#FF2A6D" strokeWidth="0.6" strokeOpacity="0.18" />
+            </pattern>
+            <pattern
+              id={`p-guilloche-${uid}`}
+              width="40"
+              height="20"
+              patternUnits="userSpaceOnUse"
+            >
+              <path
+                d="M0 10 Q10 2 20 10 T40 10"
+                fill="none"
+                stroke="#6EE7B7"
+                strokeWidth="0.75"
+                strokeOpacity="0.22"
+              />
+              <path
+                d="M0 15 Q10 7 20 15 T40 15"
+                fill="none"
+                stroke="#E5B94E"
+                strokeWidth="0.55"
+                strokeOpacity="0.16"
+              />
+            </pattern>
             <clipPath id={`p-clip-${uid}`}>
               <path d={spec.innerPath} />
             </clipPath>
@@ -322,32 +353,60 @@ export function SpecialHoloCardPreview({
           <g clipPath={`url(#p-clip-${uid})`}>
             <rect x="0" y="0" width="300" height="420" fill={`url(#p-body-${uid})`} />
             {spec.surfaceMode === "black_prism" && (
-              <rect x="0" y="0" width="300" height="420" fill={`url(#p-carbon-${uid})`} />
+              <>
+                <rect x="0" y="0" width="300" height="420" fill={`url(#p-carbon-${uid})`} />
+                <path
+                  d="M150 10 L290 120 M150 10 L10 120 M150 410 L290 300 M150 410 L10 300"
+                  stroke="#F4D37E"
+                  strokeOpacity="0.16"
+                  strokeWidth="1"
+                />
+              </>
             )}
-            {(spec.surfaceMode === "gold_bullion" || spec.surfaceMode === "legends_aurora") && (
-              <rect x="0" y="0" width="300" height="420" fill={`url(#p-songket-${uid})`} opacity="0.6" />
+            {spec.surfaceMode === "legends_aurora" && (
+              <>
+                <radialGradient id={`p-aurora-${uid}`} cx="50%" cy="22%" r="65%">
+                  <stop offset="0%" stopColor="#C084FC" stopOpacity="0.28" />
+                  <stop offset="50%" stopColor="#F5D06B" stopOpacity="0.10" />
+                  <stop offset="100%" stopColor="#080512" stopOpacity="0" />
+                </radialGradient>
+                <rect x="0" y="0" width="300" height="420" fill={`url(#p-aurora-${uid})`} />
+                <rect x="0" y="0" width="300" height="420" fill={`url(#p-songket-${uid})`} opacity="0.45" />
+              </>
+            )}
+            {spec.surfaceMode === "gold_bullion" && (
+              <>
+                <rect x="0" y="0" width="300" height="420" fill={`url(#p-songket-${uid})`} opacity="0.72" />
+                <radialGradient id={`p-bullion-${uid}`} cx="50%" cy="28%" r="60%">
+                  <stop offset="0%" stopColor="#FFF7C2" stopOpacity="0.22" />
+                  <stop offset="100%" stopColor="#0F0A02" stopOpacity="0" />
+                </radialGradient>
+                <rect x="0" y="0" width="300" height="420" fill={`url(#p-bullion-${uid})`} />
+              </>
             )}
             {spec.surfaceMode === "pro_aero" && (
               <>
-                <rect x="11" y="44" width="3" height="330" fill="#FF2A6D" opacity="0.85" />
-                <rect x="286" y="44" width="3" height="330" fill="#38BDF8" opacity="0.85" />
+                <rect x="0" y="0" width="300" height="420" fill={`url(#p-aero-${uid})`} />
+                <rect x="11" y="44" width="2.5" height="330" fill="#FF2A6D" opacity="0.85" />
+                <rect x="286.5" y="44" width="2.5" height="330" fill="#38BDF8" opacity="0.85" />
               </>
             )}
             {spec.surfaceMode === "official_seal" ? (
               <>
-                <rect x="12" y="14" width="3" height="392" fill="#0B0C10" />
-                <rect x="15" y="14" width="3" height="392" fill="#D91147" />
-                <rect x="18" y="14" width="3" height="392" fill="#E5B94E" />
+                <rect x="0" y="0" width="300" height="420" fill={`url(#p-guilloche-${uid})`} />
+                <rect x="11" y="22" width="2" height="376" fill="#0B0C10" />
+                <rect x="13" y="22" width="2" height="376" fill="#D91147" />
+                <rect x="15" y="22" width="2" height="376" fill="#E5B94E" />
               </>
             ) : (
               <>
-                <rect x="15" y="58" width="2.2" height="302" fill="#0B0C10" />
-                <rect x="17.2" y="58" width="2.4" height="302" fill="#D91147" />
-                <rect x="19.6" y="58" width="2.2" height="302" fill="#D8A93A" />
+                <rect x="15" y="60" width="2.2" height="298" fill="#0B0C10" />
+                <rect x="17.2" y="60" width="2.4" height="298" fill="#D91147" />
+                <rect x="19.6" y="60" width="2.2" height="298" fill="#D8A93A" />
               </>
             )}
           </g>
-          <path d={spec.innerPath} fill="none" stroke={spec.innerHairline} strokeWidth="1.5" />
+          <path d={spec.innerPath} fill="none" stroke={spec.innerHairline} strokeWidth="1.45" />
         </svg>
 
         {/* Inner Clipped Content + GPU Hologram Layers */}
@@ -386,23 +445,25 @@ export function SpecialHoloCardPreview({
             />
           )}
 
+          {/* Safe-Frame Interior Content Stack (1-to-1 Parity with EsportCard.tsx) */}
+          <div className="relative z-10 flex-1 flex flex-col justify-between min-h-0 h-full mx-[3.6%]">
           {/* Top Bar */}
           <div
-            className={`relative z-10 flex items-center justify-between gap-1 shrink-0 ${
-              isMini ? "px-3 pt-2.5 pb-1.5" : "px-4 pt-4 pb-2"
+            className={`relative z-10 flex items-center justify-between gap-1 shrink-0 px-[4.8%] pt-[8.2%] ${
+              isMini ? "pb-1" : "pb-2"
             }`}
             style={{ borderBottom: `1px solid ${spec.dividerColor}` }}
           >
             <span
               className={`font-heading font-extrabold uppercase tracking-wider text-white truncate ${
-                isMini ? "text-[8px]" : "text-[11px]"
+                isMini ? "text-[7.5px]" : "text-[11px]"
               }`}
             >
               ESPORT SUMBAR
             </span>
             <span
-              className={`inline-flex items-center gap-0.5 rounded-[4px] font-mono font-extrabold uppercase leading-none ${
-                isMini ? "px-1 py-[2px] text-[6.5px]" : "px-1.5 py-[2.5px] text-[8.5px]"
+              className={`inline-flex items-center gap-0.5 rounded-[4px] font-mono font-extrabold uppercase leading-none shrink-0 ${
+                isMini ? "px-1 py-[2px] text-[6px]" : "px-1.5 py-[2.5px] text-[8.5px]"
               }`}
               style={{
                 border: `1px solid ${spec.badgeBorder}`,
@@ -410,17 +471,17 @@ export function SpecialHoloCardPreview({
                 background: spec.badgeBg,
               }}
             >
-              <Sparkles className={isMini ? "w-2 h-2" : "w-2.5 h-2.5"} />
+              <Sparkles className={isMini ? "w-2 h-2" : "w-2.5 h-2.5"} aria-hidden="true" />
               <span>{spec.name}</span>
-              {isVerified && !isMini && <ShieldCheck className="w-2.5 h-2.5 text-[#F6D776]" />}
+              {isVerified && !isMini && (
+                <ShieldCheck className="w-2.5 h-2.5 text-[#F6D776]" aria-hidden="true" />
+              )}
             </span>
           </div>
 
-          {/* Portrait + OVR Rail (Locked 44% Stage Matching EsportCard 1-to-1) */}
+          {/* Portrait + OVR Rail (Locked 41% Safe-Frame Stage Matching EsportCard 1-to-1) */}
           <div
-            className={`relative z-10 h-[44%] shrink-0 flex items-stretch min-h-0 overflow-hidden ${
-              isMini ? "pl-4 pr-2" : "pl-7 pr-3.5"
-            }`}
+            className="relative z-10 h-[41%] shrink-0 flex items-stretch min-h-0 overflow-hidden pl-[7%] pr-[4.5%]"
             style={{ borderBottom: `1px solid ${spec.dividerColor}` }}
           >
             <div className="flex-1 min-w-0 h-full py-1.5 pr-1.5 flex">
@@ -441,7 +502,7 @@ export function SpecialHoloCardPreview({
                 ) : (
                   <div
                     className={`rounded-full border flex items-center justify-center font-heading font-black text-white/80 ${
-                      isMini ? "w-12 h-12 text-lg" : "w-20 h-20 text-3xl"
+                      isMini ? "w-11 h-11 text-base" : "w-20 h-20 text-3xl"
                     }`}
                     style={{
                       borderColor: spec.badgeBorder,
@@ -493,19 +554,19 @@ export function SpecialHoloCardPreview({
 
           {/* Nameplate + Prestige Label Ribbon */}
           <div
-            className={`relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center text-center overflow-hidden ${
-              isMini ? "px-3 py-1" : "pl-7 pr-4 py-2"
+            className={`relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center text-center overflow-hidden pl-[7%] pr-[5%] ${
+              isMini ? "py-1" : "py-2"
             }`}
             style={{ borderBottom: `1px solid ${spec.dividerColor}` }}
           >
             <div
-              className={`font-heading font-extrabold uppercase tracking-wider text-white truncate leading-none ${
+              className={`font-heading font-extrabold uppercase tracking-wider text-white truncate leading-none max-w-full ${
                 isMini ? "text-xs" : "text-xl"
               }`}
             >
               {heading}
             </div>
-            <div className="mt-1 flex items-center justify-center">
+            <div className="mt-1 flex items-center justify-center max-w-full">
               <span
                 className={`inline-block rounded-full font-mono font-extrabold uppercase tracking-wider max-w-full truncate ${
                   isMini ? "px-1.5 py-[1px] text-[6px]" : "px-2 py-[2px] text-[8px]"
@@ -523,8 +584,8 @@ export function SpecialHoloCardPreview({
 
           {/* Footer Serial */}
           <div
-            className={`relative z-10 flex items-center justify-between shrink-0 ${
-              isMini ? "px-3.5 py-1.5" : "pl-7 pr-4 py-2"
+            className={`relative z-10 flex items-center justify-between gap-1 shrink-0 pl-[7%] pr-[4.8%] pb-[8.2%] ${
+              isMini ? "pt-1" : "pt-2"
             }`}
           >
             <span
@@ -536,13 +597,14 @@ export function SpecialHoloCardPreview({
               {esportId}
             </span>
             <span
-              className={`font-mono font-extrabold uppercase ${
+              className={`font-mono font-extrabold uppercase shrink-0 ${
                 isMini ? "text-[6px]" : "text-[8.5px]"
               }`}
               style={{ color: spec.accentInk }}
             >
               KASTA #{spec.kastaRank}
             </span>
+          </div>
           </div>
         </div>
       </div>

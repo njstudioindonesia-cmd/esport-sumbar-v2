@@ -26,6 +26,7 @@ import { REGIONS_DETAIL } from "@/data/regions";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { EsportCard } from "@/components/card/EsportCard";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { createClient } from "@/lib/supabase/client";
 
 const ENTITY_TABS = [
   { id: "all", label: "Semua" },
@@ -63,6 +64,20 @@ export function DesktopExplore() {
   const [dbCards, setDbCards] = useState<CardVariantItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+
+  useEffect(() => {
+    const supabase = createClient();
+    supabase.auth.getSession().then(({ data }) => {
+      setIsAuthenticated(Boolean(data?.session?.user));
+    });
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setIsAuthenticated(Boolean(session?.user));
+    });
+    return () => {
+      authListener?.subscription?.unsubscribe();
+    };
+  }, []);
 
   const fetchLiveProfiles = useCallback(async () => {
     setIsLoading(true);
@@ -261,8 +276,11 @@ export function DesktopExplore() {
                 </div>
               </div>
 
-              <Link href="/register" className="btn-v5-outline-dark text-xs shrink-0 w-fit">
-                <span>Terbitkan Kartu</span>
+              <Link
+                href={isAuthenticated ? "/regions" : "/register"}
+                className="btn-v5-outline-dark text-xs shrink-0 w-fit"
+              >
+                <span>{isAuthenticated ? "Peta 19 Wilayah" : "Buat Kartu ESPORT ID"}</span>
                 <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
               </Link>
             </div>
@@ -441,7 +459,7 @@ export function DesktopExplore() {
                   </select>
                 </div>
 
-                {hasActiveFilters && (
+                {hasActiveFilters && filteredCards.length > 0 && (
                   <button
                     type="button"
                     onClick={handleResetFilters}
@@ -527,16 +545,6 @@ export function DesktopExplore() {
                   : `${filteredCards.length} profil terdata`}
               </span>
             </div>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="link-editorial text-xs text-[#D8A93A] hover:text-[#F7F6F2] cursor-pointer"
-              >
-                Tampilkan Semua Entitas
-              </button>
-            )}
           </div>
 
           {/* 1. LOADING STATE */}
@@ -598,8 +606,8 @@ export function DesktopExplore() {
                     : "Jadilah yang pertama menerbitkan kartu identitas Marawa Monolith resmi di ESPORT SUMBAR."}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
-                {hasActiveFilters && (
+              {hasActiveFilters && (
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
                   <button
                     type="button"
                     onClick={handleResetFilters}
@@ -608,11 +616,8 @@ export function DesktopExplore() {
                     <RotateCcw className="w-4 h-4" aria-hidden="true" />
                     <span>Reset Semua Filter</span>
                   </button>
-                )}
-                <Link href="/register" className="btn-v5-outline-dark text-xs">
-                  <span>Daftarkan Profil</span>
-                </Link>
-              </div>
+                </div>
+              )}
             </div>
           ) : viewMode === "grid" ? (
             /* 4A. OPEN GALLERY OF PHYSICAL MARAWA MONOLITH CARDS */

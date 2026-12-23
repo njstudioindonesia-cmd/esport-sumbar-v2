@@ -109,16 +109,16 @@ export default async function OrganizerHubPage() {
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <Link
-                  href="/onboarding?mode=org&type=organizer"
-                  className="min-h-[46px] px-4 py-2 rounded-lg border border-white/24 hover:bg-[#F7F6F2] hover:text-[#0B0C10] text-xs font-bold text-[#F7F6F2] inline-flex items-center gap-2 transition-colors"
-                >
-                  <PlusCircle className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
-                  <span>Daftar Profil EO Baru</span>
-                </Link>
-                {organizerProfiles.length > 0 &&
-                  (hasApprovedEo ? (
+              {organizerProfiles.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Link
+                    href="/onboarding?mode=org&type=organizer"
+                    className="min-h-[46px] px-4 py-2 rounded-lg border border-white/24 hover:bg-[#F7F6F2] hover:text-[#0B0C10] text-xs font-bold text-[#F7F6F2] inline-flex items-center gap-2 transition-colors"
+                  >
+                    <PlusCircle className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
+                    <span>Daftar Profil EO Baru</span>
+                  </Link>
+                  {hasApprovedEo ? (
                     <Link
                       href="/me/organizer/tournaments/new"
                       className="min-h-[46px] px-5 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors"
@@ -136,13 +136,14 @@ export default async function OrganizerHubPage() {
                       <Lock className="w-4 h-4" aria-hidden="true" />
                       <span>Menunggu Persetujuan Admin EO</span>
                     </button>
-                  ))}
-              </div>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* FEEDBACK STATUS PERSETUJUAN ADMIN EO (LIVE) */}
             {organizerProfiles.length > 0 && hasApprovedEo && (
-              <div className="p-4 sm:p-5 rounded-xl border border-[#2BB673]/40 bg-[#0F241B] text-[#E6F7EF] flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="p-4 sm:p-5 rounded-xl border border-[#2BB673]/40 bg-[#0F241B] text-[#E6F7EF]">
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="w-5 h-5 text-[#34D399] shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
@@ -164,13 +165,6 @@ export default async function OrganizerHubPage() {
                     )}
                   </div>
                 </div>
-                <Link
-                  href={`/me/organizer/tournaments/new?org=${approvedOrgs[0].id}`}
-                  className="min-h-[44px] px-5 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors shrink-0"
-                >
-                  <Trophy className="w-4 h-4" aria-hidden="true" />
-                  <span>Buat Turnamen Sekarang</span>
-                </Link>
               </div>
             )}
 

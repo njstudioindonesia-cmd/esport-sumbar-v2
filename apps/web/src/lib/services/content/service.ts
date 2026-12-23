@@ -30,6 +30,66 @@ import {
 import { recordAuditLog } from "@/lib/services/verification/audit";
 import { createOutboxEvent, publishOutboxEvent } from "@esport-sumbar/lib";
 import { createAdminClient, createPublicServerClient } from "@/lib/supabase/server";
+import {
+  isValidNewsMediaType,
+  type NewsMediaType,
+  type NewsEmbedMeta,
+} from "@esport-sumbar/domain";
+
+const ARTICLE_SELECT_V13 =
+  "id, title, slug, summary, content, category, cover_image_url, media_type, external_media_url, embed_id, embed_meta_jsonb, region_id, status, published_at, created_at, updated_at, regions(name)";
+const ARTICLE_SELECT_LEGACY =
+  "id, title, slug, summary, content, category, cover_image_url, region_id, status, published_at, created_at, updated_at, regions(name)";
+
+function normalizeMediaType(raw: unknown): NewsMediaType {
+  return isValidNewsMediaType(raw) ? raw : "article";
+}
+
+function normalizeEmbedMeta(raw: unknown): NewsEmbedMeta | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  if (Object.keys(obj).length === 0) return null;
+  return obj as NewsEmbedMeta;
+}
+
+function isMissingSocialColumnsError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string; details?: string } | null;
+  if (!e) return false;
+  if (e.code === "42703") return true;
+  const msg = `${e.message || ""} ${e.details || ""}`.toLowerCase();
+  return (
+    msg.includes("media_type") ||
+    msg.includes("external_media_url") ||
+    msg.includes("embed_id") ||
+    msg.includes("embed_meta_jsonb")
+  );
+}
+
+function mapDbArticleRow(item: any): ContentArticleRecord {
+  return {
+    id: item.id,
+    title: item.title,
+    slug: item.slug,
+    summary: item.summary,
+    content: item.content,
+    category: item.category,
+    coverImageUrl: item.cover_image_url,
+    mediaType: normalizeMediaType(item.media_type),
+    externalMediaUrl: item.external_media_url || null,
+    embedId: item.embed_id || null,
+    embedMeta: normalizeEmbedMeta(item.embed_meta_jsonb),
+    regionId: item.region_id,
+    regionName: item.regions?.name,
+    primaryGameId: null,
+    tags: [],
+    status: item.status,
+    authorId: null,
+    viewCount: 0,
+    publishedAt: item.published_at,
+    createdAt: item.created_at || new Date().toISOString(),
+    updatedAt: item.updated_at || new Date().toISOString(),
+  };
+}
 
 // In-Memory store untuk unit testing dan fallback
 const inMemoryArticles: Map<string, ContentArticleRecord> = new Map();
@@ -80,41 +140,32 @@ export async function searchArticles(
   } else {
     try {
       const supabase = createPublicServerClient();
-      let query = (supabase.from("articles") as any)
-        .select("id, title, slug, summary, content, category, cover_image_url, region_id, status, published_at, created_at, updated_at, regions(name)")
-        .order("published_at", { ascending: false });
+      const buildQuery = (columns: string) => {
+        let query = (supabase.from("articles") as any)
+          .select(columns)
+          .order("published_at", { ascending: false });
 
-      if (status !== "all") {
-        query = query.eq("status", status);
-      }
-      if (category !== "all") {
-        query = query.eq("category", category);
-      }
-      if (regionId !== "all") {
-        query = query.eq("region_id", regionId);
+        if (status !== "all") {
+          query = query.eq("status", status);
+        }
+        if (category !== "all") {
+          query = query.eq("category", category);
+        }
+        if (regionId !== "all") {
+          query = query.eq("region_id", regionId);
+        }
+        return query;
+      };
+
+      let { data, error } = await buildQuery(ARTICLE_SELECT_V13);
+      if (error && isMissingSocialColumnsError(error)) {
+        const fallbackRes = await buildQuery(ARTICLE_SELECT_LEGACY);
+        data = fallbackRes.data;
+        error = fallbackRes.error;
       }
 
-      const { data, error } = await query;
       if (!error && data) {
-        allRecords = data.map((item: any) => ({
-          id: item.id,
-          title: item.title,
-          slug: item.slug,
-          summary: item.summary,
-          content: item.content,
-          category: item.category,
-          coverImageUrl: item.cover_image_url,
-          regionId: item.region_id,
-          regionName: item.regions?.name,
-          primaryGameId: null,
-          tags: [],
-          status: item.status,
-          authorId: null,
-          viewCount: 0,
-          publishedAt: item.published_at,
-          createdAt: item.created_at || new Date().toISOString(),
-          updatedAt: item.updated_at || new Date().toISOString(),
-        }));
+        allRecords = data.map(mapDbArticleRow);
       }
     } catch (err) {
       console.warn("Kueri artikel Supabase gagal, fallback ke in-memory:", err);
@@ -192,31 +243,22 @@ export async function getArticleBySlug(slug: string): Promise<ContentArticleReco
   } else {
     try {
       const supabase = createPublicServerClient();
-      const { data, error } = await (supabase.from("articles") as any)
-        .select("id, title, slug, summary, content, category, cover_image_url, region_id, status, published_at, created_at, updated_at, regions(name)")
+      let { data, error } = await (supabase.from("articles") as any)
+        .select(ARTICLE_SELECT_V13)
         .eq("slug", slug)
         .maybeSingle();
 
+      if (error && isMissingSocialColumnsError(error)) {
+        const fallbackRes = await (supabase.from("articles") as any)
+          .select(ARTICLE_SELECT_LEGACY)
+          .eq("slug", slug)
+          .maybeSingle();
+        data = fallbackRes.data;
+        error = fallbackRes.error;
+      }
+
       if (!error && data) {
-        article = {
-          id: data.id,
-          title: data.title,
-          slug: data.slug,
-          summary: data.summary,
-          content: data.content,
-          category: data.category,
-          coverImageUrl: data.cover_image_url,
-          regionId: data.region_id,
-          regionName: data.regions?.name,
-          primaryGameId: null,
-          tags: [],
-          status: data.status,
-          authorId: null,
-          viewCount: 0,
-          publishedAt: data.published_at,
-          createdAt: data.created_at || new Date().toISOString(),
-          updatedAt: data.updated_at || new Date().toISOString(),
-        };
+        article = mapDbArticleRow(data);
       }
     } catch (err) {
       console.warn("Gagal membaca artikel slug dari database:", err);
@@ -252,6 +294,10 @@ export async function createArticle(
     content: input.content,
     category: input.category || "umum",
     coverImageUrl: input.coverImageUrl || null,
+    mediaType: "article",
+    externalMediaUrl: null,
+    embedId: null,
+    embedMeta: null,
     regionId: input.regionId || null,
     primaryGameId: input.primaryGameId || null,
     tags: input.tags || [],

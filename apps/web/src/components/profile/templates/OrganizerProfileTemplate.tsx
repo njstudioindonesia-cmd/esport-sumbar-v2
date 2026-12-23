@@ -96,27 +96,18 @@ export function OrganizerProfileTemplate({
       {activeTab === "events" && (
         <section>
           {hostedTournaments.length === 0 ? (
-            <div className="py-12 border-y border-[#111216]/14 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-              <div className="flex items-start gap-4">
-                <Trophy className="w-7 h-7 text-[#8A6208] shrink-0 mt-0.5" aria-hidden="true" />
-                <div>
-                  <h2 className="font-heading text-2xl font-black uppercase text-[#111216]">
-                    Belum Ada Turnamen Diterbitkan
-                  </h2>
-                  <p className="text-sm text-[#4E5260] mt-1">
-                    Penyelenggara ini belum menerbitkan jadwal turnamen publik.
-                  </p>
-                </div>
+            <div className="py-12 border-y border-[#111216]/14 flex items-start gap-4">
+              <Trophy className="w-7 h-7 text-[#8A6208] shrink-0 mt-0.5" aria-hidden="true" />
+              <div>
+                <h2 className="font-heading text-2xl font-black uppercase text-[#111216]">
+                  Belum Ada Turnamen Diterbitkan
+                </h2>
+                <p className="text-sm text-[#4E5260] mt-1 max-w-2xl leading-relaxed">
+                  {profile.isOwner
+                    ? "Penyelenggara ini belum menerbitkan jadwal turnamen publik. Gunakan tombol Buat Turnamen Baru pada bagian atas halaman atau buka Workspace EO untuk mulai membuka pendaftaran peserta."
+                    : "Penyelenggara ini belum menerbitkan jadwal turnamen publik."}
+                </p>
               </div>
-              {profile.isOwner && (
-                <Link
-                  href={`/me/organizer/tournaments/new?org=${profile.id}`}
-                  className="btn-v5-primary text-xs uppercase tracking-wider shrink-0"
-                >
-                  <PlusCircle className="w-4 h-4" aria-hidden="true" />
-                  <span>Terbitkan Turnamen Pertama</span>
-                </Link>
-              )}
             </div>
           ) : (
             <div className="divide-y divide-[#111216]/14 border-y border-[#111216]/14">

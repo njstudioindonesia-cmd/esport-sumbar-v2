@@ -240,38 +240,26 @@ export function RegionDetailClient({
               </div>
             </div>
 
-            {/* Interactive 8-Entity Breakdown Strip */}
+            {/* Read-Only 8-Entity Architectural Metrics Strip */}
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
               {ENTITY_TABS.filter((t) => t.id !== "all").map((tab) => {
                 const count = getTabCount(tab);
-                const isSelected = activeTab === tab.id;
                 return (
-                  <button
+                  <div
                     key={tab.id}
-                    type="button"
-                    onClick={() => setActiveTab(isSelected ? "all" : tab.id)}
-                    aria-pressed={isSelected}
-                    className={`py-3 px-3 text-left transition-colors cursor-pointer min-h-[56px] flex flex-col justify-between focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#D8A93A] ${
-                      isSelected
-                        ? "bg-[#D91147]/15 text-[#F7F6F2]"
-                        : "hover:bg-white/[0.03] text-[#A8ABB6]"
-                    }`}
+                    className="py-3 px-3 text-left min-h-[56px] flex flex-col justify-between text-[#A8ABB6]"
                   >
                     <span className="font-mono text-[10px] uppercase tracking-wider truncate block">
                       {tab.label}
                     </span>
                     <span
                       className={`font-heading text-2xl font-black tabular-nums leading-none mt-1 ${
-                        isSelected
-                          ? "text-[#F6D776]"
-                          : count > 0
-                          ? "text-[#F7F6F2]"
-                          : "text-[#6E7487]"
+                        count > 0 ? "text-[#F7F6F2]" : "text-[#6E7487]"
                       }`}
                     >
                       {count}
                     </span>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -369,8 +357,8 @@ export function RegionDetailClient({
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3 shrink-0">
-                  {(activeTab !== "all" || searchQuery.trim()) && (
+                {(activeTab !== "all" || searchQuery.trim()) && (
+                  <div className="flex flex-wrap items-center gap-3 shrink-0">
                     <button
                       type="button"
                       onClick={() => {
@@ -381,12 +369,8 @@ export function RegionDetailClient({
                     >
                       Tampilkan Semua Kategori
                     </button>
-                  )}
-                  <Link href={heroPrimaryAction.href} className="btn-v5-primary text-xs">
-                    <span>{heroPrimaryAction.label}</span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </Link>
-                </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 justify-items-center">
@@ -528,12 +512,6 @@ export function RegionDetailClient({
                           : "Ajukan Event Organizer"}
                       </span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </Link>
-                    <Link
-                      href="/tournaments"
-                      className="link-editorial text-xs text-[#F7F6F2] hover:text-[#D8A93A]"
-                    >
-                      Lihat Turnamen Provinsi
                     </Link>
                   </div>
                 </div>

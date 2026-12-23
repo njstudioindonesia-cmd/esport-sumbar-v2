@@ -19,7 +19,6 @@ import {
   Trophy,
   Monitor,
   CalendarCheck,
-  Bell,
 } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 
@@ -230,15 +229,6 @@ export function UserProfileDropdown({
         >
           <ShieldCheck className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
           <span>Verifikasi 1 Pintu</span>
-        </Link>
-
-        <Link
-          href="/me/notifications"
-          onClick={closeAll}
-          className="min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
-        >
-          <Bell className="w-4 h-4 text-[#FF4D79]" aria-hidden="true" />
-          <span>Pusat Notifikasi</span>
         </Link>
 
         <Link

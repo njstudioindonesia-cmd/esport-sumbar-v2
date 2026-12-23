@@ -112,7 +112,7 @@ describe("Bagian 10: Autentikasi, Onboarding, Formulir 7 Bidang, dan Profil Pemi
       expect(html).toContain("Verifikasi &amp; Lencana");
       expect(html).toContain("Pusat Ekosistem &amp; Roster");
       expect(html).toContain("Privasi Data");
-      expect(html).toContain("Bagikan Kartu");
+      expect(html).not.toContain("Bagikan Kartu");
       expect(html).toContain("Pratinjau Publik");
     });
 

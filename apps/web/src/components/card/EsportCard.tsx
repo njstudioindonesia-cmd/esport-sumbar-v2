@@ -20,14 +20,16 @@ import { EsportCardProps, CardRarity, CardSize } from "@/types/card";
 import { cn } from "@/lib/utils";
 
 /**
- * ESPORT SUMBAR V10: "MARAWA MONOLITH" + 5 EXCLUSIVE ADMIN-GRANTED HOLOGRAPHIC PRESTIGE CARDS
+ * ESPORT SUMBAR V13: "MARAWA MONOLITH" + 5 EXCLUSIVE ADMIN-GRANTED HOLOGRAPHIC PRESTIGE CARDS
  * Standard Tiers (4): Rookie Bronze, Contender Silver, Elite 24K Gold, Legend Forged Carbon
  * Exclusive Hologram Editions (5, Strict Descending Kasta):
- *   #1 BLACK CARD  — Sovereign Crown Obsidian + Dark Iridescent Oil-Slick Prism
- *   #2 LEGENDS     — Twin-Peak Bagonjong Apex + Royal Aurora Starburst Prism
- *   #3 PRO         — Kinetic Aero-Blade Chassis + Crimson-Cyan Laser Hologram
- *   #4 OFFICIAL    — Ceremonial Marawa Credential + Security Passport Prism Wave
- *   #5 GOLD ESB    — 24K Songket Bullion Crest + Champagne Gold Holographic Foil
+ *   #1 BLACK CARD : Sovereign Crown Obsidian + Dark Iridescent Oil-Slick Prism
+ *   #2 LEGENDS    : Twin-Peak Bagonjong Apex + Royal Aurora Starburst Prism
+ *   #3 PRO        : Kinetic Aero-Blade Chassis + Crimson-Cyan Laser Hologram
+ *   #4 OFFICIAL   : Ceremonial Marawa Credential + Security Passport Prism Wave
+ *   #5 GOLD ESB   : 24K Songket Bullion Crest + Champagne Gold Holographic Foil
+ * All 5 special silhouettes enforce bounded outer corner notches (viewBox 300x420)
+ * and guaranteed safe interior margins (>= 6px clearance on Front & Back across all sizes).
  */
 interface MonolithTierTheme {
   name: string;
@@ -143,17 +145,17 @@ const MONOLITH_THEMES: Record<CardRarity, MonolithTierTheme> = {
 };
 
 const SPECIAL_CHASSIS: Record<SpecialCardType, SpecialCardChassisSpec> = {
-  // KASTA #1 (HIGHEST): BLACK CARD — Sovereign Crown Obsidian + Oil-Slick Prism Hologram
+  // KASTA #1 (HIGHEST): BLACK CARD - Sovereign Crown Obsidian + Oil-Slick Prism Hologram
   black_card: {
     kastaRank: 1,
     name: "BLACK CARD",
     material: "Sovereign Obsidian Carbon Hologram",
     outerPath:
-      "M 20 10 L 106 10 L 120 3 L 180 3 L 194 10 L 280 10 L 296 26 L 296 194 L 291 203 L 291 217 L 296 226 L 296 394 L 280 416 L 20 416 L 4 394 L 4 226 L 9 217 L 9 203 L 4 194 L 4 26 Z",
+      "M 15 9 L 106 9 L 119 3 L 181 3 L 194 9 L 285 9 L 296 20 L 296 196 L 292 204 L 292 216 L 296 224 L 296 400 L 285 416 L 15 416 L 4 400 L 4 224 L 8 216 L 8 204 L 4 196 L 4 20 Z",
     innerPath:
-      "M 23 15 L 108 15 L 122 8 L 178 8 L 192 15 L 277 15 L 290 28 L 290 192 L 285 201 L 285 219 L 290 228 L 290 392 L 277 410 L 23 410 L 10 392 L 10 228 L 15 219 L 15 201 L 10 192 L 10 28 Z",
+      "M 16 14 L 107 14 L 120 8 L 180 8 L 193 14 L 284 14 L 290 20 L 290 195 L 286.5 203 L 286.5 217 L 290 225 L 290 399 L 283 411 L 17 411 L 10 399 L 10 225 L 13.5 217 L 13.5 203 L 10 195 L 10 20 Z",
     clipPolygon:
-      "polygon(6.7% 2.4%, 35.3% 2.4%, 40% 0.7%, 60% 0.7%, 64.7% 2.4%, 93.3% 2.4%, 98.7% 6.2%, 98.7% 93.8%, 93.3% 99%, 6.7% 99%, 1.3% 93.8%, 1.3% 6.2%)",
+      "polygon(5% 2.1%, 35.3% 2.1%, 39.7% 0.7%, 60.3% 0.7%, 64.7% 2.1%, 95% 2.1%, 98.7% 4.8%, 98.7% 46.7%, 97.3% 48.6%, 97.3% 51.4%, 98.7% 53.3%, 98.7% 95.2%, 95% 99%, 5% 99%, 1.3% 95.2%, 1.3% 53.3%, 2.7% 51.4%, 2.7% 48.6%, 1.3% 46.7%, 1.3% 4.8%)",
     rimStops: ["#FFF1B8", "#3F3F46", "#E11D48", "#F4D37E"],
     innerHairline: "rgba(244, 211, 126, 0.72)",
     bodyStops: ["#0A0A0E", "#030305"],
@@ -182,17 +184,17 @@ const SPECIAL_CHASSIS: Record<SpecialCardType, SpecialCardChassisSpec> = {
     surfaceMode: "black_prism",
   },
 
-  // KASTA #2: LEGENDS — Twin-Peak Bagonjong Apex + Royal Aurora Starburst Prism
+  // KASTA #2: LEGENDS - Twin-Peak Bagonjong Apex + Royal Aurora Starburst Prism
   legends: {
     kastaRank: 2,
     name: "LEGENDS",
     material: "Mythic Bagonjong Aurora Hologram",
     outerPath:
-      "M 12 3 L 38 12 L 114 12 L 150 4 L 186 12 L 262 12 L 288 3 L 296 24 L 296 394 L 278 416 L 22 416 L 4 394 L 4 24 Z",
+      "M 12 3 L 36 10 L 118 10 L 150 3 L 182 10 L 264 10 L 288 3 L 296 17 L 296 404 L 284 416 L 16 416 L 4 404 L 4 17 Z",
     innerPath:
-      "M 16 10 L 38 17 L 115 17 L 150 10 L 185 17 L 262 17 L 284 10 L 290 26 L 290 391 L 275 410 L 25 410 L 10 391 L 10 26 Z",
+      "M 15 9 L 36 14 L 119 14 L 150 8 L 181 14 L 264 14 L 285 9 L 290 19 L 290 403 L 283 410 L 17 410 L 10 403 L 10 19 Z",
     clipPolygon:
-      "polygon(4% 0.7%, 12.7% 2.9%, 38% 2.9%, 50% 1%, 62% 2.9%, 87.3% 2.9%, 96% 0.7%, 98.7% 5.7%, 98.7% 93.8%, 92.7% 99%, 7.3% 99%, 1.3% 93.8%, 1.3% 5.7%)",
+      "polygon(4% 0.7%, 12% 2.4%, 39.3% 2.4%, 50% 0.7%, 60.7% 2.4%, 88% 2.4%, 96% 0.7%, 98.7% 4%, 98.7% 96.2%, 94.7% 99%, 5.3% 99%, 1.3% 96.2%, 1.3% 4%)",
     rimStops: ["#F5D06B", "#C084FC", "#7E22CE", "#FDE68A"],
     innerHairline: "rgba(192, 132, 252, 0.65)",
     bodyStops: ["#180D2C", "#080512"],
@@ -221,17 +223,17 @@ const SPECIAL_CHASSIS: Record<SpecialCardType, SpecialCardChassisSpec> = {
     surfaceMode: "legends_aurora",
   },
 
-  // KASTA #3: PRO — Kinetic Aero-Blade Chassis + Crimson-Cyan Laser Hologram
+  // KASTA #3: PRO - Kinetic Aero-Blade Chassis + Crimson-Cyan Laser Hologram
   pro: {
     kastaRank: 3,
     name: "PRO",
     material: "Kinetic Aero-Blade Laser Hologram",
     outerPath:
-      "M 26 4 L 284 4 L 296 18 L 296 382 L 272 416 L 16 416 L 4 402 L 4 32 Z",
+      "M 20 4 L 284 4 L 296 16 L 296 398 L 280 416 L 16 416 L 4 404 L 4 22 Z",
     innerPath:
-      "M 28 10 L 281 10 L 290 20 L 290 379 L 269 410 L 19 410 L 10 399 L 10 34 Z",
+      "M 20 10 L 282 10 L 290 18 L 290 399 L 280 410 L 18 410 L 10 402 L 10 21 Z",
     clipPolygon:
-      "polygon(8.7% 1%, 94.7% 1%, 98.7% 4.3%, 98.7% 91%, 90.7% 99%, 5.3% 99%, 1.3% 95.7%, 1.3% 7.6%)",
+      "polygon(6.7% 1%, 94.7% 1%, 98.7% 3.8%, 98.7% 94.8%, 93.3% 99%, 5.3% 99%, 1.3% 96.2%, 1.3% 5.2%)",
     rimStops: ["#38BDF8", "#FF2A6D", "#0EA5E9", "#FF4D79"],
     innerHairline: "rgba(56, 189, 248, 0.62)",
     bodyStops: ["#0B172B", "#050914"],
@@ -260,17 +262,17 @@ const SPECIAL_CHASSIS: Record<SpecialCardType, SpecialCardChassisSpec> = {
     surfaceMode: "pro_aero",
   },
 
-  // KASTA #4: OFFICIAL — Ceremonial Marawa Credential + Passport Authenticity Prism
+  // KASTA #4: OFFICIAL - Ceremonial Marawa Credential + Passport Authenticity Prism
   official: {
     kastaRank: 4,
     name: "OFFICIAL",
     material: "Ceremonial Marawa Seal Hologram",
     outerPath:
-      "M 18 8 L 88 8 L 98 3 L 202 3 L 212 8 L 282 8 L 296 20 L 296 400 L 282 416 L 18 416 L 4 400 L 4 20 Z",
+      "M 16 8 L 90 8 L 100 3 L 200 3 L 210 8 L 284 8 L 296 20 L 296 404 L 284 416 L 16 416 L 4 404 L 4 20 Z",
     innerPath:
-      "M 20 13 L 90 13 L 100 8 L 200 8 L 210 13 L 280 13 L 290 22 L 290 398 L 280 410 L 20 410 L 10 398 L 10 22 Z",
+      "M 17 13 L 92 13 L 102 8 L 198 8 L 208 13 L 283 13 L 290 20 L 290 403 L 283 410 L 17 410 L 10 403 L 10 20 Z",
     clipPolygon:
-      "polygon(6% 1.9%, 29.3% 1.9%, 32.7% 0.7%, 67.3% 0.7%, 70.7% 1.9%, 94% 1.9%, 98.7% 4.8%, 98.7% 95.2%, 94% 99%, 6% 99%, 1.3% 95.2%, 1.3% 4.8%)",
+      "polygon(5.3% 1.9%, 30% 1.9%, 33.3% 0.7%, 66.7% 0.7%, 70% 1.9%, 94.7% 1.9%, 98.7% 4.8%, 98.7% 96.2%, 94.7% 99%, 5.3% 99%, 1.3% 96.2%, 1.3% 4.8%)",
     rimStops: ["#6EE7B7", "#E5B94E", "#0F766E", "#A7F3D0"],
     innerHairline: "rgba(110, 231, 183, 0.58)",
     bodyStops: ["#0B1A1B", "#050D0E"],
@@ -299,17 +301,17 @@ const SPECIAL_CHASSIS: Record<SpecialCardType, SpecialCardChassisSpec> = {
     surfaceMode: "official_seal",
   },
 
-  // KASTA #5: GOLD ESPORT SUMBAR — 24K Songket Bullion Crest + Champagne Gold Prism
+  // KASTA #5: GOLD ESPORT SUMBAR - 24K Songket Bullion Crest + Champagne Gold Prism
   gold_esb: {
     kastaRank: 5,
     name: "GOLD ESB",
     material: "24K Songket Bullion Hologram",
     outerPath:
-      "M 22 4 L 278 4 L 278 13 L 296 13 L 296 407 L 278 407 L 278 416 L 22 416 L 22 407 L 4 407 L 4 13 L 22 13 Z",
+      "M 17 4 L 283 4 L 283 11 L 296 11 L 296 409 L 283 409 L 283 416 L 17 416 L 17 409 L 4 409 L 4 11 L 17 11 Z",
     innerPath:
-      "M 26 10 L 274 10 L 274 18 L 290 18 L 290 402 L 274 402 L 274 410 L 26 410 L 26 402 L 10 402 L 10 18 L 26 18 Z",
+      "M 20 9 L 280 9 L 280 15 L 290 15 L 290 405 L 280 405 L 280 411 L 20 411 L 20 405 L 10 405 L 10 15 L 20 15 Z",
     clipPolygon:
-      "polygon(7.3% 1%, 92.7% 1%, 92.7% 3.1%, 98.7% 3.1%, 98.7% 96.9%, 92.7% 96.9%, 92.7% 99%, 7.3% 99%, 7.3% 96.9%, 1.3% 96.9%, 1.3% 3.1%, 7.3% 3.1%)",
+      "polygon(5.7% 1%, 94.3% 1%, 94.3% 2.6%, 98.7% 2.6%, 98.7% 97.4%, 94.3% 97.4%, 94.3% 99%, 5.7% 99%, 5.7% 97.4%, 1.3% 97.4%, 1.3% 2.6%, 5.7% 2.6%)",
     rimStops: ["#FFF7C2", "#F5C542", "#9A6708", "#FDE68A"],
     innerHairline: "rgba(253, 230, 138, 0.72)",
     bodyStops: ["#241907", "#0F0A02"],
@@ -872,10 +874,10 @@ export function EsportCard({
         {specialSpec?.surfaceMode === "official_seal" && (
           <>
             <rect x="0" y="0" width="300" height="420" fill={`url(#guilloche-${uid}-${faceId})`} />
-            {/* Bold Ceremonial 3-Color Marawa Heritage Ribbon */}
-            <rect x="12" y="14" width="3" height="392" fill="#0B0C10" />
-            <rect x="15" y="14" width="3" height="392" fill="#D91147" />
-            <rect x="18" y="14" width="3" height="392" fill="#E5B94E" />
+            {/* Ceremonial 3-Color Marawa Heritage Ribbon strictly bounded inside inner frame */}
+            <rect x="11" y="22" width="2" height="376" fill="#0B0C10" />
+            <rect x="13" y="22" width="2" height="376" fill="#D91147" />
+            <rect x="15" y="22" width="2" height="376" fill="#E5B94E" />
           </>
         )}
 
@@ -900,9 +902,9 @@ export function EsportCard({
         {/* Original Signature Vertical 3-Color Marawa Heritage Spine */}
         {specialSpec?.surfaceMode !== "official_seal" && (
           <>
-            <rect x="15" y="58" width="2.2" height="302" fill="#0B0C10" />
-            <rect x="17.2" y="58" width="2.4" height="302" fill="#D91147" />
-            <rect x="19.6" y="58" width="2.2" height="302" fill="#D8A93A" />
+            <rect x="15" y="60" width="2.2" height="298" fill="#0B0C10" />
+            <rect x="17.2" y="60" width="2.4" height="298" fill="#D91147" />
+            <rect x="19.6" y="60" width="2.2" height="298" fill="#D8A93A" />
           </>
         )}
       </g>
@@ -1079,11 +1081,25 @@ export function EsportCard({
                 />
               )}
 
+              {/* Safe-Frame Content Stack (0px corner/frame collision across all 5 special silhouettes) */}
+              <div
+                className={cn(
+                  "relative z-20 flex-1 flex flex-col justify-between min-h-0 h-full",
+                  isSpecialHolo && "mx-[3.6%]"
+                )}
+              >
               {/* ZONE 1: TOP CREDENTIAL RAIL */}
               <div
-                className={`relative z-20 flex items-center justify-between gap-1 shrink-0 ${
-                  isCompact ? "px-4 pt-3.5 pb-2" : "px-5 pt-4 pb-2.5"
-                }`}
+                className={cn(
+                  "relative z-20 flex items-center justify-between gap-1 shrink-0",
+                  isSpecialHolo
+                    ? isCompact
+                      ? "px-[4.8%] pt-[8.2%] pb-1.5"
+                      : "px-[4.8%] pt-[8.2%] pb-2"
+                    : isCompact
+                    ? "px-4 pt-3.5 pb-2"
+                    : "px-5 pt-4 pb-2.5"
+                )}
                 style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
               >
                 <div className="flex flex-col leading-none min-w-0">
@@ -1102,7 +1118,13 @@ export function EsportCard({
                   fillTop={theme.bagonjongFill[0]}
                   fillBottom={theme.bagonjongFill[1]}
                   uid={`${uid}-f`}
-                  className={isCompact ? "w-6 h-4 shrink-0" : "w-7 h-5 shrink-0"}
+                  className={
+                    isCompact && isSpecialHolo
+                      ? "w-5 h-3.5 shrink-0"
+                      : isCompact
+                      ? "w-6 h-4 shrink-0"
+                      : "w-7 h-5 shrink-0"
+                  }
                 />
 
                 <div className="flex items-center gap-1 shrink-0">
@@ -1131,8 +1153,12 @@ export function EsportCard({
               {/* ZONE 2: LOCKED-HEIGHT UNIFIED PORTRAIT/MEDIA STAGE + RIGHT TELEMETRY RAIL */}
               <div
                 className={cn(
-                  "relative z-20 h-[44%] shrink-0 flex items-stretch min-h-0 overflow-hidden",
-                  isCompact ? "pl-[26px] pr-3.5" : "pl-[30px] pr-4"
+                  "relative z-20 shrink-0 flex items-stretch min-h-0 overflow-hidden",
+                  isSpecialHolo
+                    ? "h-[41%] pl-[7%] pr-[4.5%]"
+                    : isCompact
+                    ? "h-[44%] pl-[26px] pr-3.5"
+                    : "h-[44%] pl-[30px] pr-4"
                 )}
                 style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
               >
@@ -1294,7 +1320,13 @@ export function EsportCard({
               <div
                 className={cn(
                   "relative z-20 flex-1 min-h-0 flex flex-col items-center justify-center text-center overflow-hidden",
-                  isCompact ? "pl-[26px] pr-4 py-1" : "pl-[30px] pr-5 py-1.5"
+                  isSpecialHolo
+                    ? isCompact
+                      ? "pl-[7%] pr-[5%] py-1"
+                      : "pl-[7%] pr-[5%] py-1.5"
+                    : isCompact
+                    ? "pl-[26px] pr-4 py-1"
+                    : "pl-[30px] pr-5 py-1.5"
                 )}
                 style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
               >
@@ -1331,9 +1363,16 @@ export function EsportCard({
 
               {/* ZONE 4: BORDERLESS TABULAR TELEMETRY STRIP (3x2 or 2x2) */}
               <div
-                className={`relative z-20 shrink-0 ${
-                  isCompact ? "pl-[26px] pr-3.5 py-2" : "pl-[30px] pr-4 py-2.5"
-                }`}
+                className={cn(
+                  "relative z-20 shrink-0",
+                  isSpecialHolo
+                    ? isCompact
+                      ? "pl-[7%] pr-[4.5%] py-1.5"
+                      : "pl-[7%] pr-[4.5%] py-2"
+                    : isCompact
+                    ? "pl-[26px] pr-3.5 py-2"
+                    : "pl-[30px] pr-4 py-2.5"
+                )}
                 style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
               >
                 <div
@@ -1388,9 +1427,16 @@ export function EsportCard({
 
               {/* ZONE 5: SERIAL BAR & FLIP FOOTER */}
               <div
-                className={`relative z-20 shrink-0 flex items-center justify-between gap-2 ${
-                  isCompact ? "pl-7 pr-4 py-2" : "pl-8 pr-5 py-2.5"
-                }`}
+                className={cn(
+                  "relative z-20 shrink-0 flex items-center justify-between gap-2",
+                  isSpecialHolo
+                    ? isCompact
+                      ? "pl-[7%] pr-[4.8%] pt-1.5 pb-[8.2%]"
+                      : "pl-[7%] pr-[4.8%] pt-2 pb-[8.2%]"
+                    : isCompact
+                    ? "pl-7 pr-4 py-2"
+                    : "pl-8 pr-5 py-2.5"
+                )}
               >
                 <span
                   className="font-mono text-[8.5px] sm:text-[9px] font-semibold uppercase tracking-wider truncate"
@@ -1410,6 +1456,7 @@ export function EsportCard({
                     <span>Balik</span>
                   </button>
                 )}
+              </div>
               </div>
             </div>
           </div>
@@ -1434,11 +1481,24 @@ export function EsportCard({
             >
               {renderHolographicOverlays()}
 
+              <div
+                className={cn(
+                  "relative z-20 flex-1 flex flex-col justify-between min-h-0 h-full",
+                  isSpecialHolo && "mx-[3.6%]"
+                )}
+              >
               {/* BACK ZONE 1: HEADER */}
               <div
-                className={`relative z-20 flex items-center justify-between gap-2 shrink-0 ${
-                  isCompact ? "px-4 pt-3.5 pb-2" : "px-5 pt-4 pb-2.5"
-                }`}
+                className={cn(
+                  "relative z-20 flex items-center justify-between gap-2 shrink-0",
+                  isSpecialHolo
+                    ? isCompact
+                      ? "px-[4.8%] pt-[8.2%] pb-1.5"
+                      : "px-[4.8%] pt-[8.2%] pb-2"
+                    : isCompact
+                    ? "px-4 pt-3.5 pb-2"
+                    : "px-5 pt-4 pb-2.5"
+                )}
                 style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
               >
                 <div className="flex flex-col leading-none min-w-0">
@@ -1475,9 +1535,16 @@ export function EsportCard({
 
               {/* BACK ZONE 2: STRUCTURED TELEMETRY ROWS */}
               <div
-                className={`relative z-20 flex flex-col shrink-0 ${
-                  isCompact ? "pl-[26px] pr-4 pt-2" : "pl-[30px] pr-5 pt-3"
-                }`}
+                className={cn(
+                  "relative z-20 flex flex-col shrink-0",
+                  isSpecialHolo
+                    ? isCompact
+                      ? "pl-[7%] pr-[4.8%] pt-1.5"
+                      : "pl-[7%] pr-[4.8%] pt-2.5"
+                    : isCompact
+                    ? "pl-[26px] pr-4 pt-2"
+                    : "pl-[30px] pr-5 pt-3"
+                )}
               >
                 {[
                   { label: "WILAYAH", val: data.region?.name || "Sumatera Barat" },
@@ -1487,7 +1554,10 @@ export function EsportCard({
                 ].map((row) => (
                   <div
                     key={row.label}
-                    className="flex items-baseline justify-between gap-2 py-1.5"
+                    className={cn(
+                      "flex items-baseline justify-between gap-2",
+                      isCompact && isSpecialHolo ? "py-1" : "py-1.5"
+                    )}
                     style={{ borderBottom: `1px solid ${theme.dividerColor}` }}
                   >
                     <span
@@ -1530,9 +1600,16 @@ export function EsportCard({
 
               {/* BACK ZONE 3: UNCLIPPED PURE-WHITE QUIET-ZONE QR CODE */}
               <div
-                className={`relative z-20 flex-1 flex flex-col items-center justify-center gap-1.5 ${
-                  isCompact ? "pl-[26px] pr-4 py-2" : "pl-[30px] pr-5 py-3"
-                }`}
+                className={cn(
+                  "relative z-20 flex-1 flex flex-col items-center justify-center gap-1.5",
+                  isSpecialHolo
+                    ? isCompact
+                      ? "pl-[7%] pr-[4.8%] py-1.5"
+                      : "pl-[7%] pr-[4.8%] py-2.5"
+                    : isCompact
+                    ? "pl-[26px] pr-4 py-2"
+                    : "pl-[30px] pr-5 py-3"
+                )}
               >
                 <div className="p-2 rounded-lg bg-white shadow-md">
                   <QRCodeSVG
@@ -1553,9 +1630,16 @@ export function EsportCard({
 
               {/* BACK ZONE 4: REGISTRY SERIAL & RETURN BUTTON */}
               <div
-                className={`relative z-20 shrink-0 flex items-center justify-between gap-2 ${
-                  isCompact ? "pl-7 pr-4 py-2" : "pl-8 pr-5 py-2.5"
-                }`}
+                className={cn(
+                  "relative z-20 shrink-0 flex items-center justify-between gap-2",
+                  isSpecialHolo
+                    ? isCompact
+                      ? "pl-[7%] pr-[4.8%] pt-1.5 pb-[8.2%]"
+                      : "pl-[7%] pr-[4.8%] pt-2 pb-[8.2%]"
+                    : isCompact
+                    ? "pl-7 pr-4 py-2"
+                    : "pl-8 pr-5 py-2.5"
+                )}
                 style={{ borderTop: `1px solid ${theme.dividerColor}` }}
               >
                 <span
@@ -1576,6 +1660,7 @@ export function EsportCard({
                     <span>Depan</span>
                   </button>
                 )}
+              </div>
               </div>
             </div>
           </div>

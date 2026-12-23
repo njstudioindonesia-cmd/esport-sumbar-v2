@@ -1,18 +1,15 @@
 "use client";
 
 import React, { useState } from "react";
-import Link from "next/link";
 import {
   Share2,
   QrCode,
   Flag,
-  Edit3,
   Check,
   AlertTriangle,
   X,
   ExternalLink,
   Loader2,
-  Copy,
   ShieldCheck,
   Clock,
   PauseCircle,
@@ -20,6 +17,8 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import { submitProfileReportAction } from "@/app/actions/reports";
+import { ShareCardModal } from "@/components/card/ShareCardModal";
+import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 
 const CANONICAL_SITE_URL = (
   process.env.NEXT_PUBLIC_SITE_URL || "https://esport-sumbar-v2.vercel.app"
@@ -47,21 +46,10 @@ export function SharedProfileActions({ profile, isOwner = false }: SharedProfile
     typeof window !== "undefined"
       ? window.location.href
       : `${CANONICAL_SITE_URL}/${profile.entityType}/${profile.slug}`;
+  const cardItem = mapProfileToCardVariantItem(profile);
 
   const handleShare = () => {
-    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-      navigator
-        .share({
-          title: `${profile.displayName} | ESPORT SUMBAR`,
-          text: `Kartu identitas digital ${profile.displayName} (${profile.esportId}) di ESPORT SUMBAR.`,
-          url: profileUrl,
-        })
-        .catch(() => {
-          setShareModalOpen(true);
-        });
-    } else {
-      setShareModalOpen(true);
-    }
+    setShareModalOpen(true);
   };
 
   const handleCopyLink = () => {
@@ -139,56 +127,18 @@ export function SharedProfileActions({ profile, isOwner = false }: SharedProfile
         </button>
       )}
 
-      {isOwner && (
-        <Link
-          href={`/me/ecosystem?profile=${profile.id}`}
-          className="min-h-[42px] px-4 py-2 rounded-lg bg-[#D8A93A] hover:bg-[#E5B84B] text-[#0B0C10] text-xs font-bold flex items-center gap-1.5 transition-colors"
-        >
-          <Edit3 className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Kelola Ekosistem</span>
-        </Link>
-      )}
-
-      {/* Desktop Share Fallback Modal */}
+      {/* Share & Export Collector Card Modal (Owners & Visitors) */}
       {shareModalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0C10]/85 backdrop-blur-sm"
-          role="dialog"
-          aria-modal="true"
-        >
-          <div className="relative w-full max-w-md bg-[#13151C] border border-white/14 rounded-xl p-6 text-left shadow-panel">
-            <button
-              type="button"
-              onClick={() => setShareModalOpen(false)}
-              aria-label="Tutup dialog bagikan"
-              className="absolute top-4 right-4 w-9 h-9 rounded-lg flex items-center justify-center text-[#A8ABB6] hover:text-[#F7F6F2] hover:bg-white/10 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <h3 className="font-heading text-xl font-black uppercase text-[#F7F6F2] mb-1">
-              Bagikan Profil Publik
-            </h3>
-            <p className="text-xs text-[#A8ABB6] mb-4">
-              Salin tautan profil resmi <strong className="text-[#F7F6F2]">{profile.displayName}</strong>.
-            </p>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                readOnly
-                value={profileUrl}
-                className="flex-1 min-h-[44px] px-3 rounded-lg bg-[#0B0C10] border border-white/14 text-xs font-mono text-[#F7F6F2] outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="btn-v5-primary min-h-[44px] px-4 text-xs"
-              >
-                {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                <span>{copiedLink ? "Tersalin" : "Salin"}</span>
-              </button>
-            </div>
-          </div>
-        </div>
+        <ShareCardModal
+          isOpen={shareModalOpen}
+          onClose={() => setShareModalOpen(false)}
+          cardData={{
+            type: cardItem.type,
+            rarity: cardItem.rarity,
+            verification: cardItem.verification,
+            data: cardItem.data,
+          }}
+        />
       )}
 
       {/* QR Code Modal */}

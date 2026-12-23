@@ -137,9 +137,11 @@ export function TournamentsHubClient({
                   {hasOrganizerProfile ? "Buat Turnamen Baru" : "Daftar Jadi EO & Buat Event"}
                 </span>
               </Link>
-              <Link href="/me/organizer" className="btn-v5-outline-dark text-xs sm:text-sm">
-                <span>Workspace EO</span>
-              </Link>
+              {hasOrganizerProfile && (
+                <Link href="/me/organizer" className="btn-v5-outline-dark text-xs sm:text-sm">
+                  <span>Workspace EO</span>
+                </Link>
+              )}
               <Link
                 href="/rating-rules"
                 className="link-editorial text-xs sm:text-sm text-[#D8A93A] hover:text-[#F7F6F2] ml-1 min-h-[44px]"
@@ -297,8 +299,8 @@ export function TournamentsHubClient({
 
           {/* FULL-WIDTH BORDERLESS HAIRLINE TOURNAMENT SCHEDULE ROWS */}
           {filtered.length === 0 ? (
-            <div className="py-14 border-y-2 border-[#111216] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-              <div className="max-w-xl">
+            <div className="py-14 border-y-2 border-[#111216]">
+              <div className="max-w-2xl">
                 <h3 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#111216]">
                   {hasActiveFilters
                     ? "Tidak Ada Turnamen yang Cocok"
@@ -306,35 +308,9 @@ export function TournamentsHubClient({
                 </h3>
                 <p className="text-sm text-[#4E5260] mt-2 leading-relaxed">
                   {hasActiveFilters
-                    ? "Coba atur ulang filter game, tier, status, atau kata kunci pencarian Anda."
-                    : "Jadilah Event Organizer pertama yang membuka turnamen resmi di ESPORT SUMBAR dengan formulir klasifikasi lengkap dan integrasi rating OVR otomatis."}
+                    ? "Ubah pilihan game, tier, status, atau gunakan tombol Reset pada bilah filter di atas untuk menampilkan seluruh jadwal turnamen."
+                    : "Jadilah Event Organizer pertama yang membuka turnamen resmi di ESPORT SUMBAR melalui tombol utama di bagian atas halaman."}
                 </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={handleResetFilters}
-                    className="btn-v5-outline-light text-xs"
-                  >
-                    Reset Filter
-                  </button>
-                )}
-                <Link
-                  href={
-                    hasOrganizerProfile
-                      ? "/me/organizer/tournaments/new"
-                      : "/onboarding?mode=org&type=organizer"
-                  }
-                  className="btn-v5-primary text-xs"
-                >
-                  <PlusCircle className="w-4 h-4" aria-hidden="true" />
-                  <span>
-                    {hasOrganizerProfile
-                      ? "Buat Turnamen Pertama"
-                      : "Daftar Sebagai Event Organizer"}
-                  </span>
-                </Link>
               </div>
             </div>
           ) : (

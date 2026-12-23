@@ -13,9 +13,18 @@ import { SponsorLogoStrip } from "@/components/ads/SponsorLogoStrip";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import { SectionErrorBoundary } from "@/components/resilience/SectionErrorBoundary";
 import { SumbarInteractiveMap } from "@/components/regions/SumbarInteractiveMap";
+import {
+  YouTubeCinemaPlayer,
+  InstagramEditorialPreviewCard,
+  getNewsMediaBadgeLabel,
+} from "@/components/news/SocialNewsEmbed";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { createClient } from "@/lib/supabase/client";
-import { TOURNAMENT_TIER_CONFIG, getSpecialCardMeta } from "@esport-sumbar/domain";
+import {
+  TOURNAMENT_TIER_CONFIG,
+  getSpecialCardMeta,
+  sanitizeNewsMediaUrl,
+} from "@esport-sumbar/domain";
 import type { PlatformStats, RegionMapStat } from "@/lib/services/stats";
 import type { PublicArticle } from "@/lib/services/news";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
@@ -76,8 +85,8 @@ const GUEST_JOURNEY_STEPS: JourneyStepSpec[] = [
       "Isi domisili 19 kota/kabupaten Sumbar dan cabang game utama",
       "Pratinjau kartu real-time dengan perlindungan privasi data pribadi",
     ],
-    ctaLabel: "Mulai Langkah 01",
-    ctaHref: "/register",
+    ctaLabel: "Pelajari Panduan Lengkap",
+    ctaHref: "/how-it-works",
     secondaryLabel: "Sudah punya akun? Masuk",
     secondaryHref: "/login",
   },
@@ -110,8 +119,8 @@ const GUEST_JOURNEY_STEPS: JourneyStepSpec[] = [
     ],
     ctaLabel: "Jelajahi Direktori 8 Entitas",
     ctaHref: "/explore",
-    secondaryLabel: "Buka Hub Ekosistem",
-    secondaryHref: "/me/ecosystem",
+    secondaryLabel: "Peta 19 Wilayah Sumbar",
+    secondaryHref: "/regions",
   },
   {
     num: "04",
@@ -203,8 +212,8 @@ const ROLE_SPECS: RoleExplorerSpec[] = [
       "Validasi peserta berbasis ESPORT ID resmi tanpa data ganda",
       "Workspace EO khusus untuk mengelola slot, hasil match, dan reputasi EO",
     ],
-    directoryHref: "/tournaments",
-    directoryLabel: "Hub Turnamen EO",
+    directoryHref: "/explore?tab=organizer",
+    directoryLabel: "Direktori Event Organizer",
     registerHref: "/onboarding?mode=org&type=organizer",
     registerLabel: "Daftar Jadi Event Organizer",
   },
@@ -433,7 +442,7 @@ export function HomePageClient({
     ? getSpecialCardMeta(activeProfile.specialCardType)
     : null;
 
-  // Dynamic 4-Step Journey tailored to Auth State (zero /register or /login noise for signed-in users)
+  // Dynamic 4-Step Journey tailored to Auth State (4 distinct routes, zero duplicate CTAs)
   const journeySteps = useMemo<JourneyStepSpec[]>(() => {
     if (isRegisteredMember && activeProfile) {
       const isVerified = activeProfile.verificationStatus === "verified";
@@ -449,10 +458,10 @@ export function HomePageClient({
             "Dapat menambah atau mengelola profil Tim, Komunitas, Venue, atau EO dari akun yang sama",
             "Kartu digital Marawa Monolith siap dibagikan beserta kode QR publik",
           ],
-          ctaLabel: "Buka Kartu & Dashboard",
+          ctaLabel: "Kelola Kartu & Profil",
           ctaHref: "/me/card",
-          secondaryLabel: "Edit Profil",
-          secondaryHref: "/me/edit",
+          secondaryLabel: "Panduan Ekosistem",
+          secondaryHref: "/how-it-works",
           isCompleted: true,
         },
         {
@@ -469,10 +478,10 @@ export function HomePageClient({
             "Memvalidasi nomor ESPORT ID untuk turnamen Tier 1 sampai 4",
             "Syarat utama membuka kenaikan tier Elite dan Legend",
           ],
-          ctaLabel: isVerified ? "Lihat Kartu Terverifikasi" : "Ajukan Verifikasi Emas",
-          ctaHref: isVerified ? "/me/card" : "/me/verification",
-          secondaryLabel: "Cek Keaslian Kartu QR",
-          secondaryHref: "/verify",
+          ctaLabel: isVerified ? "Cek Keaslian QR Publik" : "Ajukan Verifikasi Emas",
+          ctaHref: isVerified ? "/verify" : "/me/verification",
+          secondaryLabel: isVerified ? "Standar Verifikasi" : "Cek Keaslian QR",
+          secondaryHref: isVerified ? "/verification-standard" : "/verify",
           isCompleted: isVerified,
         },
         {
@@ -488,8 +497,8 @@ export function HomePageClient({
           ],
           ctaLabel: "Buka Hub Ekosistem",
           ctaHref: "/me/ecosystem",
-          secondaryLabel: "Jelajahi Direktori",
-          secondaryHref: "/explore",
+          secondaryLabel: "Peta 19 Wilayah",
+          secondaryHref: "/regions",
         },
         {
           num: "04",
@@ -502,10 +511,10 @@ export function HomePageClient({
             "Progres menang seimbang tanpa penalti drop ekstrem dari satu laga",
             "Pantau posisi Anda pada papan peringkat live Sumatera Barat",
           ],
-          ctaLabel: "Ikuti Turnamen",
-          ctaHref: "/tournaments",
-          secondaryLabel: "Papan Peringkat",
-          secondaryHref: "/leaderboard",
+          ctaLabel: "Pantau Peringkat ESBR",
+          ctaHref: "/leaderboard",
+          secondaryLabel: "Pelajari Rumus ESBR V2",
+          secondaryHref: "/rating-rules",
         },
       ];
     }
@@ -515,13 +524,13 @@ export function HomePageClient({
         {
           ...GUEST_JOURNEY_STEPS[0],
           title: "Lengkapi Kartu ESPORT ID",
-          headline: "Akun Anda sudah aktif, lengkapi data kartu sekarang",
+          headline: "Akun Anda sudah aktif, pahami alur kartu sebelum terbit",
           description:
-            "Anda sudah berhasil masuk ke akun ESPORT SUMBAR. Pilih peran utama Anda dan lengkapi formulir singkat untuk menerbitkan kartu kolektor Marawa Monolith.",
-          ctaLabel: "Lanjutkan Buat Kartu ESPORT ID",
-          ctaHref: "/onboarding",
-          secondaryLabel: "Jelajahi Direktori",
-          secondaryHref: "/explore",
+            "Anda sudah berhasil masuk ke akun ESPORT SUMBAR. Pelajari struktur 8 entitas, privasi data, dan aturan verifikasi sebelum menerbitkan kartu kolektor Marawa Monolith.",
+          ctaLabel: "Pelajari Panduan Lengkap",
+          ctaHref: "/how-it-works",
+          secondaryLabel: "Cek Keaslian Kartu QR",
+          secondaryHref: "/verify",
         },
         ...GUEST_JOURNEY_STEPS.slice(1),
       ];
@@ -529,6 +538,11 @@ export function HomePageClient({
 
     return GUEST_JOURNEY_STEPS;
   }, [isRegisteredMember, isProfilelessAuthenticated, activeProfile]);
+
+  const completedStepsCount = useMemo(
+    () => journeySteps.filter((step) => step.isCompleted).length,
+    [journeySteps]
+  );
 
   const mappedCards = useMemo(
     () => profiles.map((p) => ({ profile: p, card: mapProfileToCardVariantItem(p) })),
@@ -560,29 +574,50 @@ export function HomePageClient({
   const activeStep = journeySteps[activeStepIdx] ?? journeySteps[0];
   const activeRole = ROLE_SPECS.find((r) => r.id === activeRoleId) ?? ROLE_SPECS[0];
 
-  // Auth-aware Role CTA inside Band 2B (8-Role Explorer)
+  // Auth-aware Role CTA inside Band 2B (8-Role Explorer, never duplicates /me/card)
   const resolvedRoleAction = useMemo(() => {
     if (!isAuthenticated) {
-      return { href: activeRole.registerHref, label: activeRole.registerLabel };
+      return {
+        primaryHref: activeRole.registerHref,
+        primaryLabel: activeRole.registerLabel,
+        showSecondaryDirectory: true,
+      };
     }
 
     if (activeRole.id === "player" || activeRole.id === "coach") {
+      if (activeProfile && activeProfile.entityType === activeRole.id) {
+        return {
+          primaryHref: `/${activeProfile.entityType}/${activeProfile.slug}`,
+          primaryLabel: `Lihat Profil ${activeRole.label} Saya`,
+          showSecondaryDirectory: true,
+        };
+      }
       if (hasPersonalProfile) {
-        return { href: "/me/card", label: "Buka Kartu & Profil Saya" };
+        return {
+          primaryHref: activeRole.directoryHref,
+          primaryLabel: `Buka ${activeRole.directoryLabel}`,
+          showSecondaryDirectory: false,
+        };
       }
       return {
-        href: `/onboarding?type=${activeRole.id}`,
-        label: `Buat Profil ${activeRole.label}`,
+        primaryHref: `/onboarding?type=${activeRole.id}`,
+        primaryLabel: `Buat Profil ${activeRole.label}`,
+        showSecondaryDirectory: true,
       };
     }
 
     if (activeRole.id === "organizer") {
       if (hasOrganizerProfile) {
-        return { href: "/me/organizer", label: "Buka Workspace EO" };
+        return {
+          primaryHref: "/me/organizer",
+          primaryLabel: "Buka Workspace EO",
+          showSecondaryDirectory: true,
+        };
       }
       return {
-        href: "/onboarding?mode=org&type=organizer",
-        label: "Tambah Profil Event Organizer",
+        primaryHref: "/onboarding?mode=org&type=organizer",
+        primaryLabel: "Tambah Profil Event Organizer",
+        showSecondaryDirectory: true,
       };
     }
 
@@ -591,16 +626,29 @@ export function HomePageClient({
       ownedEntityTypes.includes(activeRole.id);
 
     if (alreadyOwnsRole) {
-      return { href: "/me/card", label: `Kelola Profil ${activeRole.label}` };
+      if (activeProfile && activeProfile.entityType === activeRole.id) {
+        return {
+          primaryHref: `/${activeProfile.entityType}/${activeProfile.slug}`,
+          primaryLabel: `Lihat Profil ${activeRole.label} Saya`,
+          showSecondaryDirectory: true,
+        };
+      }
+      return {
+        primaryHref: activeRole.directoryHref,
+        primaryLabel: `Buka ${activeRole.directoryLabel}`,
+        showSecondaryDirectory: false,
+      };
     }
 
     return {
-      href: activeRole.registerHref,
-      label: `Tambah Profil ${activeRole.label}`,
+      primaryHref: activeRole.registerHref,
+      primaryLabel: `Tambah Profil ${activeRole.label}`,
+      showSecondaryDirectory: true,
     };
   }, [
     isAuthenticated,
     activeRole,
+    activeProfile,
     hasPersonalProfile,
     hasOrganizerProfile,
     hasTeamProfile,
@@ -692,7 +740,7 @@ export function HomePageClient({
                   {heroSubtitle}
                 </p>
 
-                {/* Primary & Secondary Architectural Actions (Strictly Auth-Aware) */}
+                {/* Primary & Secondary Architectural Actions (Exactly 2 Distinct CTAs) */}
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   {isRegisteredMember && activeProfile ? (
                     <>
@@ -700,26 +748,24 @@ export function HomePageClient({
                         href={`/${activeProfile.entityType}/${activeProfile.slug}`}
                         className="btn-v5-primary text-xs sm:text-sm"
                       >
-                        <span>Lihat Kartu Saya</span>
+                        <span>Lihat Profil Publik</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
-                      <Link href="/me/card" className="btn-v5-outline-dark text-xs sm:text-sm">
-                        <span>Dashboard &amp; Ekosistem</span>
-                      </Link>
-                      <div className="flex items-center gap-4 pt-1 sm:pt-0 sm:pl-2">
+                      {activeProfile.verificationStatus !== "verified" ? (
                         <Link
-                          href="/me/ecosystem"
-                          className="link-editorial text-xs text-[#D8A93A] hover:text-[#F7F6F2]"
+                          href="/me/verification"
+                          className="btn-v5-outline-dark text-xs sm:text-sm"
                         >
-                          Hub Ekosistem
+                          <span>Ajukan Verifikasi Emas</span>
                         </Link>
+                      ) : (
                         <Link
-                          href="/me/edit"
-                          className="link-editorial text-xs text-[#A8ABB6] hover:text-[#F7F6F2]"
+                          href="/tournaments"
+                          className="btn-v5-outline-dark text-xs sm:text-sm"
                         >
-                          Edit Profil
+                          <span>Ikuti Turnamen Aktif</span>
                         </Link>
-                      </div>
+                      )}
                     </>
                   ) : isProfilelessAuthenticated ? (
                     <>
@@ -727,8 +773,8 @@ export function HomePageClient({
                         <span>Lanjutkan Buat Kartu ESPORT ID</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
-                      <a href="#alur-resmi" className="btn-v5-outline-dark text-xs sm:text-sm">
-                        <span>Lihat Alur 4 Tahap</span>
+                      <a href="#peta-sumbar" className="btn-v5-outline-dark text-xs sm:text-sm">
+                        <span>Jelajahi Peta 19 Wilayah</span>
                       </a>
                     </>
                   ) : (
@@ -737,8 +783,8 @@ export function HomePageClient({
                         <span>Buat ESPORT ID Gratis</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
-                      <a href="#alur-resmi" className="btn-v5-outline-dark text-xs sm:text-sm">
-                        <span>Lihat Alur 4 Tahap</span>
+                      <a href="#peta-sumbar" className="btn-v5-outline-dark text-xs sm:text-sm">
+                        <span>Jelajahi Peta Sumbar</span>
                       </a>
                     </>
                   )}
@@ -867,15 +913,13 @@ export function HomePageClient({
                       : "ALUR RESMI: DARI DAFTAR HINGGA PAPAN PERINGKAT"}
                   </h2>
                 </div>
-                <Link
-                  href={isRegisteredMember ? "/me/card" : "/how-it-works"}
-                  className="link-editorial text-xs sm:text-sm text-[#111216] hover:text-[#B80D3B] shrink-0"
-                >
-                  <span>
-                    {isRegisteredMember ? "Buka Dashboard Kartu" : "Baca Panduan Lengkap"}
-                  </span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Link>
+                <span className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-[#111216]/20 bg-[#FAF9F5] font-mono text-xs font-bold uppercase tracking-wider text-[#111216] shrink-0">
+                  {isRegisteredMember
+                    ? `Progres Aktif · ${completedStepsCount}/4 Tahap`
+                    : isProfilelessAuthenticated
+                    ? "Tahap 1 dari 4"
+                    : "4 Tahap Resmi"}
+                </span>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 pt-8 items-start">
@@ -1069,18 +1113,20 @@ export function HomePageClient({
                     </p>
                     <div className="flex flex-wrap items-center gap-4 pt-3">
                       <Link
-                        href={resolvedRoleAction.href}
+                        href={resolvedRoleAction.primaryHref}
                         className="btn-v5-primary text-xs sm:text-sm"
                       >
-                        <span>{resolvedRoleAction.label}</span>
+                        <span>{resolvedRoleAction.primaryLabel}</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
-                      <Link
-                        href={activeRole.directoryHref}
-                        className="btn-v5-outline-light text-xs sm:text-sm"
-                      >
-                        <span>{activeRole.directoryLabel}</span>
-                      </Link>
+                      {resolvedRoleAction.showSecondaryDirectory && (
+                        <Link
+                          href={activeRole.directoryHref}
+                          className="btn-v5-outline-light text-xs sm:text-sm"
+                        >
+                          <span>{activeRole.directoryLabel}</span>
+                        </Link>
+                      )}
                     </div>
                   </div>
 
@@ -1217,12 +1263,6 @@ export function HomePageClient({
                         </span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
-                      <Link
-                        href="/tournaments"
-                        className="link-editorial text-xs sm:text-sm text-[#F7F6F2] hover:text-[#D8A93A]"
-                      >
-                        Buka Hub Turnamen
-                      </Link>
                     </div>
                   </div>
                 )}
@@ -1334,7 +1374,10 @@ export function HomePageClient({
         {/* ================================================================ */}
         {/* BAND 3.5: OBSIDIAN INTERACTIVE 19-REGION SUMATERA BARAT MAP      */}
         {/* ================================================================ */}
-        <section className="bg-[#0B0C10] text-[#F7F6F2] py-16 sm:py-20 border-b border-white/10">
+        <section
+          id="peta-sumbar"
+          className="bg-[#0B0C10] text-[#F7F6F2] py-16 sm:py-20 border-b border-white/10 scroll-mt-16"
+        >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <SectionErrorBoundary sectionName="Peta Persebaran Sumatera Barat" tone="dark">
               <SumbarInteractiveMap initialMapStats={mapStats} />
@@ -1474,14 +1517,56 @@ export function HomePageClient({
                   </Link>
                 </div>
 
-                {/* Editorial Asymmetric Split: 1 Lead Story + Borderless Headline Index */}
+                {/* Editorial Asymmetric Split: 1 Media-Aware Lead Story + Borderless Headline Index */}
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
-                  <Link
-                    href={`/news/${leadArticle.slug}`}
-                    className="lg:col-span-7 flex flex-col gap-3 group"
-                  >
-                    <div className="flex items-center gap-3 font-mono text-xs font-bold uppercase text-[#B80D3B]">
-                      <span>{leadArticle.category}</span>
+                  <div className="lg:col-span-7 flex flex-col gap-4">
+                    {leadArticle.mediaType === "youtube" && leadArticle.embedId ? (
+                      <YouTubeCinemaPlayer
+                        compact={true}
+                        embedId={leadArticle.embedId}
+                        title={leadArticle.title}
+                        coverImage={leadArticle.coverImageUrl}
+                        externalUrl={leadArticle.externalMediaUrl}
+                        embedMeta={leadArticle.embedMeta}
+                      />
+                    ) : leadArticle.mediaType === "instagram" && leadArticle.embedId ? (
+                      <InstagramEditorialPreviewCard
+                        compact={true}
+                        title={leadArticle.title}
+                        slug={leadArticle.slug}
+                        coverImage={leadArticle.coverImageUrl}
+                        summary={leadArticle.summary}
+                        embedMeta={leadArticle.embedMeta}
+                      />
+                    ) : sanitizeNewsMediaUrl(leadArticle.coverImageUrl) ? (
+                      <Link
+                        href={`/news/${leadArticle.slug}`}
+                        className="block overflow-hidden rounded-lg bg-[#0B0C10] aspect-[16/9] group"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={sanitizeNewsMediaUrl(leadArticle.coverImageUrl)}
+                          alt={leadArticle.title}
+                          width={800}
+                          height={450}
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                        />
+                      </Link>
+                    ) : null}
+
+                    <div className="flex flex-wrap items-center gap-2.5 font-mono text-xs font-bold uppercase">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] ${
+                          leadArticle.mediaType === "youtube"
+                            ? "bg-[#B80D3B] text-white"
+                            : leadArticle.mediaType === "instagram"
+                            ? "bg-[#111216] text-[#F6D776]"
+                            : "bg-[#111216]/10 text-[#111216]"
+                        }`}
+                      >
+                        {getNewsMediaBadgeLabel(leadArticle.mediaType, leadArticle.embedMeta)}
+                      </span>
+                      <span className="text-[#B80D3B]">{leadArticle.category}</span>
                       <span className="text-[#111216]/30">/</span>
                       <span className="text-[#4E5260]">
                         {new Date(leadArticle.publishedAt).toLocaleDateString("id-ID", {
@@ -1492,18 +1577,25 @@ export function HomePageClient({
                         })}
                       </span>
                     </div>
-                    <h3 className="font-heading text-3xl sm:text-4xl font-black uppercase tracking-tight leading-[1.03] text-[#111216] group-hover:text-[#B80D3B] transition-colors">
-                      {leadArticle.title}
-                    </h3>
-                    {leadArticle.summary && (
-                      <p className="text-sm sm:text-base text-[#4E5260] leading-relaxed max-w-2xl">
-                        {leadArticle.summary}
-                      </p>
-                    )}
-                    <span className="link-editorial text-xs font-bold text-[#111216] w-fit mt-1">
-                      Baca Selengkapnya
-                    </span>
-                  </Link>
+
+                    <Link href={`/news/${leadArticle.slug}`} className="group flex flex-col gap-2">
+                      <h3 className="font-heading text-3xl sm:text-4xl font-black uppercase tracking-tight leading-[1.03] text-[#111216] group-hover:text-[#B80D3B] transition-colors">
+                        {leadArticle.title}
+                      </h3>
+                      {leadArticle.summary && (
+                        <p className="text-sm sm:text-base text-[#4E5260] leading-relaxed max-w-2xl">
+                          {leadArticle.summary}
+                        </p>
+                      )}
+                      <span className="link-editorial text-xs font-bold text-[#111216] w-fit mt-1">
+                        {leadArticle.mediaType === "youtube"
+                          ? "Buka Detail Video"
+                          : leadArticle.mediaType === "instagram"
+                          ? "Lihat Postingan Lengkap"
+                          : "Baca Selengkapnya"}
+                      </span>
+                    </Link>
+                  </div>
 
                   <div className="lg:col-span-5 flex flex-col divide-y divide-[#111216]/14 border-t lg:border-t-0 lg:border-l border-[#111216]/14 lg:pl-8">
                     {secondaryArticles.length > 0 ? (
@@ -1511,17 +1603,30 @@ export function HomePageClient({
                         <Link
                           key={art.id}
                           href={`/news/${art.slug}`}
-                          className="py-4 first:pt-0 flex flex-col gap-1 group"
+                          className="py-4 first:pt-0 flex flex-col gap-1.5 group"
                         >
-                          <span className="font-mono text-[10px] font-bold uppercase text-[#8A6208]">
-                            {art.category} /{" "}
-                            {new Date(art.publishedAt).toLocaleDateString("id-ID", {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                              timeZone: "Asia/Jakarta",
-                            })}
-                          </span>
+                          <div className="flex flex-wrap items-center gap-2 font-mono text-[10px] font-bold uppercase">
+                            <span
+                              className={`px-1.5 py-0.5 rounded ${
+                                art.mediaType === "youtube"
+                                  ? "bg-[#B80D3B] text-white"
+                                  : art.mediaType === "instagram"
+                                  ? "bg-[#111216] text-[#F6D776]"
+                                  : "bg-[#111216]/10 text-[#111216]"
+                              }`}
+                            >
+                              {getNewsMediaBadgeLabel(art.mediaType, art.embedMeta)}
+                            </span>
+                            <span className="text-[#8A6208]">
+                              {art.category} /{" "}
+                              {new Date(art.publishedAt).toLocaleDateString("id-ID", {
+                                day: "numeric",
+                                month: "short",
+                                year: "numeric",
+                                timeZone: "Asia/Jakarta",
+                              })}
+                            </span>
+                          </div>
                           <h4 className="font-heading text-xl font-extrabold uppercase text-[#111216] group-hover:text-[#B80D3B] transition-colors leading-snug">
                             {art.title}
                           </h4>
@@ -1533,8 +1638,8 @@ export function HomePageClient({
                           Arsip Redaksi
                         </span>
                         <p className="text-sm text-[#4E5260] leading-relaxed">
-                          Pantau pembaruan liga daerah, hasil kualifikasi 19 kota/kabupaten, serta
-                          pengumuman resmi dari Event Organizer terdaftar.
+                          Pantau pembaruan liga daerah, tayangan video turnamen, serta pengumuman
+                          resmi dari Event Organizer terdaftar di 19 wilayah Sumatera Barat.
                         </p>
                       </div>
                     )}
@@ -1543,21 +1648,21 @@ export function HomePageClient({
               </RevealBlock>
             )}
 
-            {/* CLOSING LAUNCH ACTION BAND (Auth-Aware, Zero /register for Logged-In Users) */}
+            {/* CLOSING LAUNCH ACTION BAND (Zero Duplicate Destinations Across All Auth States) */}
             <div className="pt-12 border-t-2 border-[#111216] flex flex-col lg:flex-row lg:items-end justify-between gap-6">
               <div className="max-w-2xl">
                 <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#B80D3B]">
                   {isRegisteredMember
-                    ? "Dashboard Anggota"
+                    ? "Eksplorasi Ekosistem"
                     : isProfilelessAuthenticated
-                    ? "Langkah Berikutnya"
+                    ? "Kenali Ekosistem"
                     : "Mulai Sekarang"}
                 </span>
                 <h2 className="font-heading text-3xl sm:text-5xl font-black uppercase tracking-tight leading-[0.98] text-[#111216] mt-1">
                   {isRegisteredMember
-                    ? "KELOLA KARTU, KONEKSI & PERINGKAT ESBR ANDA"
+                    ? "JELAJAHI DIREKTORI 8 ENTITAS & PERINGKAT ESBR"
                     : isProfilelessAuthenticated
-                    ? "LENGKAPI DATA KARTU & TERBITKAN ESPORT ID ANDA"
+                    ? "LIHAT DIREKTORI AKTIF & KLASEMEN SUMATERA BARAT"
                     : "TERBITKAN KARTU MARAWA & MASUK PERINGKAT SUMBAR"}
                 </h2>
               </div>
@@ -1565,22 +1670,22 @@ export function HomePageClient({
               <div className="flex flex-wrap items-center gap-3 shrink-0">
                 {isRegisteredMember ? (
                   <>
-                    <Link href="/me/card" className="btn-v5-primary text-xs sm:text-sm">
-                      <span>Buka Dashboard Saya</span>
+                    <Link href="/explore" className="btn-v5-primary text-xs sm:text-sm">
+                      <span>Jelajahi Direktori Sumbar</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </Link>
-                    <Link href="/tournaments" className="btn-v5-outline-light text-xs sm:text-sm">
-                      <span>Jelajahi Turnamen</span>
+                    <Link href="/leaderboard" className="btn-v5-outline-light text-xs sm:text-sm">
+                      <span>Papan Peringkat ESBR</span>
                     </Link>
                   </>
                 ) : isProfilelessAuthenticated ? (
                   <>
-                    <Link href="/onboarding" className="btn-v5-primary text-xs sm:text-sm">
-                      <span>Lanjutkan Buat Kartu ESPORT ID</span>
+                    <Link href="/explore" className="btn-v5-primary text-xs sm:text-sm">
+                      <span>Jelajahi Ekosistem Dulu</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </Link>
-                    <Link href="/tournaments" className="btn-v5-outline-light text-xs sm:text-sm">
-                      <span>Jelajahi Turnamen</span>
+                    <Link href="/leaderboard" className="btn-v5-outline-light text-xs sm:text-sm">
+                      <span>Papan Peringkat ESBR</span>
                     </Link>
                   </>
                 ) : (
@@ -1589,11 +1694,8 @@ export function HomePageClient({
                       <span>Daftar &amp; Buat Kartu</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </Link>
-                    <Link
-                      href="/onboarding?mode=org&type=organizer"
-                      className="btn-v5-outline-light text-xs sm:text-sm"
-                    >
-                      <span>Daftar Jadi EO</span>
+                    <Link href="/explore" className="btn-v5-outline-light text-xs sm:text-sm">
+                      <span>Jelajahi Direktori</span>
                     </Link>
                   </>
                 )}

@@ -45,6 +45,7 @@ const mockStats: PlatformStats = {
   totalVenues: 12,
   totalCampuses: 15,
   totalSchools: 24,
+  totalOrganizers: 3,
   activeRegions: 19,
   verifiedCount: 42,
 };
@@ -111,9 +112,9 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
       expect(html).toContain("ESPORT SUMBAR");
       expect(html).toContain("ALUR RESMI");
 
-      // Tombol Aksi Hero
+      // Tombol Aksi Hero (V13: tepat 2 CTA unik)
       expect(html).toContain("Buat ESPORT ID Gratis");
-      expect(html).toContain("Lihat Alur 4 Tahap");
+      expect(html).toContain("Jelajahi Peta Sumbar");
       expect(html).toContain("Lihat Turnamen Live");
 
       // Ekosistem 8 Pilar termasuk Event Organizer
@@ -128,7 +129,7 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
       expect(html).toContain("Sekolah");
     });
 
-    it("harus menampilkan sapaan pengguna dan tombol 'Lihat Kartu Saya' ketika pengguna sudah terdaftar", () => {
+    it("harus menampilkan sapaan pengguna dan 2 tombol aksi unik ketika pengguna sudah terdaftar", () => {
       const html = renderToString(
         <HomePageClient
           stats={mockStats}
@@ -139,9 +140,10 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
       );
 
       expect(html).toContain("Selamat datang kembali, Randi Pratama");
-      expect(html).toContain("Lihat Kartu Saya");
-      expect(html).toContain("Hub Ekosistem");
-      expect(html).toContain('href="/me/ecosystem"');
+      expect(html).toContain("Lihat Profil Publik");
+      expect(html).toContain("Ikuti Turnamen Aktif");
+      expect(html).toContain('href="/player/randi-pratama"');
+      expect(html).not.toContain("Buat ESPORT ID Gratis");
     });
 
     it("tidak boleh mengandung istilah dan klaim terlarang di HTML keluaran", () => {
@@ -180,7 +182,7 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
       expect(html).toContain("Sekolah");
     });
 
-    it("harus menampilkan sapaan pengguna dan tautan Hub Ekosistem ketika pengguna sudah terdaftar", () => {
+    it("harus menampilkan sapaan pengguna dan tautan profil unik tanpa tombol daftar akun saat sudah login", () => {
       const html = renderToString(
         <HomePageClient
           stats={mockStats}
@@ -191,8 +193,8 @@ describe("Halaman Publik Liquid Glass V3 (Bagian 7)", () => {
       );
 
       expect(html).toContain("Selamat datang kembali, Randi Pratama");
-      expect(html).toContain("Lihat Kartu Saya");
-      expect(html).toContain('href="/me/ecosystem"');
+      expect(html).toContain("Lihat Profil Publik");
+      expect(html).toContain('href="/player/randi-pratama"');
     });
 
     it("EntityDirectoryView harus merender direktori dengan EsportCard EA FC dan status verifikasi tunggal", () => {

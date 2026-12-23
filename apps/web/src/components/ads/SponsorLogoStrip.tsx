@@ -123,23 +123,23 @@ export function SponsorLogoStrip({ sponsors = [] }: SponsorLogoStripProps) {
     return (
       <section
         aria-label="Ruang Partner dan Sponsor Resmi ESPORT SUMBAR"
-        className="w-full bg-[#11131A] border-y border-white/10 text-[#F7F6F2]"
+        className="w-full bg-[#0F1118] border-y border-white/10 text-[#F7F6F2]"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span
               aria-hidden="true"
-              className="w-2 h-2 bg-[#D91147] rotate-45 shrink-0"
+              className="w-1.5 h-1.5 bg-[#D8A93A] rotate-45 shrink-0"
             />
-            <span className="font-mono text-[11px] sm:text-xs font-bold uppercase tracking-widest text-[#A8ABB6]">
-              RUANG PARTNER &amp; SPONSOR RESMI ESPORT SUMBAR
+            <span className="font-mono text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em] text-[#D8A93A]">
+              PARTNER &amp; SPONSOR RESMI ESPORT SUMBAR
             </span>
           </div>
           <Link
             href="/contact"
-            className="link-editorial text-xs font-bold text-[#D8A93A] hover:text-[#F7F6F2] transition-colors min-h-[36px] inline-flex items-center gap-1.5"
+            className="link-editorial text-xs font-semibold text-[#A8ABB6] hover:text-[#F7F6F2] transition-colors min-h-[44px] inline-flex items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D91147] rounded-sm"
           >
-            <span>Ajukan Kerja Sama</span>
+            <span>Ajukan Kemitraan</span>
             <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
           </Link>
         </div>
@@ -147,21 +147,32 @@ export function SponsorLogoStrip({ sponsors = [] }: SponsorLogoStripProps) {
     );
   }
 
-  const useMarquee = validSponsors.length > 5;
+  const useMarquee = validSponsors.length >= 5;
   const renderedItems = useMarquee ? [...validSponsors, ...validSponsors] : validSponsors;
 
-  const renderSponsorItem = (item: SponsorLogoItem, keySuffix: string) => {
-    const imgEl = (
-      /* eslint-disable-next-line @next/next/no-img-element */
-      <img
-        src={item.logoUrl}
-        alt={item.name}
-        width={128}
-        height={36}
-        loading="lazy"
-        className="h-8 sm:h-9 w-auto max-w-[136px] object-contain grayscale opacity-75 group-hover/logo:grayscale-0 group-hover/logo:opacity-100 group-focus-visible/logo:grayscale-0 group-focus-visible/logo:opacity-100 transition-all duration-200"
-      />
+  const renderFlagshipSponsor = (item: SponsorLogoItem, keySuffix: string) => {
+    const content = (
+      <>
+        <div className="flex items-center justify-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={item.logoUrl}
+            alt={item.name}
+            width={280}
+            height={74}
+            loading="lazy"
+            decoding="async"
+            className="h-14 sm:h-16 md:h-[74px] w-auto max-w-[200px] sm:max-w-[250px] md:max-w-[280px] object-contain opacity-95 group-hover/logo:opacity-100 group-hover/logo:scale-[1.03] group-focus-visible/logo:opacity-100 transition-all duration-200"
+          />
+        </div>
+        <span className="text-[11px] font-mono uppercase tracking-wider text-[#A8ABB6] group-hover/logo:text-[#F7F6F2] transition-colors text-center max-w-[240px] truncate">
+          {item.name}
+        </span>
+      </>
     );
+
+    const stageClass =
+      "group/logo flex flex-col items-center justify-center gap-2.5 px-6 sm:px-8 py-4 rounded-xl bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.08] hover:border-[#D8A93A]/50 transition-all duration-200 min-h-[44px] max-w-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D91147]";
 
     if (item.websiteUrl) {
       const isExternal = item.websiteUrl.startsWith("https://");
@@ -174,7 +185,59 @@ export function SponsorLogoStrip({ sponsors = [] }: SponsorLogoStripProps) {
           onClick={() => sendSponsorClickBeacon(item.id)}
           aria-label={`Kunjungi partner resmi ${item.name}`}
           title={item.name}
-          className="group/logo shrink-0 min-h-[44px] px-3 inline-flex items-center justify-center rounded-md focus-visible:outline-2 focus-visible:outline-[#D91147] transition-opacity"
+          className={stageClass}
+        >
+          {content}
+        </a>
+      );
+    }
+
+    return (
+      <div
+        key={`${item.id}-${keySuffix}`}
+        title={item.name}
+        className={stageClass}
+      >
+        {content}
+      </div>
+    );
+  };
+
+  const renderMarqueeSponsor = (
+    item: SponsorLogoItem,
+    keySuffix: string,
+    isDuplicate: boolean
+  ) => {
+    const imgEl = (
+      /* eslint-disable-next-line @next/next/no-img-element */
+      <img
+        src={item.logoUrl}
+        alt={isDuplicate ? "" : item.name}
+        width={220}
+        height={64}
+        loading="lazy"
+        decoding="async"
+        className="h-12 sm:h-14 md:h-16 w-auto max-w-[180px] sm:max-w-[220px] object-contain opacity-95 group-hover/logo:opacity-100 group-hover/logo:scale-[1.03] group-focus-visible/logo:opacity-100 transition-all duration-200"
+      />
+    );
+
+    const stageClass =
+      "group/logo shrink-0 min-h-[44px] px-5 py-3 rounded-xl bg-white/[0.03] hover:bg-white/[0.065] border border-white/[0.07] hover:border-[#D8A93A]/45 inline-flex items-center justify-center transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D91147]";
+
+    if (item.websiteUrl) {
+      const isExternal = item.websiteUrl.startsWith("https://");
+      return (
+        <a
+          key={`${item.id}-${keySuffix}`}
+          href={item.websiteUrl}
+          target={isExternal ? "_blank" : undefined}
+          rel={isExternal ? "sponsored noopener noreferrer" : undefined}
+          onClick={() => sendSponsorClickBeacon(item.id)}
+          aria-label={isDuplicate ? undefined : `Kunjungi partner resmi ${item.name}`}
+          aria-hidden={isDuplicate ? true : undefined}
+          tabIndex={isDuplicate ? -1 : undefined}
+          title={item.name}
+          className={stageClass}
         >
           {imgEl}
         </a>
@@ -184,8 +247,9 @@ export function SponsorLogoStrip({ sponsors = [] }: SponsorLogoStripProps) {
     return (
       <div
         key={`${item.id}-${keySuffix}`}
+        aria-hidden={isDuplicate ? true : undefined}
         title={item.name}
-        className="group/logo shrink-0 min-h-[44px] px-3 inline-flex items-center justify-center"
+        className={stageClass}
       >
         {imgEl}
       </div>
@@ -195,69 +259,67 @@ export function SponsorLogoStrip({ sponsors = [] }: SponsorLogoStripProps) {
   return (
     <section
       aria-label="Partner dan Sponsor Resmi ESPORT SUMBAR"
-      className="relative w-full bg-[#11131A] border-y border-white/10 text-[#F7F6F2] overflow-hidden group"
+      className="relative w-full bg-[#0F1118] border-y border-white/10 text-[#F7F6F2] overflow-hidden group"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6 py-3">
-        <div className="flex items-center justify-between sm:justify-start gap-3 shrink-0 sm:border-r sm:border-white/12 sm:pr-5">
-          <div className="flex items-center gap-2.5">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        {/* Refined Header Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5 sm:mb-6">
+          <div className="flex items-center gap-2.5 min-w-0">
             <span
               aria-hidden="true"
               className="w-1.5 h-1.5 bg-[#D8A93A] rotate-45 shrink-0"
             />
-            <span className="font-mono text-[10px] sm:text-[11px] font-bold uppercase tracking-widest text-[#D8A93A] whitespace-nowrap">
-              PARTNER &amp; SPONSOR RESMI
+            <span className="font-mono text-[11px] sm:text-xs font-bold uppercase tracking-[0.14em] text-[#D8A93A]">
+              PARTNER &amp; SPONSOR RESMI ESPORT SUMBAR
             </span>
           </div>
 
-          {useMarquee && (
-            <button
-              type="button"
-              onClick={() => setPaused((prev) => !prev)}
-              aria-label={paused ? "Lanjutkan gerakan logo partner" : "Jeda gerakan logo partner"}
-              aria-pressed={paused}
-              className="sm:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-md border border-white/12 text-[#A8ABB6] hover:text-[#F7F6F2] transition-colors cursor-pointer"
+          <div className="flex items-center gap-3 shrink-0">
+            {useMarquee && (
+              <button
+                type="button"
+                onClick={() => setPaused((prev) => !prev)}
+                aria-label={
+                  paused ? "Lanjutkan gerakan logo partner" : "Jeda gerakan logo partner"
+                }
+                aria-pressed={paused}
+                className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-white/15 text-[#A8ABB6] hover:text-[#F7F6F2] hover:border-white/30 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D91147]"
+              >
+                {paused ? (
+                  <Play className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Pause className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+            )}
+
+            <Link
+              href="/contact"
+              className="link-editorial text-xs font-semibold text-[#A8ABB6] hover:text-[#F7F6F2] transition-colors min-h-[44px] inline-flex items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D91147] rounded-sm"
             >
-              {paused ? (
-                <Play className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <Pause className="w-3.5 h-3.5" aria-hidden="true" />
-              )}
-            </button>
-          )}
+              <span>Ajukan Kemitraan</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
+          </div>
         </div>
 
+        {/* Adaptive Showcase: Flagship Principal Stage (1-4) vs Full-Color Pausable Marquee (5+) */}
         {useMarquee ? (
-          <>
-            <div className="flex-1 overflow-hidden">
-              <div
-                className={`animate-marawa-marquee items-center gap-8 sm:gap-10 pr-8 sm:pr-10 ${
-                  paused ? "marawa-marquee-paused" : ""
-                }`}
-              >
-                {renderedItems.map((item, idx) =>
-                  renderSponsorItem(item, `m-${idx}`)
-                )}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setPaused((prev) => !prev)}
-              aria-label={paused ? "Lanjutkan gerakan logo partner" : "Jeda gerakan logo partner"}
-              aria-pressed={paused}
-              className="hidden sm:inline-flex shrink-0 min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-white/12 text-[#A8ABB6] hover:text-[#F7F6F2] hover:border-white/25 transition-colors cursor-pointer"
+          <div className="overflow-hidden">
+            <div
+              className={`animate-marawa-marquee items-center gap-10 sm:gap-14 pr-10 sm:pr-14 ${
+                paused ? "marawa-marquee-paused" : ""
+              }`}
             >
-              {paused ? (
-                <Play className="w-3.5 h-3.5" aria-hidden="true" />
-              ) : (
-                <Pause className="w-3.5 h-3.5" aria-hidden="true" />
+              {renderedItems.map((item, idx) =>
+                renderMarqueeSponsor(item, `m-${idx}`, idx >= validSponsors.length)
               )}
-            </button>
-          </>
+            </div>
+          </div>
         ) : (
-          <div className="flex-1 flex flex-wrap items-center justify-center sm:justify-start gap-6 sm:gap-10">
+          <div className="flex flex-wrap items-stretch justify-center gap-4 sm:gap-6">
             {renderedItems.map((item, idx) =>
-              renderSponsorItem(item, `s-${idx}`)
+              renderFlagshipSponsor(item, `s-${idx}`)
             )}
           </div>
         )}

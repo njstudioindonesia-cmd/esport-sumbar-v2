@@ -5,6 +5,7 @@
  */
 
 import { ArticleCategory, ArticleStatus } from "@esport-sumbar/contracts";
+import type { NewsMediaType, NewsEmbedMeta } from "@esport-sumbar/domain";
 
 export interface ContentArticleRecord {
   id: string;
@@ -14,6 +15,10 @@ export interface ContentArticleRecord {
   content: string;
   category: ArticleCategory;
   coverImageUrl: string | null;
+  mediaType?: NewsMediaType;
+  externalMediaUrl?: string | null;
+  embedId?: string | null;
+  embedMeta?: NewsEmbedMeta | null;
   regionId: string | null;
   regionName?: string;
   primaryGameId: string | null;

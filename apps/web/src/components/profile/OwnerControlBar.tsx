@@ -9,7 +9,6 @@ import {
   Lock,
   Eye,
   EyeOff,
-  Share2,
   UserCheck,
   Monitor,
   Trophy,
@@ -19,9 +18,7 @@ import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import { ProfileEditDrawer } from "./drawers/ProfileEditDrawer";
 import { VerificationDrawer } from "./drawers/VerificationDrawer";
 import { PrivacySettingsModal } from "./drawers/PrivacySettingsModal";
-import { ShareCardModal } from "@/components/card/ShareCardModal";
 import { mapVerificationToCard } from "@esport-sumbar/contracts";
-import { mapProfileToUnifiedCardData } from "@/lib/cards/mapping";
 
 export interface OwnerControlBarProps {
   profile: UnifiedProfileDetail;
@@ -46,7 +43,6 @@ export function OwnerControlBar({
   const [privacyModalOpen, setPrivacyModalOpen] = useState(
     initialAction === "privacy"
   );
-  const [shareModalOpen, setShareModalOpen] = useState(false);
 
   useEffect(() => {
     setEditDrawerOpen(initialAction === "edit");
@@ -157,15 +153,6 @@ export function OwnerControlBar({
             <span>Privasi Data</span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => setShareModalOpen(true)}
-            className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-white/12 text-xs font-semibold text-[#F7F6F2] transition-colors cursor-pointer"
-          >
-            <Share2 className="w-3.5 h-3.5 text-[#A8ABB6]" aria-hidden="true" />
-            <span>Bagikan Kartu</span>
-          </button>
-
           <div className="sm:ml-auto">
             <button
               type="button"
@@ -205,19 +192,6 @@ export function OwnerControlBar({
           if (onProfileUpdated) onProfileUpdated();
         }}
       />
-
-      {shareModalOpen && (
-        <ShareCardModal
-          isOpen={shareModalOpen}
-          onClose={() => setShareModalOpen(false)}
-          cardData={{
-            type: profile.entityType as any,
-            rarity: (profile.rarityTier as any) || "rookie",
-            verification: (cardStatus === "prov_verified" ? "verified" : cardStatus) as any,
-            data: mapProfileToUnifiedCardData(profile),
-          }}
-        />
-      )}
     </>
   );
 }

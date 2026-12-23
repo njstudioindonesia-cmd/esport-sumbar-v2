@@ -63,7 +63,7 @@ export function Footer() {
             <Link href="/coaches" className="hover:text-white transition-colors py-0.5">
               Pelatih
             </Link>
-            <Link href="/tournaments" className="hover:text-white transition-colors py-0.5">
+            <Link href="/explore?tab=organizer" className="hover:text-white transition-colors py-0.5">
               Event Organizer
             </Link>
             <Link href="/communities" className="hover:text-white transition-colors py-0.5">

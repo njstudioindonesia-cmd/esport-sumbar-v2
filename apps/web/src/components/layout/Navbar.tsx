@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Menu,
   X,
@@ -11,6 +11,7 @@ import {
   Trophy,
   BarChart3,
   LogIn,
+  LogOut,
   Search,
   Network,
   ShieldCheck,
@@ -21,7 +22,6 @@ import {
   CalendarCheck,
   CreditCard,
   Edit3,
-  Bell,
 } from "lucide-react";
 import { BrandLogo } from "@/components/brand";
 import { CommandPalette } from "@/components/shared/CommandPalette";
@@ -30,6 +30,7 @@ import { NotificationPanel } from "@/components/layout/NotificationPanel";
 import { MobileBottomNav } from "@/components/layout/MobileBottomNav";
 import { MarawaTopRule } from "@/components/motion/EditorialMotion";
 import { createClient } from "@/lib/supabase/client";
+import { signOutAction } from "@/app/actions/auth";
 
 /**
  * ESPORT SUMBAR V5 Editorial Top Navigation
@@ -44,6 +45,18 @@ export function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [currentUser, setCurrentUser] = useState<{ id: string; email: string } | null>(null);
   const pathname = usePathname();
+  const router = useRouter();
+
+  const handleMobileSignOut = async () => {
+    setMobileMenuOpen(false);
+    try {
+      await signOutAction();
+      router.push("/login");
+      router.refresh();
+    } catch {
+      router.push("/login");
+    }
+  };
 
   const navLinks = [
     { href: "/", label: "Beranda" },
@@ -176,26 +189,27 @@ export function Navbar() {
               <Search className="w-[18px] h-[18px]" aria-hidden="true" />
             </button>
 
-            <Link
-              href={currentUser ? "/me/card" : "/register"}
-              className="min-h-[40px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-extrabold tracking-wide inline-flex items-center transition-colors active:scale-[0.985]"
-            >
-              <span>{currentUser ? "Profil Saya" : "Buat ESPORT ID"}</span>
-            </Link>
-
             {currentUser ? (
               <div className="flex items-center gap-2 pl-1 border-l border-white/12">
                 <NotificationPanel />
                 <UserProfileDropdown />
               </div>
             ) : (
-              <Link
-                href="/login"
-                className="min-h-[40px] px-3.5 py-2 rounded-lg border border-white/20 hover:border-white hover:bg-white hover:text-[#0B0C10] text-xs font-bold text-[#F7F6F2] inline-flex items-center gap-1.5 transition-colors"
-              >
-                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Masuk</span>
-              </Link>
+              <>
+                <Link
+                  href="/register"
+                  className="min-h-[40px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-extrabold tracking-wide inline-flex items-center transition-colors active:scale-[0.985]"
+                >
+                  <span>Buat ESPORT ID</span>
+                </Link>
+                <Link
+                  href="/login"
+                  className="min-h-[40px] px-3.5 py-2 rounded-lg border border-white/20 hover:border-white hover:bg-white hover:text-[#0B0C10] text-xs font-bold text-[#F7F6F2] inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Masuk</span>
+                </Link>
+              </>
             )}
           </div>
 
@@ -254,7 +268,6 @@ export function Navbar() {
               ...(currentUser
                 ? [
                     { href: "/me/card", label: "Profil & Kartu Saya", icon: CreditCard },
-                    { href: "/me/notifications", label: "Pusat Notifikasi Akun", icon: Bell },
                     { href: "/me/edit", label: "Edit Profil & Sampul", icon: Edit3 },
                     { href: "/me/bookings", label: "Riwayat Booking Saya", icon: CalendarCheck },
                     { href: "/me/venue", label: "Kelola Booking Venue", icon: Monitor },
@@ -288,13 +301,14 @@ export function Navbar() {
 
           <div className="mt-auto pt-5 border-t border-white/12 flex flex-col gap-3">
             {currentUser ? (
-              <Link
-                href="/me/card"
-                onClick={() => setMobileMenuOpen(false)}
-                className="btn-v5-primary w-full text-sm"
+              <button
+                type="button"
+                onClick={handleMobileSignOut}
+                className="min-h-[46px] w-full px-4 py-2.5 rounded-lg border border-[#FF6B63]/35 bg-[#D92D20]/10 hover:bg-[#D92D20]/20 text-sm font-bold text-[#FF6B63] inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                Buka Profil &amp; Kartu Saya
-              </Link>
+                <LogOut className="w-4 h-4" aria-hidden="true" />
+                <span>Keluar Akun</span>
+              </button>
             ) : (
               <>
                 <Link

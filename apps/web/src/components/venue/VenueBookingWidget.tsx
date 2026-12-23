@@ -15,7 +15,6 @@ import {
   ArrowRight,
   Cpu,
   CreditCard,
-  Settings,
 } from "lucide-react";
 import type {
   VenueZoneItem,
@@ -312,16 +311,6 @@ export function VenueBookingWidget({
             Booking Zona PC &amp; Arena
           </h2>
         </div>
-
-        {isOwner && (
-          <Link
-            href={`/me/venue?venue=${venueProfileId}`}
-            className="min-h-[40px] px-4 py-2 rounded-lg bg-[#111216] hover:bg-[#D91147] text-[#FAF9F5] text-xs font-bold inline-flex items-center gap-2 transition-colors"
-          >
-            <Settings className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Atur Zona PC &amp; Tarif di /me/venue</span>
-          </Link>
-        )}
       </div>
 
       {/* Loading State */}
@@ -345,10 +334,10 @@ export function VenueBookingWidget({
           {isOwner && (
             <Link
               href={`/me/venue?venue=${venueProfileId}`}
-              className="shrink-0 min-h-[44px] px-5 py-2.5 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2 transition-colors"
+              className="shrink-0 text-xs font-bold text-[#B80D3B] hover:text-[#111216] underline underline-offset-4 inline-flex items-center gap-1.5 transition-colors min-h-[40px]"
             >
-              <Monitor className="w-4 h-4" aria-hidden="true" />
-              <span>Atur Zona PC &amp; Tarif di /me/venue</span>
+              <span>Atur zona PC &amp; tarif di Pengelolaan Venue</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           )}
         </div>
@@ -540,16 +529,6 @@ export function VenueBookingWidget({
                       {selectedZone.name} ({formatIdr(selectedZone.pricePerHourIdr)}/jam)
                     </h3>
                   </div>
-
-                  {isSignedIn === false && (
-                    <Link
-                      href={`/login?redirect=${encodeURIComponent(`/venue/${venueSlug}`)}`}
-                      className="min-h-[40px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold inline-flex items-center gap-2"
-                    >
-                      <span>Masuk untuk Booking</span>
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </Link>
-                  )}
                 </div>
 
                 {errorMsg && (

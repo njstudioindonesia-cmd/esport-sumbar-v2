@@ -4,6 +4,11 @@ import {
   searchArticles,
   getArticleBySlug as getContentArticleBySlug,
 } from "@/lib/services/content";
+import {
+  isValidNewsMediaType,
+  type NewsMediaType,
+  type NewsEmbedMeta,
+} from "@esport-sumbar/domain";
 
 export interface PublicArticle {
   id: string;
@@ -13,11 +18,64 @@ export interface PublicArticle {
   content: string;
   category: string;
   coverImageUrl: string | null;
+  mediaType?: NewsMediaType;
+  externalMediaUrl?: string | null;
+  embedId?: string | null;
+  embedMeta?: NewsEmbedMeta | null;
   regionId: string | null;
   regionName?: string;
   authorName?: string;
   status?: string;
   publishedAt: string;
+}
+
+const PUBLIC_ARTICLE_SELECT_V13 =
+  "id, title, slug, summary, content, category, cover_image_url, media_type, external_media_url, embed_id, embed_meta_jsonb, region_id, status, published_at, regions(name)";
+const PUBLIC_ARTICLE_SELECT_LEGACY =
+  "id, title, slug, summary, content, category, cover_image_url, region_id, status, published_at, regions(name)";
+
+function normalizeMediaType(raw: unknown): NewsMediaType {
+  return isValidNewsMediaType(raw) ? raw : "article";
+}
+
+function normalizeEmbedMeta(raw: unknown): NewsEmbedMeta | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  if (Object.keys(obj).length === 0) return null;
+  return obj as NewsEmbedMeta;
+}
+
+function isMissingSocialColumnsError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string; details?: string } | null;
+  if (!e) return false;
+  if (e.code === "42703") return true;
+  const msg = `${e.message || ""} ${e.details || ""}`.toLowerCase();
+  return (
+    msg.includes("media_type") ||
+    msg.includes("external_media_url") ||
+    msg.includes("embed_id") ||
+    msg.includes("embed_meta_jsonb")
+  );
+}
+
+function mapRawArticle(item: any): PublicArticle {
+  return {
+    id: item.id,
+    title: item.title,
+    slug: item.slug,
+    summary: item.summary,
+    content: item.content,
+    category: item.category,
+    coverImageUrl: item.cover_image_url,
+    mediaType: normalizeMediaType(item.media_type),
+    externalMediaUrl: item.external_media_url || null,
+    embedId: item.embed_id || null,
+    embedMeta: normalizeEmbedMeta(item.embed_meta_jsonb),
+    regionId: item.region_id,
+    regionName: item.regions?.name,
+    status: item.status,
+    publishedAt: item.published_at || new Date().toISOString(),
+  };
 }
 
 /**
@@ -47,6 +105,10 @@ export async function getLatestArticles(options?: {
         content: item.content,
         category: item.category,
         coverImageUrl: item.coverImageUrl,
+        mediaType: normalizeMediaType(item.mediaType),
+        externalMediaUrl: item.externalMediaUrl || null,
+        embedId: item.embedId || null,
+        embedMeta: item.embedMeta || null,
         regionId: item.regionId,
         regionName: item.regionName,
         authorName: item.authorName,
@@ -61,44 +123,41 @@ export async function getLatestArticles(options?: {
   // Jalur Monolitik Warisan (Rollback Path)
   try {
     const supabase = createPublicServerClient();
-    let query = (supabase.from("articles") as any)
-      .select("id, title, slug, summary, content, category, cover_image_url, region_id, status, published_at, regions(name)")
-      .order("published_at", { ascending: false });
+    const buildQuery = (columns: string) => {
+      let query = (supabase.from("articles") as any)
+        .select(columns)
+        .order("published_at", { ascending: false });
 
-    if (options?.status && options.status !== "all") {
-      query = query.eq("status", options.status);
-    } else if (!options?.status) {
-      query = query.eq("status", "published");
+      if (options?.status && options.status !== "all") {
+        query = query.eq("status", options.status);
+      } else if (!options?.status) {
+        query = query.eq("status", "published");
+      }
+
+      if (options?.category && options.category !== "all") {
+        query = query.eq("category", options.category);
+      }
+
+      if (options?.regionId && options.regionId !== "all") {
+        query = query.eq("region_id", options.regionId);
+      }
+
+      if (options?.limit) {
+        query = query.limit(options.limit);
+      }
+
+      return query;
+    };
+
+    let { data, error } = await buildQuery(PUBLIC_ARTICLE_SELECT_V13);
+    if (error && isMissingSocialColumnsError(error)) {
+      const fallbackRes = await buildQuery(PUBLIC_ARTICLE_SELECT_LEGACY);
+      data = fallbackRes.data;
+      error = fallbackRes.error;
     }
-
-    if (options?.category && options.category !== "all") {
-      query = query.eq("category", options.category);
-    }
-
-    if (options?.regionId && options.regionId !== "all") {
-      query = query.eq("region_id", options.regionId);
-    }
-
-    if (options?.limit) {
-      query = query.limit(options.limit);
-    }
-
-    const { data, error } = await query;
 
     if (!error && data && data.length > 0) {
-      return data.map((item: any) => ({
-        id: item.id,
-        title: item.title,
-        slug: item.slug,
-        summary: item.summary,
-        content: item.content,
-        category: item.category,
-        coverImageUrl: item.cover_image_url,
-        regionId: item.region_id,
-        regionName: item.regions?.name,
-        status: item.status,
-        publishedAt: item.published_at || new Date().toISOString(),
-      }));
+      return data.map(mapRawArticle);
     }
   } catch (err) {
     console.warn("Database articles query warning:", err);
@@ -124,6 +183,10 @@ export async function getArticleBySlug(slug: string): Promise<PublicArticle | nu
           content: article.content,
           category: article.category,
           coverImageUrl: article.coverImageUrl,
+          mediaType: normalizeMediaType(article.mediaType),
+          externalMediaUrl: article.externalMediaUrl || null,
+          embedId: article.embedId || null,
+          embedMeta: article.embedMeta || null,
           regionId: article.regionId,
           regionName: article.regionName,
           authorName: article.authorName,
@@ -139,26 +202,24 @@ export async function getArticleBySlug(slug: string): Promise<PublicArticle | nu
   // Jalur Monolitik Warisan (Rollback Path)
   try {
     const supabase = createPublicServerClient();
-    const { data, error } = await (supabase.from("articles") as any)
-      .select("id, title, slug, summary, content, category, cover_image_url, region_id, status, published_at, regions(name)")
+    let { data, error } = await (supabase.from("articles") as any)
+      .select(PUBLIC_ARTICLE_SELECT_V13)
       .eq("slug", slug)
       .eq("status", "published")
       .maybeSingle();
 
+    if (error && isMissingSocialColumnsError(error)) {
+      const fallbackRes = await (supabase.from("articles") as any)
+        .select(PUBLIC_ARTICLE_SELECT_LEGACY)
+        .eq("slug", slug)
+        .eq("status", "published")
+        .maybeSingle();
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    }
+
     if (!error && data) {
-      return {
-        id: data.id,
-        title: data.title,
-        slug: data.slug,
-        summary: data.summary,
-        content: data.content,
-        category: data.category,
-        coverImageUrl: data.cover_image_url,
-        regionId: data.region_id,
-        regionName: (data as any).regions?.name,
-        status: (data as any).status,
-        publishedAt: data.published_at || new Date().toISOString(),
-      };
+      return mapRawArticle(data);
     }
   } catch (err) {
     console.warn("Database article by slug warning:", err);

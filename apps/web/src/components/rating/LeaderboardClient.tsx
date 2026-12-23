@@ -293,7 +293,7 @@ export function LeaderboardClient({
                 </select>
               </div>
 
-              {hasActiveFilters && (
+              {hasActiveFilters && filtered.length > 0 && (
                 <button
                   type="button"
                   onClick={handleResetFilters}
@@ -328,8 +328,8 @@ export function LeaderboardClient({
                     : "Daftarkan kartu identitas Marawa Monolith dan ikuti turnamen ber-rating ESBR untuk mulai tercatat di puncak klasemen Sumatera Barat."}
                 </p>
               </div>
-              <div className="flex flex-wrap items-center gap-3 shrink-0">
-                {hasActiveFilters && (
+              {hasActiveFilters && (
+                <div className="flex flex-wrap items-center gap-3 shrink-0">
                   <button
                     type="button"
                     onClick={handleResetFilters}
@@ -337,12 +337,8 @@ export function LeaderboardClient({
                   >
                     Reset Filter
                   </button>
-                )}
-                <Link href="/tournaments" className="btn-v5-primary text-xs">
-                  <span>Lihat Turnamen Ber-Rating</span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Link>
-              </div>
+                </div>
+              )}
             </div>
           </div>
         </section>

@@ -7,3 +7,4 @@ export * from "./cards/special-cards";
 export * from "./datetime/jakarta";
 export * from "./cms";
 export * from "./rating";
+export * from "./news/social-embed";

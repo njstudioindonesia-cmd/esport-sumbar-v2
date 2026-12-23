@@ -62,13 +62,11 @@ export function LifecycleProgressStrip({
   const pathname = usePathname();
   const isLight = tone === "light";
 
-  const nextAction = !hasProfile
-    ? { label: "Buat Kartu Pertama", href: "/onboarding" }
-    : !isVerified
-    ? { label: "Ajukan Verifikasi", href: "/me/verification" }
+  const statusIndicator = !isVerified
+    ? { label: "Tahap Aktif: Ajukan Verifikasi", verified: false }
     : !hasRelations
-    ? { label: "Hubungkan Ekosistem", href: "/me/ecosystem" }
-    : { label: "Edit Sampul & Medsos", href: "/me/edit" };
+    ? { label: "Tahap Aktif: Hubungkan Ekosistem", verified: false }
+    : { label: "Status: Terverifikasi Resmi", verified: true };
 
   return (
     <nav
@@ -122,17 +120,36 @@ export function LifecycleProgressStrip({
           })}
         </div>
 
-        <Link
-          href={nextAction.href}
-          className={`shrink-0 text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
-            isLight
-              ? "text-[#B80D3B] hover:text-[#111216]"
-              : "text-[#D8A93A] hover:text-white"
-          }`}
-        >
-          <span>Langkah berikutnya: {nextAction.label}</span>
-          <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-        </Link>
+        {!hasProfile ? (
+          <Link
+            href="/onboarding"
+            className={`shrink-0 text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+              isLight
+                ? "text-[#B80D3B] hover:text-[#111216]"
+                : "text-[#D8A93A] hover:text-white"
+            }`}
+          >
+            <span>Buat Kartu Pertama</span>
+            <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+          </Link>
+        ) : (
+          <span
+            className={`shrink-0 text-xs font-mono font-bold inline-flex items-center gap-1.5 ${
+              statusIndicator.verified
+                ? isLight
+                  ? "text-[#116B42]"
+                  : "text-[#34D399]"
+                : isLight
+                ? "text-[#B80D3B]"
+                : "text-[#D8A93A]"
+            }`}
+          >
+            {statusIndicator.verified && (
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
+            <span>{statusIndicator.label}</span>
+          </span>
+        )}
       </div>
     </nav>
   );

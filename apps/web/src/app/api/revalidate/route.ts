@@ -49,6 +49,8 @@ export async function POST(request: NextRequest) {
         revalidated.push(cleanTag);
         if (cleanTag === "news" || cleanTag === "articles" || cleanTag === "content") {
           revalidatePath("/news");
+          revalidatePath("/news/[slug]", "page");
+          revalidatePath("/regions/[slug]", "page");
           revalidatePath("/");
           clearContentCache();
         } else if (cleanTag === "banners" || cleanTag === "ads" || cleanTag === "sponsors") {
