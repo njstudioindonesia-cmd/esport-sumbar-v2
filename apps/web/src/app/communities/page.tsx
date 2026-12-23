@@ -6,8 +6,22 @@ import { EntityDirectoryView } from "@/components/directory/EntityDirectoryView"
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "Direktori Komunitas Esport Sumatera Barat | ESPORT SUMBAR™",
-  description: "Wadah perkumpulan, mabar, dan kegiatan komunitas esport di Sumatera Barat.",
+  title: "Direktori Komunitas Esport Sumatera Barat",
+  description:
+    "Wadah perkumpulan, mabar, dan kegiatan komunitas esport di 19 Kota dan Kabupaten Sumatera Barat.",
+  alternates: { canonical: "/communities" },
+  openGraph: {
+    title: "Direktori Komunitas Esport Sumatera Barat",
+    description:
+      "Wadah perkumpulan, mabar, dan pembinaan komunitas esport di Sumatera Barat.",
+    url: "/communities",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Direktori Komunitas Esport Sumatera Barat",
+    description: "Komunitas esport aktif di 19 Kota dan Kabupaten Sumatera Barat.",
+  },
 };
 
 export default async function CommunitiesDirectoryPage() {

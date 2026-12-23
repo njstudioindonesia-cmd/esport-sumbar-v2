@@ -376,6 +376,19 @@ export async function registerForTournamentAction(input: {
 
     const admin = createAdminClient() as any;
 
+    // 0. Verifikasi akun pemanggil aktif (bukan akun yang dinonaktifkan/diblokir)
+    const { data: callerAccount } = await admin
+      .from("accounts")
+      .select("is_active")
+      .eq("id", auth.user.id)
+      .maybeSingle();
+    if (callerAccount && callerAccount.is_active === false) {
+      return {
+        success: false,
+        error: "Akun Anda sedang dinonaktifkan dan tidak dapat mendaftar turnamen.",
+      };
+    }
+
     // 1. Load tournament
     const { data: tourn } = await admin
       .from("tournaments")
@@ -400,13 +413,41 @@ export async function registerForTournamentAction(input: {
     }
 
     // 3. Verify actor owns/co-manages the participant profile
-    const { data: participant } = await admin
+    let participant: any = null;
+    const partPrimary = await admin
       .from("profiles")
-      .select("id, account_id, entity_type, main_game_id, region_id, verification_status, display_name")
+      .select(
+        "id, account_id, entity_type, main_game_id, region_id, verification_status, approval_status, display_name"
+      )
       .eq("id", input.participantProfileId)
       .maybeSingle();
+    if (!partPrimary.error) {
+      participant = partPrimary.data;
+    } else if (
+      partPrimary.error.code === "42703" ||
+      String(partPrimary.error.message || "").toLowerCase().includes("approval_status")
+    ) {
+      const partLegacy = await admin
+        .from("profiles")
+        .select("id, account_id, entity_type, main_game_id, region_id, verification_status, display_name")
+        .eq("id", input.participantProfileId)
+        .maybeSingle();
+      participant = partLegacy.data ? { ...partLegacy.data, approval_status: "approved" } : null;
+    }
 
     if (!participant) return { success: false, error: "Profil pendaftar tidak ditemukan." };
+
+    if (
+      participant.verification_status === "suspended" ||
+      participant.verification_status === "rejected" ||
+      participant.approval_status === "rejected" ||
+      participant.approval_status === "suspended"
+    ) {
+      return {
+        success: false,
+        error: "Profil pendaftar sedang ditangguhkan atau ditolak sehingga tidak dapat mendaftar turnamen.",
+      };
+    }
 
     let canRegister = participant.account_id === auth.user.id;
     if (!canRegister) {
@@ -417,12 +458,19 @@ export async function registerForTournamentAction(input: {
       return { success: false, error: "Anda tidak memiliki izin mendaftarkan profil ini." };
     }
 
-    // 4. Validate Entry Type (Solo vs Team/Duo)
+    // 4. Validate Entry Type (Solo vs Team/Duo) & Same-Game Match
     if (tourn.entry_type === "solo" && participant.entity_type !== "player") {
       return { success: false, error: "Turnamen Solo hanya dapat diikuti oleh profil Atlet (Player)." };
     }
     if (tourn.entry_type !== "solo" && participant.entity_type !== "team") {
       return { success: false, error: "Turnamen Tim/Duo hanya dapat diikuti oleh profil Tim/Klub." };
+    }
+    if (tourn.game_id && participant.main_game_id !== tourn.game_id) {
+      return {
+        success: false,
+        error:
+          "Cabang game utama profil pendaftar tidak cocok dengan cabang game turnamen ini. Gunakan profil atau divisi tim untuk cabang game yang sama.",
+      };
     }
 
     // 5. Validate Eligibility (Verification, Region, OVR)

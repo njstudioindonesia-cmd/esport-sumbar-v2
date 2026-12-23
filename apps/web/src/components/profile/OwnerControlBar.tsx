@@ -12,12 +12,14 @@ import {
   UserCheck,
   Monitor,
   Trophy,
+  Plus,
 } from "lucide-react";
 import { StatusBadge } from "@esport-sumbar/ui";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import { ProfileEditDrawer } from "./drawers/ProfileEditDrawer";
 import { VerificationDrawer } from "./drawers/VerificationDrawer";
 import { PrivacySettingsModal } from "./drawers/PrivacySettingsModal";
+import { AddTeamDivisionModal } from "@/components/team/AddTeamDivisionModal";
 import { mapVerificationToCard } from "@esport-sumbar/contracts";
 
 export interface OwnerControlBarProps {
@@ -43,6 +45,7 @@ export function OwnerControlBar({
   const [privacyModalOpen, setPrivacyModalOpen] = useState(
     initialAction === "privacy"
   );
+  const [addDivisionModalOpen, setAddDivisionModalOpen] = useState(false);
 
   useEffect(() => {
     setEditDrawerOpen(initialAction === "edit");
@@ -106,6 +109,17 @@ export function OwnerControlBar({
             <Edit3 className="w-3.5 h-3.5 text-[#FF4D79]" aria-hidden="true" />
             <span>Edit Profil</span>
           </Link>
+
+          {profile.entityType === "team" && (
+            <button
+              type="button"
+              onClick={() => setAddDivisionModalOpen(true)}
+              className="min-h-[42px] inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-[#D8A93A]/45 text-xs font-semibold text-[#D8A93A] transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Tambah Divisi</span>
+            </button>
+          )}
 
           {profile.entityType === "venue" && (
             <Link
@@ -192,6 +206,35 @@ export function OwnerControlBar({
           if (onProfileUpdated) onProfileUpdated();
         }}
       />
+
+      {profile.entityType === "team" && (
+        <AddTeamDivisionModal
+          isOpen={addDivisionModalOpen}
+          onClose={() => setAddDivisionModalOpen(false)}
+          sourceTeamProfileId={profile.id}
+          teamDisplayName={profile.displayName}
+          existingDivisions={
+            profile.siblingDivisions?.map((d) => ({
+              id: d.id,
+              mainGameId: d.mainGameId,
+              mainGameName: d.mainGameName,
+              mainGameShort: d.mainGameShort,
+              slug: d.slug,
+            })) || [
+              {
+                id: profile.id,
+                mainGameId: profile.mainGameId || null,
+                mainGameName: profile.mainGameName,
+                mainGameShort: profile.mainGameShort,
+                slug: profile.slug,
+              },
+            ]
+          }
+          onCreated={() => {
+            if (onProfileUpdated) onProfileUpdated();
+          }}
+        />
+      )}
     </>
   );
 }

@@ -7,6 +7,31 @@ import {
   submitVerification,
   reviewVerificationDecision,
 } from "@/lib/services/verification";
+import { checkSlidingRateLimit, isValidUuid } from "@/lib/security/hardening";
+
+const ALLOWED_EVIDENCE_EXT_REGEX = /\.(jpg|jpeg|png|webp|pdf)$/i;
+
+function sanitizeOwnerDocumentPath(rawPath: string | undefined, userId: string): string | null {
+  if (!rawPath || typeof rawPath !== "string") return null;
+  const trimmed = rawPath.trim();
+  if (
+    !trimmed ||
+    trimmed.includes("..") ||
+    trimmed.includes("\\") ||
+    trimmed.includes("?") ||
+    trimmed.includes("#") ||
+    /[\u0000-\u001F\u007F]/.test(trimmed)
+  ) {
+    return null;
+  }
+  if (!trimmed.startsWith(`${userId}/`)) {
+    return null;
+  }
+  if (!ALLOWED_EVIDENCE_EXT_REGEX.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
 
 export interface VerificationReviewInput {
   requestId: string;
@@ -43,6 +68,45 @@ export async function submitVerificationAction(
       return { success: false, error: "Akses ditolak: Anda harus masuk ke akun untuk mengajukan verifikasi." };
     }
 
+    if (!isPlaceholder && !isValidUuid(profileId)) {
+      return { success: false, error: "Identitas profil tidak valid." };
+    }
+
+    const effectiveUserId = userId || "placeholder-user";
+
+    // Rate limiting pengajuan verifikasi per pengguna (maks. 5 kali / 10 menit)
+    const rate = checkSlidingRateLimit(`submit-verification:${effectiveUserId}`, 5, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return {
+        success: false,
+        error: "Terlalu banyak pengajuan verifikasi dalam waktu singkat. Coba lagi beberapa menit lagi.",
+      };
+    }
+
+    // Validasi ketat path dokumen bukti (harus dimulai dengan `${userId}/`, tanpa `..`, ekstensi resmi)
+    if (!Array.isArray(evidenceFiles) || evidenceFiles.length === 0) {
+      return { success: false, error: "Minimal 1 berkas bukti verifikasi wajib diunggah." };
+    }
+
+    const safeEvidenceFiles: { name: string; path: string; url: string; size: string }[] = [];
+    for (const file of evidenceFiles.slice(0, 8)) {
+      const candidatePath = file?.path || file?.url;
+      const validPath = sanitizeOwnerDocumentPath(candidatePath, effectiveUserId);
+      if (!validPath) {
+        return {
+          success: false,
+          error:
+            "Lokasi atau ekstensi berkas bukti verifikasi tidak valid. Unggah ulang berkas JPG, PNG, WebP, atau PDF melalui formulir resmi.",
+        };
+      }
+      safeEvidenceFiles.push({
+        name: typeof file?.name === "string" && file.name.trim() ? file.name.trim().slice(0, 120) : "Berkas Bukti",
+        path: validPath,
+        url: validPath,
+        size: typeof file?.size === "string" ? file.size.slice(0, 32) : "",
+      });
+    }
+
     // Verifikasi kepemilikan profil & status (mencegah pengajuan atas nama lain atau akun ditangguhkan)
     let entityType = "player";
     let resolvedRegionId = regionId;
@@ -59,7 +123,7 @@ export async function submitVerificationAction(
       if (profileRecord.verification_status === "suspended") {
         return {
           success: false,
-          error: "Profil sedang ditangguhkan oleh pengurus. Hubungi halo@esportsumbar.id untuk banding.",
+          error: "Profil sedang ditangguhkan oleh pengurus. Hubungi esportssumbar@gmail.com untuk banding.",
         };
       }
       if (profileRecord.verification_status === "verified") {
@@ -77,11 +141,11 @@ export async function submitVerificationAction(
     if (FLAGS.USE_VERIFICATION_SERVICE) {
       const serviceResult = await submitVerification({
         profileId,
-        accountId: userId || "placeholder-user",
+        accountId: effectiveUserId,
         entityType,
         regionId: resolvedRegionId,
         notes,
-        evidenceFiles,
+        evidenceFiles: safeEvidenceFiles,
       });
 
       if (!serviceResult.success) {
@@ -108,10 +172,10 @@ export async function submitVerificationAction(
       .from("verification_requests")
       .insert({
         profile_id: profileId,
-        region_id: regionId,
+        region_id: resolvedRegionId,
         status: "submitted",
         notes: notes?.slice(0, 1000) || "",
-        evidence_files: (evidenceFiles || []) as any,
+        evidence_files: safeEvidenceFiles as any,
         submitted_at: new Date().toISOString(),
       });
 

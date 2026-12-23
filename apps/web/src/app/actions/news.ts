@@ -60,9 +60,21 @@ export async function saveArticleAction(data: ArticleInput) {
     const auth = await requireWebPlatformAdmin();
     if (!auth.ok) return { success: false, error: auth.error };
 
-    const safeCover = data.coverImageUrl
-      ? sanitizeSafeUrl(data.coverImageUrl, { allowRelative: true, requireHttps: true }) || undefined
-      : undefined;
+    const rawCover = typeof data.coverImageUrl === "string" ? data.coverImageUrl.trim() : "";
+    let safeCover: string | undefined = undefined;
+    if (rawCover) {
+      const validatedCover = sanitizeSafeUrl(rawCover, {
+        allowRelative: true,
+        requireHttps: true,
+      });
+      if (!validatedCover) {
+        return {
+          success: false,
+          error: "URL gambar sampul tidak valid. Gunakan tautan https:// atau path relatif (/...).",
+        };
+      }
+      safeCover = validatedCover;
+    }
     const slug = data.slug || generateSlug(data.title);
 
     // Sub-langkah 7.5: Gunakan Layanan Konten jika Feature Flag aktif
@@ -93,7 +105,7 @@ export async function saveArticleAction(data: ArticleInput) {
           summary: data.summary,
           content: data.content,
           category: (data.category as any) || "umum",
-          coverImageUrl: data.coverImageUrl,
+          coverImageUrl: safeCover,
           regionId: data.regionId,
           tags: [],
           status: data.status || "published",
@@ -118,7 +130,7 @@ export async function saveArticleAction(data: ArticleInput) {
           summary: data.summary || null,
           content: data.content,
           category: data.category,
-          cover_image_url: data.coverImageUrl || null,
+          cover_image_url: safeCover || null,
           region_id: data.regionId || null,
           status: data.status || "published",
           updated_at: new Date().toISOString(),
@@ -146,7 +158,7 @@ export async function saveArticleAction(data: ArticleInput) {
           summary: data.summary || null,
           content: data.content,
           category: data.category,
-          cover_image_url: data.coverImageUrl || null,
+          cover_image_url: safeCover || null,
           region_id: data.regionId || null,
           status: data.status || "published",
           published_at: data.status === "published" ? new Date().toISOString() : null,
@@ -163,7 +175,7 @@ export async function saveArticleAction(data: ArticleInput) {
             summary: data.summary || null,
             content: data.content,
             category: data.category,
-            cover_image_url: data.coverImageUrl || null,
+            cover_image_url: safeCover || null,
             region_id: data.regionId || null,
             status: data.status || "published",
             published_at: data.status === "published" ? new Date().toISOString() : null,

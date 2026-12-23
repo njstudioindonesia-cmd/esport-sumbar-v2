@@ -12,7 +12,8 @@ export type EntityType =
   | "community"
   | "venue"
   | "school"
-  | "campus";
+  | "campus"
+  | "organizer";
 
 export interface ProfileRecord {
   id: string;
@@ -28,6 +29,7 @@ export interface ProfileRecord {
   avatarUrl: string | null;
   bio: string | null;
   attributes: Record<string, unknown>;
+  approvalStatus?: "approved" | "pending_approval";
   verificationStatus: string;
   verifiedBadgeNo: string | null;
   rarityTier: string;
@@ -50,6 +52,8 @@ export interface CreateProfileParams {
   roleName?: string;
   bio?: string;
   attributes?: Record<string, unknown>;
+  termsAcceptedAt?: string;
+  termsVersion?: string;
 }
 
 export interface UpdateProfileParams {

@@ -1,12 +1,22 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import {
   getProfileManagerRole,
   ORGANIZATION_ENTITY_TYPES,
 } from "@/lib/services/managed-profiles";
+import { checkSlidingRateLimit, isValidUuid } from "@/lib/security/hardening";
 import type { EntityType } from "@/lib/supabase/database.types";
+
+const coManagerEmailSchema = z
+  .string()
+  .trim()
+  .min(5, "Format email tidak valid.")
+  .max(254, "Alamat email terlalu panjang.")
+  .email("Format alamat email tidak valid.")
+  .refine((val) => !/[%*\s]/.test(val), "Alamat email mengandung karakter tidak diizinkan.");
 
 export interface ProfileManagerItem {
   id: string;
@@ -58,6 +68,9 @@ export async function getProfileManagersAction(profileId: string): Promise<{
   error?: string;
 }> {
   try {
+    if (!isValidUuid(profileId)) {
+      return { success: false, managers: [], error: "ID profil tidak valid." };
+    }
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
     if (!authData?.user) return { success: false, managers: [], error: "Unauthorized" };
@@ -149,9 +162,30 @@ export async function addCoManagerAction(
   targetEmail: string
 ): Promise<{ success: boolean; message?: string; error?: string }> {
   try {
+    if (!isValidUuid(profileId)) {
+      return { success: false, error: "ID profil tidak valid." };
+    }
+
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
     if (!authData?.user) return { success: false, error: "Anda harus masuk ke akun." };
+
+    const rate = checkSlidingRateLimit(`add-comanager:${authData.user.id}`, 10, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return {
+        success: false,
+        error: "Terlalu banyak permintaan penambahan Co-Manager. Coba lagi beberapa menit lagi.",
+      };
+    }
+
+    const emailParse = coManagerEmailSchema.safeParse(targetEmail);
+    if (!emailParse.success) {
+      return {
+        success: false,
+        error: emailParse.error.issues[0]?.message || "Format alamat email tidak valid.",
+      };
+    }
+    const normalizedEmail = emailParse.data.toLowerCase();
 
     const callerRole = await getProfileManagerRole(authData.user.id, profileId);
     if (callerRole !== "owner") {
@@ -175,17 +209,16 @@ export async function addCoManagerAction(
       };
     }
 
-    const cleanEmail = targetEmail.trim().toLowerCase();
     const { data: targetAcc } = await admin
       .from("accounts")
-      .select("id, email")
-      .ilike("email", cleanEmail)
+      .select("id, email, is_active")
+      .eq("email", normalizedEmail)
       .maybeSingle();
 
-    if (!targetAcc) {
+    if (!targetAcc || (targetAcc as any).is_active === false) {
       return {
         success: false,
-        error: `Akun dengan email "${cleanEmail}" belum terdaftar di ESPORT SUMBAR.`,
+        error: "Akun tidak ditemukan atau tidak aktif. Pastikan email sudah terdaftar di ESPORT SUMBAR.",
       };
     }
 
@@ -236,6 +269,9 @@ export async function removeCoManagerAction(
   targetAccountId: string
 ): Promise<{ success: boolean; message?: string; error?: string }> {
   try {
+    if (!isValidUuid(profileId) || !isValidUuid(targetAccountId)) {
+      return { success: false, error: "ID profil atau akun target tidak valid." };
+    }
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
     if (!authData?.user) return { success: false, error: "Anda harus masuk ke akun." };

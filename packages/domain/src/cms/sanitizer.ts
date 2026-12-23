@@ -24,23 +24,37 @@ export function sanitizeContent(content: string): string {
 }
 
 export function sanitizeUrl(url?: string | null): string | null {
-  if (!url) return null;
+  if (!url || typeof url !== "string") return null;
   const trimmed = url.trim();
+  if (!trimmed || trimmed.length > 2048 || /[\u0000-\u001F\u007F]/.test(trimmed)) {
+    return null;
+  }
+
   const lower = trimmed.toLowerCase();
   if (
+    lower.startsWith("//") ||
+    lower.startsWith("/\\") ||
     lower.startsWith("javascript:") ||
     lower.startsWith("vbscript:") ||
     lower.startsWith("data:")
   ) {
     return null;
   }
-  // Hanya izinkan http://, https://, atau relative path /
-  if (
-    lower.startsWith("http://") ||
-    lower.startsWith("https://") ||
-    lower.startsWith("/")
-  ) {
+
+  // Izinkan path internal relatif (satu slash saja, tanpa backslash)
+  if (trimmed.startsWith("/")) {
+    if (trimmed.includes("\\")) return null;
     return trimmed;
   }
-  return null;
+
+  // Hanya izinkan URL http:// atau https:// yang valid via URL parser
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return trimmed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }

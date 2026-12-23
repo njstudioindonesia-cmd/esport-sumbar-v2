@@ -6,8 +6,22 @@ import { EntityDirectoryView } from "@/components/directory/EntityDirectoryView"
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "Direktori Pelatih Esport Sumatera Barat | ESPORT SUMBAR™",
-  description: "Pangkalan data pelatih terdaftar dan juru taktik kompetitif di Sumatera Barat.",
+  title: "Direktori Pelatih Esport Sumatera Barat",
+  description:
+    "Pangkalan data pelatih terdaftar dan juru taktik kompetitif di Sumatera Barat.",
+  alternates: { canonical: "/coaches" },
+  openGraph: {
+    title: "Direktori Pelatih Esport Sumatera Barat",
+    description:
+      "Katalog pelatih terverifikasi, juru taktik terdaftar, dan pembina tim esport Sumatera Barat.",
+    url: "/coaches",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Direktori Pelatih Esport Sumatera Barat",
+    description: "Pangkalan data pelatih esport terdaftar di Sumatera Barat.",
+  },
 };
 
 export default async function CoachesDirectoryPage() {

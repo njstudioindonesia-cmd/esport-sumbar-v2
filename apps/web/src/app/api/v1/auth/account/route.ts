@@ -3,6 +3,7 @@ import { apiSuccess, apiError } from "@/lib/api-response";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { DeleteAccountSchema } from "@esport-sumbar/contracts";
 import { getOrGenerateCorrelationId, logger } from "@esport-sumbar/lib";
+import { checkSlidingRateLimit, extractClientIp } from "@/lib/security/hardening";
 
 export async function DELETE(req: NextRequest) {
   const correlationId = getOrGenerateCorrelationId(req.headers);
@@ -26,7 +27,22 @@ export async function DELETE(req: NextRequest) {
       );
     }
 
-    const body = await req.json();
+    const rate = checkSlidingRateLimit(
+      `delete-account:${accountId}:${extractClientIp(req.headers)}`,
+      3,
+      15 * 60 * 1000
+    );
+    if (!rate.allowed) {
+      return apiError(
+        "RATE_LIMITED",
+        "Terlalu banyak percobaan penghapusan akun. Coba lagi nanti.",
+        null,
+        429,
+        correlationId
+      );
+    }
+
+    const body = await req.json().catch(() => ({}));
     const parseResult = DeleteAccountSchema.safeParse(body);
 
     if (!parseResult.success) {
@@ -50,8 +66,24 @@ export async function DELETE(req: NextRequest) {
       // 1. Hapus token perangkat
       await adminClient.from("device_tokens" as any).delete().eq("account_id", accountId);
 
-      // 2. Anonymize profile atau hapus user dari auth
-      await adminClient.auth.admin.deleteUser(accountId);
+      // 2. Nonaktifkan baris accounts & hapus user dari Supabase Auth
+      await adminClient
+        .from("accounts")
+        .update({ is_active: false, updated_at: new Date().toISOString() })
+        .eq("id", accountId);
+
+      const { error: deleteErr } = await adminClient.auth.admin.deleteUser(accountId);
+      if (deleteErr) {
+        return apiError(
+          "ACCOUNT_DELETE_FAILED",
+          "Gagal menghapus akun dari layanan autentikasi.",
+          deleteErr.message,
+          500,
+          correlationId
+        );
+      }
+
+      await supabase.auth.signOut().catch(() => {});
     }
 
     return apiSuccess(

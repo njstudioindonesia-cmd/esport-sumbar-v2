@@ -1,9 +1,10 @@
 import React from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { notFound } from "next/navigation";
 import { getPublicProfileBySlug } from "@/lib/services/public-profiles";
 import { getPublicVenueZones } from "@/lib/services/venue-booking";
 import { createClient } from "@/lib/supabase/server";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 import { EntityProfileDispatcher } from "@/components/profile/EntityProfileDispatcher";
 
 export const instant = false;
@@ -18,22 +19,36 @@ export async function generateMetadata({
 
   if (!profile) {
     return {
-      title: "Venue Tidak Ditemukan | ESPORT SUMBAR™",
-      description: "Venue gaming tidak ditemukan di pangkalan data ESPORT SUMBAR™.",
+      title: "Venue Tidak Ditemukan",
+      description: "Venue gaming tidak ditemukan di pangkalan data ESPORT SUMBAR.",
+      robots: { index: false, follow: false },
     };
   }
 
-  const title = `${profile.displayName} | Gaming Venue Sumbar`;
-  const description = profile.bio || `Fasilitas gaming dan arena esport ${profile.displayName} di ${profile.regionName}.`;
+  const title = `${profile.displayName} - Gaming Venue & iCafe`;
+  const description =
+    profile.bio ||
+    `Fasilitas gaming, PC rental, iCafe, dan arena esport ${profile.displayName} di ${profile.regionName}, Sumatera Barat.`;
+  const ogImage = profile.coverUrl || profile.avatarUrl || "/brand/og-image.png";
 
   return {
     title,
     description,
+    alternates: {
+      canonical: `/venue/${profile.slug}`,
+    },
     openGraph: {
       title,
       description,
-      images: profile.avatarUrl ? [profile.avatarUrl] : [],
-      type: "profile",
+      url: `/venue/${profile.slug}`,
+      images: [ogImage],
+      type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImage],
     },
   };
 }
@@ -49,22 +64,7 @@ export default async function VenueProfilePage({
   const profile = await getPublicProfileBySlug(slug, authData?.user?.id);
 
   if (!profile) {
-    return (
-      <div className="min-h-screen bg-[#05051A] text-white flex flex-col items-center justify-center p-6 text-center">
-        <h1 className="text-xl font-heading font-black text-[#D4AF37] mb-2">
-          Venue Tidak Ditemukan
-        </h1>
-        <p className="text-xs text-white/50 mb-5 max-w-sm">
-          Venue gaming tidak terdaftar atau belum dipublikasikan.
-        </p>
-        <Link
-          href="/venues"
-          className="px-5 py-2.5 rounded-full bg-[#161A24] border border-white/10 text-white font-heading font-bold text-xs uppercase hover:bg-white/10 transition-colors"
-        >
-          Lihat Direktori Venue
-        </Link>
-      </div>
-    );
+    notFound();
   }
 
   const venueZones = await getPublicVenueZones(profile.id).catch(() => []);
@@ -76,5 +76,34 @@ export default async function VenueProfilePage({
     },
   };
 
-  return <EntityProfileDispatcher profile={enrichedProfile} />;
+  const siteUrl = BRAND_CONTACT.siteUrl.replace(/\/$/, "");
+  const localBusinessJsonLd = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    name: profile.displayName,
+    identifier: profile.esportId,
+    url: `${siteUrl}/venue/${profile.slug}`,
+    description:
+      profile.bio ||
+      `Venue gaming dan arena esport terdaftar di ${profile.regionName}, Sumatera Barat.`,
+    ...(profile.coverUrl || profile.avatarUrl
+      ? { image: profile.coverUrl || profile.avatarUrl }
+      : {}),
+    address: {
+      "@type": "PostalAddress",
+      addressLocality: profile.regionName,
+      addressRegion: "Sumatera Barat",
+      addressCountry: "ID",
+    },
+  }).replace(/</g, "\\u003c");
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: localBusinessJsonLd }}
+      />
+      <EntityProfileDispatcher profile={enrichedProfile} />
+    </>
+  );
 }

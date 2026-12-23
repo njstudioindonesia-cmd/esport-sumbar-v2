@@ -13,15 +13,19 @@ export async function GET(req: NextRequest) {
     const isPlaceholder = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").includes("placeholder");
 
     if (authData?.user?.id) {
-      const { data: account } = await supabase
+      const adminDb = createAdminClient();
+      const { data: account } = await adminDb
         .from("accounts")
-        .select("role")
+        .select("role, is_active")
         .eq("id", authData.user.id)
-        .single();
+        .maybeSingle();
 
-      if (account?.role !== "platform_admin" && !isPlaceholder) {
+      if (
+        (!account || account.role !== "platform_admin" || (account as any).is_active === false) &&
+        !isPlaceholder
+      ) {
         return NextResponse.json(
-          { error: "Akses terlarang: Hanya Platform Admin yang diizinkan mengakses Dead-Letter Queue." },
+          { error: "Akses terlarang: Hanya Platform Admin aktif yang diizinkan mengakses Dead-Letter Queue." },
           { status: 403, headers: { [CORRELATION_HEADER]: correlationId } }
         );
       }

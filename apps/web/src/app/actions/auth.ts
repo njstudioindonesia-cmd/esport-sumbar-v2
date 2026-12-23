@@ -2,12 +2,23 @@
 
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { z } from "zod";
 import {
   checkRateLimit,
   recordFailedAttempt,
   clearRateLimit,
 } from "@/lib/security/rate-limit";
+import { checkSlidingRateLimit, extractClientIp } from "@/lib/security/hardening";
+
+async function resolveActionClientIp(): Promise<string> {
+  try {
+    const hdrs = await headers();
+    return extractClientIp(hdrs);
+  } catch {
+    return "unknown";
+  }
+}
 
 // ==============================================================================
 // SKEMA VALIDASI ZOD (SERVER-SIDE INPUT VALIDATION)
@@ -89,6 +100,22 @@ export async function signUpAction(formData: FormData): Promise<AuthActionResult
   }
 
   const { email, password, birthDate } = validation.data;
+  const clientIp = await resolveActionClientIp();
+  const signUpIpRate = checkSlidingRateLimit(`signup-ip:${clientIp}`, 5, 15 * 60 * 1000);
+  const signUpEmailRate = checkSlidingRateLimit(
+    `signup-email:${email.toLowerCase()}`,
+    3,
+    15 * 60 * 1000
+  );
+  if (!signUpIpRate.allowed || !signUpEmailRate.allowed) {
+    const retrySec = Math.max(signUpIpRate.retryAfterSec, signUpEmailRate.retryAfterSec);
+    const minutesLeft = Math.max(1, Math.ceil(retrySec / 60));
+    return {
+      success: false,
+      error: `Terlalu banyak percobaan pendaftaran dalam waktu singkat. Coba lagi dalam ${minutesLeft} menit.`,
+    };
+  }
+
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
   try {
@@ -270,12 +297,34 @@ export async function signInAction(formData: FormData): Promise<AuthActionResult
 
     const userId = authData.user.id;
 
-    // 4. Ambil peran pengguna dari tabel accounts di database
-    const { data: accountData } = await supabase
-      .from("accounts")
-      .select("role, assigned_region_id")
-      .eq("id", userId)
-      .single();
+    // 4. Ambil peran & status aktif pengguna dari tabel accounts di database
+    let accountData: { role?: string | null; assigned_region_id?: string | null; is_active?: boolean | null } | null = null;
+    if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      const adminDb = createAdminClient();
+      const { data } = await adminDb
+        .from("accounts")
+        .select("role, assigned_region_id, is_active")
+        .eq("id", userId)
+        .maybeSingle();
+      accountData = data as any;
+    } else {
+      const { data } = await supabase
+        .from("accounts")
+        .select("role, assigned_region_id, is_active")
+        .eq("id", userId)
+        .maybeSingle();
+      accountData = data as any;
+    }
+
+    // H-07: Blokir akun non-aktif / diblokir dan segera cabut sesi aktif
+    if (accountData?.is_active === false) {
+      await supabase.auth.signOut();
+      return {
+        success: false,
+        error:
+          "Akun Anda telah dinonaktifkan oleh Administrator Platform. Hubungi esportssumbar@gmail.com untuk bantuan lebih lanjut.",
+      };
+    }
 
     const role = accountData?.role || "user";
     const assignedRegionId = accountData?.assigned_region_id || null;
@@ -312,6 +361,22 @@ export async function resetPasswordAction(formData: FormData): Promise<{ success
   }
 
   const { email } = validation.data;
+  const clientIp = await resolveActionClientIp();
+  const resetIpRate = checkSlidingRateLimit(`reset-ip:${clientIp}`, 5, 15 * 60 * 1000);
+  const resetEmailRate = checkSlidingRateLimit(
+    `reset-email:${email.toLowerCase()}`,
+    3,
+    15 * 60 * 1000
+  );
+  if (!resetIpRate.allowed || !resetEmailRate.allowed) {
+    const retrySec = Math.max(resetIpRate.retryAfterSec, resetEmailRate.retryAfterSec);
+    const minutesLeft = Math.max(1, Math.ceil(retrySec / 60));
+    return {
+      success: false,
+      error: `Terlalu banyak permintaan reset kata sandi. Coba lagi dalam ${minutesLeft} menit.`,
+    };
+  }
+
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://esport-sumbar-v2.vercel.app";
 
   try {
@@ -365,9 +430,13 @@ export async function getCurrentUser() {
 
     const { data: accountData } = await supabase
       .from("accounts")
-      .select("role, assigned_region_id, birth_date")
+      .select("role, assigned_region_id, birth_date, is_active")
       .eq("id", authData.user.id)
-      .single();
+      .maybeSingle();
+
+    if ((accountData as any)?.is_active === false) {
+      return null;
+    }
 
     return {
       id: authData.user.id,

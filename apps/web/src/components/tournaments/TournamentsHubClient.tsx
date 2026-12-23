@@ -18,6 +18,7 @@ import { TOURNAMENT_TIER_CONFIG } from "@esport-sumbar/domain";
 import { useActiveGames } from "@/hooks/useActiveGames";
 import type { TournamentSummary } from "@/lib/services/tournaments";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
 
 interface TournamentsHubClientProps {
   tournaments: TournamentSummary[];
@@ -109,15 +110,16 @@ export function TournamentsHubClient({
       {/* ================================================================ */}
       {/* BAND 1: FULL-BLEED ARENA OBSIDIAN (#0B0C10) EDITORIAL MASTHEAD   */}
       {/* ================================================================ */}
-      <section className="w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10 sm:pb-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
+      <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10 sm:pb-12">
+        <EditorialBackdrop variant="arena" opacityClass="opacity-[0.17]" />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="max-w-2xl">
-              <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2]">
+              <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 TURNAMEN ESPORT &amp;{" "}
                 <span className="text-[#D8A93A]">ARENA RATING</span>
               </h1>
-              <p className="text-sm sm:text-base text-[#A8ABB6] mt-3 leading-relaxed">
+              <p className="text-sm sm:text-base text-[#C4C8D4] mt-3 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 Ikuti turnamen Solo maupun Tim dari Event Organizer terdaftar se-Sumatera Barat.
                 Setiap pertandingan pada turnamen ber-rating otomatis menghitung Player, Tim, dan
                 Coach OVR Anda.
@@ -145,7 +147,7 @@ export function TournamentsHubClient({
               )}
               <Link
                 href="/rating-rules"
-                className="link-editorial text-xs sm:text-sm text-[#D8A93A] hover:text-[#F7F6F2] ml-1 min-h-[44px]"
+                className="link-editorial text-xs sm:text-sm text-[#D8A93A] hover:text-[#F7F6F2] ml-1 min-h-[44px] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
               >
                 <Award className="w-4 h-4" aria-hidden="true" />
                 <span>Aturan Rating</span>
@@ -156,26 +158,26 @@ export function TournamentsHubClient({
           {/* Open Divided Real Telemetry Strip */}
           <div className="grid grid-cols-3 border-t border-white/12 pt-6 max-w-2xl">
             <div className="pr-4">
-              <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block">
+              <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 {tournaments.length}
               </span>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#A8ABB6] mt-1.5 block">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4C8D4] mt-1.5 block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 Turnamen Terdata
               </span>
             </div>
             <div className="px-4 border-l border-white/12">
-              <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#D8A93A] block">
+              <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#D8A93A] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 {openCount}
               </span>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#A8ABB6] mt-1.5 block">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4C8D4] mt-1.5 block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 Pendaftaran Dibuka
               </span>
             </div>
             <div className="pl-4 border-l border-white/12">
-              <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block">
+              <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 {ratedCount}
               </span>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#A8ABB6] mt-1.5 block">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4C8D4] mt-1.5 block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 Ber-Rating ESBR
               </span>
             </div>

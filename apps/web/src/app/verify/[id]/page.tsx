@@ -23,17 +23,45 @@ interface VerifyPageProps {
   params: Promise<{ id: string }>;
 }
 
+function safeDecodeParam(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 export async function generateMetadata({ params }: VerifyPageProps): Promise<Metadata> {
   const { id } = await params;
+  const decodedId = safeDecodeParam(id);
+  const title = `Verifikasi Identitas: ${decodedId}`;
+  const description = `Pemeriksaan keabsahan kartu identitas digital ${decodedId} pada pangkalan data resmi ESPORT SUMBAR.`;
+  const canonicalPath = `/verify/${encodeURIComponent(decodedId)}`;
+
   return {
-    title: `Verifikasi Identitas: ${id} | ESPORT SUMBAR`,
-    description: `Pemeriksaan keabsahan kartu identitas digital ${id} pada pangkalan data resmi ESPORT SUMBAR.`,
+    title,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      title,
+      description,
+      url: canonicalPath,
+      type: "website",
+    },
+    twitter: {
+      card: "summary",
+      title,
+      description,
+    },
   };
 }
 
 export default async function VerifyPage({ params }: VerifyPageProps) {
   const { id } = await params;
-  const profile = await getPublicProfileBySlug(id);
+  const decodedId = safeDecodeParam(id);
+  const profile = await getPublicProfileBySlug(decodedId);
 
   const isVerified = profile?.verificationStatus === "verified";
   // NEVER fabricate a fake badge number when DB has none
@@ -244,7 +272,7 @@ export default async function VerifyPage({ params }: VerifyPageProps) {
           ) : (
             <div className="p-10 text-center flex flex-col items-center gap-4">
               <p className="text-sm text-[#C8CEEA] max-w-md leading-relaxed">
-                Kode <strong className="font-mono text-white">{decodeURIComponent(id)}</strong>{" "}
+                Kode <strong className="font-mono text-white">{decodedId}</strong>{" "}
                 tidak ditemukan dalam pangkalan data aktif ESPORT SUMBAR.
               </p>
               <Link

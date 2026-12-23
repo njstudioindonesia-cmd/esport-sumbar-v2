@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { Play, ExternalLink, X, ArrowRight, Loader2, Film, Camera } from "lucide-react";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 import {
   buildYouTubeEmbedUrl,
   buildInstagramEmbedUrl,
@@ -372,7 +373,7 @@ export function InstagramEditorialPreviewCard({
   const badgeLabel = getNewsMediaBadgeLabel("instagram", embedMeta);
   const handleLabel = embedMeta?.authorHandle
     ? `@${embedMeta.authorHandle.replace(/^@/, "")}`
-    : embedMeta?.authorName || "@esportsumbar";
+    : embedMeta?.authorName || BRAND_CONTACT.instagramHandle;
 
   return (
     <div className="rounded-xl overflow-hidden bg-[#0E1016] border border-[#D8A93A]/25 shadow-panel flex flex-col justify-between">

@@ -26,6 +26,7 @@ import { REGIONS_DETAIL } from "@/data/regions";
 import { useActiveGames } from "@/hooks/useActiveGames";
 import { EsportCard } from "@/components/card/EsportCard";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
 import { createClient } from "@/lib/supabase/client";
 
 const ENTITY_TABS = [
@@ -267,15 +268,16 @@ export function DesktopExplore() {
       {/* ================================================================ */}
       {/* BAND 1: FULL-BLEED ARENA OBSIDIAN (#0B0C10) EDITORIAL MASTHEAD   */}
       {/* ================================================================ */}
-      <section className="w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10">
+        <EditorialBackdrop variant="topo" opacityClass="opacity-[0.16]" />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
             <div className="lg:col-span-8">
-              <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2]">
+              <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 JELAJAH EKOSISTEM{" "}
                 <span className="text-[#D8A93A]">SUMATERA BARAT</span>
               </h1>
-              <p className="text-sm sm:text-base text-[#A8ABB6] max-w-2xl leading-relaxed mt-3">
+              <p className="text-sm sm:text-base text-[#C4C8D4] max-w-2xl leading-relaxed mt-3 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 Direktori resmi 8 entitas esport lintas 19 kota dan kabupaten Sumatera Barat.
                 Telusuri kartu kolektor Marawa Monolith, status verifikasi Emas, serta afiliasi
                 roster aktif.
@@ -285,18 +287,18 @@ export function DesktopExplore() {
             <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col xl:flex-row lg:items-end xl:items-center justify-between gap-5 pt-5 lg:pt-0 border-t lg:border-t-0 lg:border-l border-white/12 lg:pl-8">
               <div className="flex items-center divide-x divide-white/12">
                 <div className="pr-5">
-                  <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block">
+                  <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                     {isLoading ? "..." : filteredCards.length}
                   </span>
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#A8ABB6] mt-1 block">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4C8D4] mt-1 block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                     Profil Tampil
                   </span>
                 </div>
                 <div className="pl-5">
-                  <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#D8A93A] block">
+                  <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#D8A93A] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                     {isLoading ? "..." : verifiedTotal}
                   </span>
-                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#A8ABB6] mt-1 block">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4C8D4] mt-1 block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                     Verified Emas
                   </span>
                 </div>

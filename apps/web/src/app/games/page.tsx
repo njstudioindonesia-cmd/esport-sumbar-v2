@@ -13,7 +13,23 @@ export const instant = false;
 export const metadata: Metadata = {
   title: "Katalog Cabang Game Kompetitif",
   description:
-    "Daftar cabang game kompetitif yang terintegrasi dalam ekosistem kartu digital dan pembinaan atlet ESPORT SUMBAR.",
+    "Daftar cabang game kompetitif yang terintegrasi dalam ekosistem kartu digital ESPORT ID, validasi roster tim, rating ESBR V2, dan turnamen Sumatera Barat.",
+  alternates: {
+    canonical: "/games",
+  },
+  openGraph: {
+    title: "Katalog Cabang Game Kompetitif ESPORT SUMBAR",
+    description:
+      "Daftar resmi cabang game kompetitif aktif di ekosistem ESPORT SUMBAR beserta role, tier rank, dan jadwal turnamen.",
+    url: "/games",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Katalog Cabang Game Kompetitif ESPORT SUMBAR",
+    description:
+      "Cabang game kompetitif yang terintegrasi dalam ekosistem kartu digital dan turnamen Sumatera Barat.",
+  },
 };
 
 export default async function GamesCatalogPage() {

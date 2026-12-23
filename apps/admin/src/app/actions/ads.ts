@@ -197,7 +197,7 @@ export async function uploadAdMediaAdminAction(formData: FormData): Promise<{
   mime?: string;
   error?: string;
 }> {
-  const auth = await requirePlatformAdmin();
+  const auth = await requirePlatformAdmin({ fresh: true });
   if (!auth.ok) return { success: false, error: auth.error };
 
   const file = formData.get("file") as File | null;
@@ -556,7 +556,7 @@ export async function saveAdCampaignAdminAction(
   input: SaveAdCampaignInput
 ): Promise<{ success: boolean; id?: string; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
     const cleanTitle = (input.title || "").trim();
@@ -728,7 +728,7 @@ export async function toggleAdStatusAdminAction(
   status: AdStatus
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
     if (!isValidUuid(id)) return { success: false, error: "ID kampanye iklan tidak valid." };
 
@@ -766,7 +766,7 @@ export async function deleteAdCampaignAdminAction(
   id: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
     if (!isValidUuid(id)) return { success: false, error: "ID kampanye iklan tidak valid." };
 
@@ -851,7 +851,7 @@ export async function saveSponsorLogoAdminAction(input: {
   isActive?: boolean;
 }): Promise<{ success: boolean; id?: string; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
     const cleanName = (input.name || "").trim();
@@ -956,7 +956,7 @@ export async function deleteSponsorLogoAdminAction(
   id: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
     if (!isValidUuid(id)) return { success: false, error: "ID sponsor tidak valid." };
 

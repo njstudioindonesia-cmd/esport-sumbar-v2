@@ -156,13 +156,13 @@ export async function recalculateTeamRating(
   try {
     const { data: teamProfile, error: profErr } = await admin
       .from("profiles")
-      .select("id, entity_type, verification_status")
+      .select("id, entity_type, main_game_id, verification_status")
       .eq("id", teamProfileId)
       .maybeSingle();
 
     if (profErr || !teamProfile || teamProfile.entity_type !== "team") return;
 
-    // 1. Find all active roster players & active coach connected to this team
+    // 1. Find all active roster players & active coach connected to this specific division
     const { data: activeRels } = await admin
       .from("entity_relations")
       .select("source_profile_id, target_profile_id, relation_type")
@@ -190,11 +190,18 @@ export async function recalculateTeamRating(
     if (rosterArray.length > 0) {
       const { data: rosterProfiles } = await admin
         .from("profiles")
-        .select("id, entity_type")
+        .select("id, entity_type, main_game_id")
         .in("id", rosterArray)
         .eq("entity_type", "player");
 
-      const validPlayerIds = (rosterProfiles || []).map((p: any) => p.id);
+      // Isolasi murni per divisi game: hanya agregasi pemain dengan cabang game yang sama persis!
+      const validPlayerIds = (rosterProfiles || [])
+        .filter(
+          (p: any) =>
+            !teamProfile.main_game_id || p.main_game_id === teamProfile.main_game_id
+        )
+        .map((p: any) => p.id);
+
       if (validPlayerIds.length > 0) {
         const { data: playerRatings } = await admin
           .from("profile_ratings")
@@ -216,17 +223,32 @@ export async function recalculateTeamRating(
       }
     }
 
-    // 2. Fetch active Coach OVR if any
+    // 2. Fetch active Coach OVR if any (strict same-game division isolation)
     let activeCoachOvr: number | null = null;
     if (coachIds.size > 0) {
-      const { data: coachRatings } = await admin
-        .from("profile_ratings")
-        .select("ovr")
-        .in("profile_id", Array.from(coachIds))
-        .order("ovr", { ascending: false })
-        .limit(1);
-      if (coachRatings && coachRatings[0]) {
-        activeCoachOvr = Number(coachRatings[0].ovr);
+      const { data: coachProfiles } = await admin
+        .from("profiles")
+        .select("id, main_game_id")
+        .in("id", Array.from(coachIds))
+        .eq("entity_type", "coach");
+
+      const validCoachIds = (coachProfiles || [])
+        .filter(
+          (c: any) =>
+            !teamProfile.main_game_id || c.main_game_id === teamProfile.main_game_id
+        )
+        .map((c: any) => c.id);
+
+      if (validCoachIds.length > 0) {
+        const { data: coachRatings } = await admin
+          .from("profile_ratings")
+          .select("ovr")
+          .in("profile_id", validCoachIds)
+          .order("ovr", { ascending: false })
+          .limit(1);
+        if (coachRatings && coachRatings[0]) {
+          activeCoachOvr = Number(coachRatings[0].ovr);
+        }
       }
     }
 
@@ -1181,78 +1203,208 @@ export async function applyTournamentPodiumBonuses(params: {
 
 /**
  * Live Public Leaderboard for Players, Teams, Coaches, and Organizers!
- * Graceful fallback to public_profiles if profile_ratings table has no entries yet.
+ * M-04 Fix: Filters by entityType, gameId, regionCode, approval_status, and optional search
+ * AT QUERY LEVEL ordered by OVR / ESBR points BEFORE slicing so players/teams in specific
+ * games or regions never vanish when outside the global top 100.
  */
 export async function getLiveRatingLeaderboard(options?: {
   entityType?: "player" | "team" | "coach" | "organizer";
   gameId?: string;
   regionCode?: string;
+  search?: string;
   limit?: number;
 }): Promise<LeaderboardEntry[]> {
   const supabase = createPublicServerClient() as any;
   const entityType = options?.entityType || "player";
-  const limit = Math.min(100, options?.limit || 50);
+  const limit = Math.min(100, Math.max(1, options?.limit || 50));
+  const safeSearch = (options?.search || "")
+    .replace(/[\\%_(),*;]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 80);
 
   try {
-    const runLeaderboardQuery = async (
-      withApprovalFilter: boolean,
-      withSpecialCols: boolean
-    ) => {
-      const cols = withSpecialCols
-        ? "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, main_game_short, rarity_tier, special_card_type, special_card_label, special_card_granted_at, verification_status, attributes"
-        : "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, main_game_short, rarity_tier, verification_status, attributes";
-      let profileQuery = supabase
-        .from("public_profiles")
-        .select(cols)
-        .eq("entity_type", entityType)
-        .eq("is_demo", false)
-        .limit(limit * 2);
-
-      if (withApprovalFilter) {
-        profileQuery = profileQuery.or("approval_status.is.null,approval_status.eq.approved");
-      }
-      if (options?.gameId && options.gameId !== "all") {
-        profileQuery = profileQuery.eq("main_game_id", options.gameId);
-      }
-      if (options?.regionCode && options.regionCode !== "all") {
-        profileQuery = profileQuery.eq("region_code", options.regionCode);
-      }
-      return profileQuery;
-    };
-
-    let { data: profiles, error: profErr } = await runLeaderboardQuery(true, true);
-    if (profErr && profErr.code === "42703") {
-      const errMsg = String(profErr.message || "").toLowerCase();
-      if (errMsg.includes("special_card")) {
-        const retryNoSpecial = await runLeaderboardQuery(true, false);
-        profiles = retryNoSpecial.data;
-        profErr = retryNoSpecial.error;
-      }
-      if (
-        profErr &&
-        (profErr.code === "42703" || String(profErr.message || "").includes("approval_status"))
-      ) {
-        const retryMinimal = await runLeaderboardQuery(false, false);
-        profiles = retryMinimal.data;
+    // Resolve regionId from regionCode once so joined profile_ratings query can filter directly
+    let resolvedRegionId: string | null = null;
+    if (options?.regionCode && options.regionCode !== "all") {
+      const { data: regRow } = await supabase
+        .from("regions")
+        .select("id")
+        .eq("code", options.regionCode)
+        .maybeSingle();
+      resolvedRegionId = regRow?.id || null;
+      if (!resolvedRegionId) {
+        return [];
       }
     }
-    if (!profiles || profiles.length === 0) return [];
 
-    const ids = profiles.map((p: any) => p.id);
+    // Step 1: Query top-rated profiles directly from profile_ratings INNER JOIN profiles
+    // ordered by ovr DESC, esbr_points DESC, matches_played DESC AFTER applying all filters.
+    const ratedProfilesMap = new Map<string, any>();
     const ratingMap = new Map<string, any>();
 
-    const [ratingsRes, relationsMap] = await Promise.all([
-      supabase
-        .from("profile_ratings")
-        .select("*")
-        .in("profile_id", ids)
-        .then((res: any) => res, () => ({ data: [] })),
-      entityType === "player" || entityType === "coach"
-        ? getBulkActiveRelationsMap(ids).catch(() => new Map<string, any[]>())
-        : Promise.resolve(new Map<string, any[]>()),
-    ]);
+    const runJoinedRatingsQuery = async (withSpecialAndApproval: boolean) => {
+      const profileCols = withSpecialAndApproval
+        ? "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_id, main_game_id, rarity_tier, special_card_type, special_card_label, special_card_granted_at, verification_status, approval_status, is_demo, is_published, attributes, regions(name, code), games(name, short_name)"
+        : "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_id, main_game_id, rarity_tier, verification_status, is_demo, is_published, attributes, regions(name, code), games(name, short_name)";
 
-    for (const r of ratingsRes?.data || []) ratingMap.set(r.profile_id, r);
+      let q = supabase
+        .from("profile_ratings")
+        .select(`*, profile:profiles!inner(${profileCols})`)
+        .eq("entity_type", entityType)
+        .eq("profile.entity_type", entityType)
+        .eq("profile.is_demo", false)
+        .eq("profile.is_published", true)
+        .neq("profile.verification_status", "draft")
+        .neq("profile.verification_status", "suspended")
+        .order("ovr", { ascending: false })
+        .order("esbr_points", { ascending: false })
+        .order("matches_played", { ascending: false })
+        .limit(limit);
+
+      if (withSpecialAndApproval) {
+        q = q.or("approval_status.is.null,approval_status.eq.approved", {
+          referencedTable: "profiles",
+        });
+      }
+      if (options?.gameId && options.gameId !== "all") {
+        q = q.eq("profile.main_game_id", options.gameId);
+      }
+      if (resolvedRegionId) {
+        q = q.eq("profile.region_id", resolvedRegionId);
+      }
+      if (safeSearch) {
+        q = q.or(
+          `display_name.ilike.%${safeSearch}%,ign.ilike.%${safeSearch}%,esport_id.ilike.%${safeSearch}%`,
+          { referencedTable: "profiles" }
+        );
+      }
+      return q;
+    };
+
+    let joinedRes = await runJoinedRatingsQuery(true);
+    if (
+      joinedRes.error &&
+      (joinedRes.error.code === "42703" ||
+        String(joinedRes.error.message || "").toLowerCase().includes("column"))
+    ) {
+      joinedRes = await runJoinedRatingsQuery(false);
+    }
+
+    if (!joinedRes.error && Array.isArray(joinedRes.data)) {
+      for (const row of joinedRes.data) {
+        const p = row.profile;
+        if (!p?.id) continue;
+        if (p.approval_status && p.approval_status !== "approved") continue;
+        ratingMap.set(p.id, row);
+        ratedProfilesMap.set(p.id, {
+          id: p.id,
+          slug: p.slug,
+          esport_id: p.esport_id,
+          entity_type: p.entity_type,
+          display_name: p.display_name,
+          ign: p.ign,
+          role_name: p.role_name,
+          avatar_url: p.avatar_url,
+          region_name: p.regions?.name || "Sumatera Barat",
+          region_code: p.regions?.code || "SB",
+          main_game_id: p.main_game_id,
+          main_game_name: p.games?.name || "Esport",
+          main_game_short: p.games?.short_name || null,
+          rarity_tier: p.rarity_tier,
+          special_card_type: p.special_card_type ?? null,
+          special_card_label: p.special_card_label ?? null,
+          special_card_granted_at: p.special_card_granted_at ?? null,
+          verification_status: p.verification_status,
+          attributes: p.attributes,
+        });
+      }
+    }
+
+    // Step 2: Backfill remaining slots (or full fallback if joined query errored) from filtered public_profiles
+    const remainingSlots = Math.max(0, limit - ratedProfilesMap.size);
+    const needFallback = Boolean(joinedRes.error) || remainingSlots > 0;
+
+    if (needFallback) {
+      const fetchCap = joinedRes.error ? Math.max(limit * 4, 250) : remainingSlots + ratedProfilesMap.size;
+      const runLeaderboardQuery = async (
+        withApprovalFilter: boolean,
+        withSpecialCols: boolean
+      ) => {
+        const cols = withSpecialCols
+          ? "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, main_game_short, rarity_tier, special_card_type, special_card_label, special_card_granted_at, verification_status, approval_status, attributes"
+          : "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, main_game_short, rarity_tier, verification_status, attributes";
+        let profileQuery = supabase
+          .from("public_profiles")
+          .select(cols)
+          .eq("entity_type", entityType)
+          .eq("is_demo", false)
+          .order("display_name", { ascending: true })
+          .limit(fetchCap);
+
+        if (withApprovalFilter) {
+          profileQuery = profileQuery.or("approval_status.is.null,approval_status.eq.approved");
+        }
+        if (options?.gameId && options.gameId !== "all") {
+          profileQuery = profileQuery.eq("main_game_id", options.gameId);
+        }
+        if (options?.regionCode && options.regionCode !== "all") {
+          profileQuery = profileQuery.eq("region_code", options.regionCode);
+        }
+        if (safeSearch) {
+          profileQuery = profileQuery.or(
+            `display_name.ilike.%${safeSearch}%,ign.ilike.%${safeSearch}%,esport_id.ilike.%${safeSearch}%`
+          );
+        }
+        return profileQuery;
+      };
+
+      let { data: fallbackProfiles, error: profErr } = await runLeaderboardQuery(true, true);
+      if (profErr && profErr.code === "42703") {
+        const errMsg = String(profErr.message || "").toLowerCase();
+        if (errMsg.includes("special_card")) {
+          const retryNoSpecial = await runLeaderboardQuery(true, false);
+          fallbackProfiles = retryNoSpecial.data;
+          profErr = retryNoSpecial.error;
+        }
+        if (
+          profErr &&
+          (profErr.code === "42703" || String(profErr.message || "").includes("approval_status"))
+        ) {
+          const retryMinimal = await runLeaderboardQuery(false, false);
+          fallbackProfiles = retryMinimal.data;
+        }
+      }
+
+      const newlyAddedIds: string[] = [];
+      for (const p of fallbackProfiles || []) {
+        if (p.approval_status && p.approval_status !== "approved") continue;
+        if (!ratedProfilesMap.has(p.id)) {
+          ratedProfilesMap.set(p.id, p);
+          newlyAddedIds.push(p.id);
+        }
+      }
+
+      if (newlyAddedIds.length > 0 && joinedRes.error) {
+        const { data: extraRatings } = await supabase
+          .from("profile_ratings")
+          .select("*")
+          .in("profile_id", newlyAddedIds)
+          .then((res: any) => res, () => ({ data: [] }));
+        for (const r of extraRatings || []) {
+          ratingMap.set(r.profile_id, r);
+        }
+      }
+    }
+
+    const profiles = Array.from(ratedProfilesMap.values());
+    if (profiles.length === 0) return [];
+
+    const ids = profiles.map((p: any) => p.id);
+    const relationsMap =
+      entityType === "player" || entityType === "coach"
+        ? await getBulkActiveRelationsMap(ids).catch(() => new Map<string, any[]>())
+        : new Map<string, any[]>();
 
     const combined: LeaderboardEntry[] = profiles.map((p: any) => {
       const r = ratingMap.get(p.id);

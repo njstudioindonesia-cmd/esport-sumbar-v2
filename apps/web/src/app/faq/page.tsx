@@ -5,7 +5,9 @@ import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 import {
   HelpCircle,
   ChevronDown,
@@ -68,6 +70,19 @@ const CATEGORIES = [
   "Privasi & Keamanan",
 ];
 
+const FAQ_JSON_LD_HTML = JSON.stringify({
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: FAQ_DATA.map((item) => ({
+    "@type": "Question",
+    name: item.q,
+    acceptedAnswer: {
+      "@type": "Answer",
+      text: item.a,
+    },
+  })),
+}).replace(/</g, "\\u003c");
+
 export default function FaqPage() {
   const prefersReduced = useReducedMotion();
   const [search, setSearch] = useState("");
@@ -89,15 +104,20 @@ export default function FaqPage() {
 
   return (
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: FAQ_JSON_LD_HTML }}
+      />
       <Navbar />
 
       <main className="flex-1 pb-16 lg:pb-0">
         {/* Band 1: Arena Obsidian Editorial Masthead */}
-        <section className="bg-[#0B0C10] border-b border-white/12 py-12 sm:py-16">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/12 py-12 sm:py-16">
+          <EditorialBackdrop variant="media" opacityClass="opacity-[0.15]" />
+          <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <nav
               aria-label="Navigasi halaman"
-              className="flex items-center gap-2 text-xs font-mono text-[#8B8F9C] mb-6"
+              className="flex items-center gap-2 text-xs font-mono text-[#A8ABB6] mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
             >
               <Link href="/" className="hover:text-[#F7F6F2] transition-colors">
                 Beranda
@@ -106,14 +126,14 @@ export default function FaqPage() {
               <span className="text-[#D8A93A] font-bold">Tanya Jawab (FAQ)</span>
             </nav>
 
-            <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
+            <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               <HelpCircle className="w-4 h-4" aria-hidden="true" />
               <span>Pusat Informasi &amp; Panduan</span>
             </span>
-            <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95]">
+            <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
               Pertanyaan yang Sering Diajukan
             </h1>
-            <p className="text-sm sm:text-base text-[#A8ABB6] max-w-2xl mt-4 leading-relaxed">
+            <p className="text-sm sm:text-base text-[#D4D7E0] max-w-2xl mt-4 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               Jawaban ringkas seputar kartu digital ESPORT ID, aturan ekosistem 8 entitas,
               perlindungan data UU PDP, dan verifikasi satu pintu ESPORT SUMBAR.
             </p>
@@ -238,12 +258,21 @@ export default function FaqPage() {
                     Masih Punya Pertanyaan?
                   </h3>
                   <p className="text-sm text-[#4E5260] mt-1">
-                    Hubungi tim layanan ESPORT SUMBAR melalui formulir kontak resmi atau email{" "}
+                    Hubungi tim layanan ESPORT SUMBAR melalui formulir kontak resmi, email{" "}
                     <a
-                      href="mailto:halo@esportsumbar.id"
+                      href={BRAND_CONTACT.emailHref}
                       className="text-[#B80D3B] font-semibold underline"
                     >
-                      halo@esportsumbar.id
+                      {BRAND_CONTACT.email}
+                    </a>
+                    , atau WhatsApp{" "}
+                    <a
+                      href={BRAND_CONTACT.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#B80D3B] font-semibold underline"
+                    >
+                      {BRAND_CONTACT.whatsappDisplay}
                     </a>
                     .
                   </p>

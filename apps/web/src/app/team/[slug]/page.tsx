@@ -1,11 +1,18 @@
 import React from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { getPublicProfileBySlug } from "@/lib/services/public-profiles";
+import { notFound } from "next/navigation";
+import {
+  getPublicProfileBySlug,
+  getSiblingTeamDivisions,
+} from "@/lib/services/public-profiles";
 import { createClient } from "@/lib/supabase/server";
 import { EntityProfileDispatcher } from "@/components/profile/EntityProfileDispatcher";
 
 export const instant = false;
+
+const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL || "https://esport-sumbar-v2.vercel.app"
+).replace(/\/$/, "");
 
 export async function generateMetadata({
   params,
@@ -15,22 +22,34 @@ export async function generateMetadata({
   const { slug } = await params;
   const profile = await getPublicProfileBySlug(slug);
 
-  if (!profile) {
+  if (!profile || profile.entityType !== "team") {
     return {
-      title: "Tim Tidak Ditemukan | ESPORT SUMBAR™",
-      description: "Profil tim tidak ditemukan di pangkalan data ESPORT SUMBAR™.",
+      title: "Tim Tidak Ditemukan",
+      description: "Profil tim tidak ditemukan di pangkalan data ESPORT SUMBAR.",
+      robots: { index: false, follow: false },
     };
   }
 
-  const title = `${profile.displayName} | Tim Esport Sumbar`;
-  const description = profile.bio || `Profil tim esport ${profile.displayName} binaan wilayah ${profile.regionName}.`;
+  const gameLabel =
+    profile.mainGameName ||
+    (profile.attributes?.game_division as string) ||
+    "Esport";
+  const title = `${profile.displayName} (Divisi ${gameLabel}) - Tim Esport ${profile.regionName}`;
+  const description =
+    profile.bio ||
+    `Profil resmi tim esport ${profile.displayName} divisi ${gameLabel} wilayah ${profile.regionName} di ESPORT SUMBAR. Lihat kartu Marawa, roster aktif, dan rating ESBR OVR independen.`;
+  const canonicalPath = `/team/${profile.slug}`;
 
   return {
     title,
     description,
+    alternates: {
+      canonical: canonicalPath,
+    },
     openGraph: {
-      title,
+      title: `${profile.displayName} (Divisi ${gameLabel})`,
       description,
+      url: `${SITE_URL}${canonicalPath}`,
       images: profile.avatarUrl ? [profile.avatarUrl] : [],
       type: "profile",
     },
@@ -44,27 +63,76 @@ export default async function TeamProfilePage({
 }) {
   const { slug } = await params;
   const supabase = await createClient();
-  const { data: authData } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+  const { data: authData } = await supabase.auth
+    .getUser()
+    .catch(() => ({ data: { user: null } }));
   const profile = await getPublicProfileBySlug(slug, authData?.user?.id);
 
-  if (!profile) {
-    return (
-      <div className="min-h-screen bg-[#05051A] text-white flex flex-col items-center justify-center p-6 text-center">
-        <h1 className="text-xl font-heading font-black text-[#D4AF37] mb-2">
-          Tim Tidak Ditemukan
-        </h1>
-        <p className="text-xs text-white/50 mb-5 max-w-sm">
-          Profil tim tidak terdaftar atau belum dipublikasikan.
-        </p>
-        <Link
-          href="/teams"
-          className="px-5 py-2.5 rounded-full bg-[#161A24] border border-white/10 text-white font-heading font-bold text-xs uppercase hover:bg-white/10 transition-colors"
-        >
-          Lihat Direktori Tim
-        </Link>
-      </div>
-    );
+  if (!profile || profile.entityType !== "team") {
+    notFound();
   }
 
-  return <EntityProfileDispatcher profile={profile} />;
+  const siblingDivisions = await getSiblingTeamDivisions(
+    profile.teamGroupId || profile.id,
+    profile.id
+  );
+
+  const enrichedProfile = {
+    ...profile,
+    siblingDivisions,
+  };
+
+  const gameLabel =
+    profile.mainGameName ||
+    (profile.attributes?.game_division as string) ||
+    "Esport";
+  const rosterPlayers = (profile.groupedRelations?.anggota || [])
+    .filter((rel) => rel.otherProfile.entityType === "player")
+    .map((rel) => ({
+      "@type": "Person",
+      name: rel.otherProfile.displayName,
+      alternateName: rel.otherProfile.ign || undefined,
+      url: `${SITE_URL}/player/${rel.otherProfile.slug}`,
+    }));
+
+  const sportsTeamJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "SportsTeam",
+    name: `${profile.displayName} (${gameLabel})`,
+    alternateName: profile.displayName,
+    sport: gameLabel,
+    url: `${SITE_URL}/team/${profile.slug}`,
+    identifier: profile.esportId,
+    logo: profile.avatarUrl || undefined,
+    image: profile.avatarUrl || undefined,
+    description:
+      profile.bio ||
+      `Tim esport ${profile.displayName} divisi ${gameLabel} dari ${profile.regionName}, Sumatera Barat.`,
+    location: {
+      "@type": "Place",
+      name: `${profile.regionName}, Sumatera Barat`,
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: profile.regionName,
+        addressRegion: "Sumatera Barat",
+        addressCountry: "ID",
+      },
+    },
+    ...(rosterPlayers.length > 0 ? { member: rosterPlayers } : {}),
+  };
+
+  const serializedJsonLd = JSON.stringify(sportsTeamJsonLd).replace(
+    /</g,
+    "\\u003c"
+  );
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: serializedJsonLd }}
+      />
+      <EntityProfileDispatcher profile={enrichedProfile} />
+    </>
+  );
 }

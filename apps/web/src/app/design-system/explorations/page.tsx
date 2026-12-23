@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { notFound } from "next/navigation";
 import {
   Sparkles,
   Layers,
@@ -37,6 +38,13 @@ type ViewKey = "home" | "profile" | "onboarding";
 type Viewport = "1920" | "1440" | "1280" | "tablet" | "mobile";
 
 export default function VisualExplorationPage() {
+  if (process.env.NODE_ENV === "production") {
+    notFound();
+  }
+  return <VisualExplorationContent />;
+}
+
+function VisualExplorationContent() {
   const [direction, setDirection] = useState<Direction>("B");
   const [view, setView] = useState<ViewKey>("home");
   const [viewport, setViewport] = useState<Viewport>("1440");

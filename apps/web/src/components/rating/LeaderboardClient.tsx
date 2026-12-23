@@ -25,6 +25,7 @@ import { useActiveGames } from "@/hooks/useActiveGames";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { EsportCard } from "@/components/card/EsportCard";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
 import { mapVerificationToCard, type CardEntityType, type CardRarity } from "@/types/card";
 
 interface LeaderboardClientProps {
@@ -168,13 +169,14 @@ export function LeaderboardClient({
       {/* ================================================================ */}
       {/* BAND 1: FULL-BLEED ARENA OBSIDIAN (#0B0C10) EDITORIAL MASTHEAD   */}
       {/* ================================================================ */}
-      <section className="w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10 sm:pb-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+      <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10 sm:pb-12">
+        <EditorialBackdrop variant="arena" opacityClass="opacity-[0.16]" />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2]">
+            <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
               PERINGKAT &amp; <span className="text-[#D8A93A]">OVR RATING</span> SUMBAR
             </h1>
-            <p className="text-sm sm:text-base text-[#A8ABB6] mt-3 leading-relaxed">
+            <p className="text-sm sm:text-base text-[#C4C8D4] mt-3 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               Papan peringkat resmi Atlet, Tim, Pelatih, dan Event Organizer berbasis formula 4
               pilar ESBR V2 (Mechanic 40%, Performance 30%, Macro 20%, Mentality 10%). Rating
               berkembang seimbang dari performa event tanpa drop karena 1 game atau selisih rating
@@ -370,7 +372,7 @@ export function LeaderboardClient({
               <div className="flex flex-wrap items-baseline justify-between gap-3 pb-4 mb-10 border-b border-white/12">
                 <div>
                   <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
-                    Podium Utama ESBR V1
+                    Podium Utama ESBR V2
                   </span>
                   <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#F7F6F2] mt-0.5">
                     TOP {top3.length} {activeCategoryLabel} SUMATERA BARAT

@@ -15,6 +15,54 @@ export function isValidUuid(value: unknown): value is string {
 }
 
 /**
+ * Check if a hostname or IP literal targets loopback, RFC-1918, link-local,
+ * CGNAT (100.64.0.0/10), IPv6 loopback/ULA/link-local, or IPv4-mapped IPv6 addresses.
+ */
+export function isBlockedSsrfHost(rawHostname: string): boolean {
+  const host = rawHostname.replace(/^\[|\]$/g, "").trim().toLowerCase();
+  if (!host) return true;
+
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "0.0.0.0" ||
+    host === "127.0.0.1" ||
+    host === "169.254.169.254" ||
+    host.startsWith("127.") ||
+    host.startsWith("0.") ||
+    host.startsWith("10.") ||
+    host.startsWith("192.168.") ||
+    host.startsWith("169.254.") ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
+  ) {
+    return true;
+  }
+
+  // IPv6 loopback (::1), unspecified (::), link-local (fe80::/10), ULA (fc00::/7), IPv4-mapped (::ffff:...)
+  if (host.includes(":")) {
+    const normalized = host.replace(/^0+:0+:0+:0+:0+:/, "::");
+    if (
+      host === "::1" ||
+      host === "::" ||
+      normalized === "::1" ||
+      normalized === "::" ||
+      /^0*:0*:0*:0*:0*:0*:0*:[01]$/.test(host) ||
+      /^fe[89ab][0-9a-f]:/i.test(host) ||
+      /^f[cd][0-9a-f]{2}:/i.test(host) ||
+      host.includes("::ffff:") ||
+      /^0*:0*:0*:0*:0*:ffff:/i.test(host)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * Strict URL sanitizer rejecting javascript:, data:, vbscript:, protocol-relative //, and /\\ tricks.
  */
 export function sanitizeSafeUrl(
@@ -41,17 +89,8 @@ export function sanitizeSafeUrl(
     if (!allowedProtocols.includes(parsed.protocol)) {
       return null;
     }
-    // Block RFC-1918 / localhost / metadata SSRF hosts on external links
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "0.0.0.0" ||
-      host === "169.254.169.254" ||
-      host.startsWith("10.") ||
-      host.startsWith("192.168.") ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
-    ) {
+    // Block RFC-1918 / localhost / CGNAT / IPv6 private / metadata SSRF hosts on external links
+    if (isBlockedSsrfHost(parsed.hostname)) {
       return null;
     }
     return parsed.toString();
@@ -86,7 +125,7 @@ export function sanitizeInternalPath(raw: string | null | undefined, fallback = 
 }
 
 /**
- * Validate uploaded image binary magic bytes (JPEG, PNG, WebP ONLY — strictly rejects SVG/HTML/JS spoofing).
+ * Validate uploaded image binary magic bytes (JPEG, PNG, WebP ONLY; strictly rejects SVG/HTML/JS spoofing).
  */
 export function detectSafeImageMime(bytes: Uint8Array): "image/jpeg" | "image/png" | "image/webp" | null {
   if (!bytes || bytes.length < 12) return null;
@@ -163,6 +202,14 @@ export function escapeHtml(input: string | null | undefined): string {
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
+}
+
+/**
+ * Escape LIKE/ILIKE wildcard characters (%, _, \) for PostgREST / PostgreSQL queries.
+ */
+export function escapePostgrestLike(input: string): string {
+  if (!input || typeof input !== "string") return "";
+  return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
 }
 
 /**

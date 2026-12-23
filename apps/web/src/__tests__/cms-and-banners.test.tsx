@@ -156,9 +156,13 @@ describe("Bagian 8: CMS dan Banner Slide Otomatis", () => {
   });
 
   describe("4. Resiliensi Default Konfigurasi CMS", () => {
-    it("memiliki nilai default resmi Pengprov ESI Sumatera Barat", () => {
-      expect(DEFAULT_SITE_SETTINGS.legal_entity_name).toBe("Pengprov ESI Sumatera Barat");
+    it("memiliki nilai default resmi ESPORT SUMBAR dan kanal kontak aktif tanpa YouTube", () => {
+      expect(DEFAULT_SITE_SETTINGS.legal_entity_name).toBe("ESPORT SUMBAR");
       expect(DEFAULT_SITE_SETTINGS.site_name).toBe("ESPORT SUMBAR");
+      expect(DEFAULT_SITE_SETTINGS.contact_email).toBe("esportssumbar@gmail.com");
+      expect(DEFAULT_SITE_SETTINGS.social_links.some((s) => s.url === "https://instagram.com/esport.sumbar")).toBe(true);
+      expect(DEFAULT_SITE_SETTINGS.social_links.some((s) => s.url === "https://wa.me/6289514236189")).toBe(true);
+      expect(DEFAULT_SITE_SETTINGS.social_links.some((s) => s.platform === "youtube")).toBe(false);
       expect(DEFAULT_SITE_SETTINGS.copyright_year).toBe(2026);
       expect(DEFAULT_SITE_SETTINGS.maintenance_mode).toBe(false);
     });

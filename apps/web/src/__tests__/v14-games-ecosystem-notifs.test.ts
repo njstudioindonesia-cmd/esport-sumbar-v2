@@ -63,7 +63,8 @@ describe("V14 Live Games Card Abbreviation & Ecosystem Multi-Division Parity", (
       (o) => o.counterpartyEntityType === "team" && o.relationType === "anggota"
     );
     expect(teamJoin).toBeDefined();
-    expect(teamJoin?.gameMatchRequired).toBe(false);
+    // V15 restored strict same-game roster rule for player <-> team (unlimited multi-division clubs handle other games)
+    expect(teamJoin?.gameMatchRequired).toBe(true);
     expect(playerOptions.some((o) => o.counterpartyEntityType === "community")).toBe(true);
 
     const organizerOptions = getApplicableRulesForEntity(baseRules, "organizer");

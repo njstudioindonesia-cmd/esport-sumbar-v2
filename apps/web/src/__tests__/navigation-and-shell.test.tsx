@@ -51,25 +51,36 @@ describe("Kerangka Aplikasi dan Navigasi V3 (Bagian 6)", () => {
     });
   });
 
-  describe("2. Footer (8 Entitas & Rating)", () => {
-    it("harus merender tautan direktori 8 entitas, turnamen, rating dan wilayah", () => {
+  describe("2. Footer (Minimalist Icon & Navigasi Ekosistem)", () => {
+    it("harus merender 3 kolom navigasi bersih (Ekosistem, Informasi, Legal & Privasi)", () => {
       const html = renderToString(<Footer />);
-      expect(html).toContain("Direktori 8 Entitas");
+      expect(html).toContain("Ekosistem");
+      expect(html).toContain("Informasi");
+      expect(html).toContain("Legal &amp; Privasi");
+      expect(html).toContain("Jelajah 8 Entitas");
       expect(html).toContain("Atlet / Pemain");
       expect(html).toContain("Tim Esport");
-      expect(html).toContain("Event Organizer");
       expect(html).toContain("Papan Peringkat OVR");
       expect(html).toContain("19 Wilayah Sumbar");
     });
 
-    it("tidak menampilkan widget debug FPS atau Liquid Glass publik di Footer", () => {
+    it("harus merender tombol ikon Instagram, WhatsApp, dan Email resmi tanpa tautan YouTube atau email lama", () => {
       const html = renderToString(<Footer />);
       expect(html).not.toContain("Efek Visual Liquid Glass");
-      expect(html).toContain("halo@esportsumbar.id");
+      expect(html).not.toContain("halo@esportsumbar.id");
+      expect(html).not.toContain("privasi@esportsumbar.id");
+      expect(html).not.toContain("youtube.com");
+      expect(html).not.toContain("YouTube");
+      expect(html).toContain("https://instagram.com/esport.sumbar");
+      expect(html).toContain("@esport.sumbar");
+      expect(html).toContain("https://wa.me/6289514236189");
+      expect(html).toContain("0895-1423-6189");
+      expect(html).toContain("mailto:esportssumbar@gmail.com");
+      expect(html).toContain("esportssumbar@gmail.com");
       expect(html).toContain("Cek Keaslian ESPORT ID");
     });
 
-    it("harus menyertakan tautan regulasi V3 dan legal", () => {
+    it("harus menyertakan tautan regulasi dan legal", () => {
       const html = renderToString(<Footer />);
       expect(html).toContain("Standar Verifikasi");
       expect(html).toContain("Kebijakan Konten");

@@ -40,13 +40,15 @@ export function UnifiedSettingsView() {
   const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [passwordFeedback, setPasswordFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  // State Notifications
+  // State Notifications (persisted in localStorage + Supabase auth user_metadata)
+  const NOTIF_STORAGE_KEY = "esb_notification_prefs_v1";
   const [notifications, setNotifications] = useState({
     verificationUpdates: true,
     ecosystemInvites: true,
     tournamentAlerts: false,
     newsletters: false,
   });
+  const [notifSavedNotice, setNotifSavedNotice] = useState<string | null>(null);
 
   // State Danger Zone (Delete Account)
   const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -55,13 +57,102 @@ export function UnifiedSettingsView() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const raw = window.localStorage.getItem(NOTIF_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === "object") {
+            setNotifications((prev) => ({
+              verificationUpdates:
+                typeof parsed.verificationUpdates === "boolean"
+                  ? parsed.verificationUpdates
+                  : prev.verificationUpdates,
+              ecosystemInvites:
+                typeof parsed.ecosystemInvites === "boolean"
+                  ? parsed.ecosystemInvites
+                  : prev.ecosystemInvites,
+              tournamentAlerts:
+                typeof parsed.tournamentAlerts === "boolean"
+                  ? parsed.tournamentAlerts
+                  : prev.tournamentAlerts,
+              newsletters:
+                typeof parsed.newsletters === "boolean"
+                  ? parsed.newsletters
+                  : prev.newsletters,
+            }));
+          }
+        }
+      } catch {
+        // Ignore malformed localStorage entries
+      }
+    }
+
     const supabase = createClient();
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (user) {
         setUserSession({ email: user.email || "", id: user.id });
+        const metaPrefs = (user.user_metadata as any)?.notification_preferences;
+        if (metaPrefs && typeof metaPrefs === "object") {
+          setNotifications((prev) => {
+            const hydrated = {
+              verificationUpdates:
+                typeof metaPrefs.verificationUpdates === "boolean"
+                  ? metaPrefs.verificationUpdates
+                  : prev.verificationUpdates,
+              ecosystemInvites:
+                typeof metaPrefs.ecosystemInvites === "boolean"
+                  ? metaPrefs.ecosystemInvites
+                  : prev.ecosystemInvites,
+              tournamentAlerts:
+                typeof metaPrefs.tournamentAlerts === "boolean"
+                  ? metaPrefs.tournamentAlerts
+                  : prev.tournamentAlerts,
+              newsletters:
+                typeof metaPrefs.newsletters === "boolean"
+                  ? metaPrefs.newsletters
+                  : prev.newsletters,
+            };
+            if (typeof window !== "undefined") {
+              try {
+                window.localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(hydrated));
+              } catch {
+                // Non-blocking storage quota error
+              }
+            }
+            return hydrated;
+          });
+        }
       }
     });
   }, []);
+
+  const updateNotificationPreference = async (
+    key: "verificationUpdates" | "ecosystemInvites" | "tournamentAlerts" | "newsletters",
+    value: boolean
+  ) => {
+    const nextPrefs = { ...notifications, [key]: value };
+    setNotifications(nextPrefs);
+    setNotifSavedNotice("Menyimpan...");
+
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(nextPrefs));
+      } catch {
+        // Non-blocking
+      }
+    }
+
+    try {
+      const supabase = createClient();
+      const { error } = await supabase.auth.updateUser({
+        data: { notification_preferences: nextPrefs },
+      });
+      setNotifSavedNotice(error ? "Tersimpan di perangkat ini" : "Preferensi tersimpan");
+    } catch {
+      setNotifSavedNotice("Tersimpan di perangkat ini");
+    }
+  };
 
   const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -94,8 +185,8 @@ export function UnifiedSettingsView() {
   };
 
   const handleDeleteAccount = async () => {
-    if (deleteConfirmationInput !== "HAPUS AKUN SAYA") {
-      setDeleteError('Ketik "HAPUS AKUN SAYA" untuk mengonfirmasi tindakan.');
+    if (deleteConfirmationInput.trim() !== "HAPUS") {
+      setDeleteError('Ketik "HAPUS" untuk mengonfirmasi penghapusan akun permanen.');
       return;
     }
 
@@ -103,13 +194,28 @@ export function UnifiedSettingsView() {
     setDeleteError(null);
 
     try {
-      const res = await fetch("/api/me/delete-account", { method: "POST" });
+      const res = await fetch("/api/v1/auth/account", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ confirmation: "HAPUS" }),
+      });
+      const payload = await res.json().catch(() => null);
       if (!res.ok) {
-        throw new Error("Gagal mengajukan penghapusan akun.");
+        throw new Error(
+          payload?.error?.message || payload?.error || "Gagal mengajukan penghapusan akun."
+        );
+      }
+      if (typeof window !== "undefined") {
+        try {
+          window.localStorage.removeItem(NOTIF_STORAGE_KEY);
+        } catch {
+          // Non-blocking
+        }
       }
       const supabase = createClient();
       await supabase.auth.signOut();
       router.push("/");
+      router.refresh();
     } catch (err: any) {
       setDeleteError(err.message || "Terjadi kesalahan saat menghapus akun.");
       setIsDeletingAccount(false);
@@ -299,18 +405,25 @@ export function UnifiedSettingsView() {
         <div className="lg:col-span-5 flex flex-col gap-6">
           {/* Preferensi Notifikasi */}
           <GlassSurface variant="elevated" elevation="glass" radius="3xl" className="p-6 flex flex-col gap-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
-                <Bell className="w-4 h-4" />
+            <div className="flex items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
+                  <Bell className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-sm font-heading font-bold text-white uppercase">
+                    Saluran Notifikasi
+                  </h2>
+                  <p className="text-[11px] text-white/50">
+                    Pemberitahuan platform via email terdaftar.
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className="text-sm font-heading font-bold text-white uppercase">
-                  Saluran Notifikasi
-                </h2>
-                <p className="text-[11px] text-white/50">
-                  Pemberitahuan platform via email terdaftar.
-                </p>
-              </div>
+              {notifSavedNotice && (
+                <span className="text-[10px] font-mono text-emerald-300 shrink-0">
+                  {notifSavedNotice}
+                </span>
+              )}
             </div>
 
             <div className="flex flex-col gap-3 pt-2">
@@ -323,7 +436,7 @@ export function UnifiedSettingsView() {
                   type="checkbox"
                   checked={notifications.verificationUpdates}
                   onChange={(e) =>
-                    setNotifications({ ...notifications, verificationUpdates: e.target.checked })
+                    void updateNotificationPreference("verificationUpdates", e.target.checked)
                   }
                   className="rounded bg-white/10 border-white/20 text-[#D4AF37] focus:ring-0"
                 />
@@ -338,7 +451,7 @@ export function UnifiedSettingsView() {
                   type="checkbox"
                   checked={notifications.ecosystemInvites}
                   onChange={(e) =>
-                    setNotifications({ ...notifications, ecosystemInvites: e.target.checked })
+                    void updateNotificationPreference("ecosystemInvites", e.target.checked)
                   }
                   className="rounded bg-white/10 border-white/20 text-[#D4AF37] focus:ring-0"
                 />
@@ -353,7 +466,7 @@ export function UnifiedSettingsView() {
                   type="checkbox"
                   checked={notifications.tournamentAlerts}
                   onChange={(e) =>
-                    setNotifications({ ...notifications, tournamentAlerts: e.target.checked })
+                    void updateNotificationPreference("tournamentAlerts", e.target.checked)
                   }
                   className="rounded bg-white/10 border-white/20 text-[#D4AF37] focus:ring-0"
                 />
@@ -409,7 +522,7 @@ export function UnifiedSettingsView() {
               </div>
 
               <p className="text-xs text-white/70 leading-relaxed">
-                Tindakan ini tidak dapat dibatalkan. Ketik frasa <strong className="text-red-400 font-mono">HAPUS AKUN SAYA</strong> di bawah untuk melanjutkan.
+                Tindakan ini tidak dapat dibatalkan. Ketik kata <strong className="text-red-400 font-mono">HAPUS</strong> di bawah untuk melanjutkan.
               </p>
 
               {deleteError && (
@@ -422,7 +535,7 @@ export function UnifiedSettingsView() {
                 type="text"
                 value={deleteConfirmationInput}
                 onChange={(e) => setDeleteConfirmationInput(e.target.value)}
-                placeholder="HAPUS AKUN SAYA"
+                placeholder="HAPUS"
                 className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.04] border border-red-500/40 text-xs font-mono text-white placeholder-white/30 focus:outline-none"
               />
 
@@ -438,7 +551,7 @@ export function UnifiedSettingsView() {
                 <button
                   type="button"
                   onClick={handleDeleteAccount}
-                  disabled={isDeletingAccount || deleteConfirmationInput !== "HAPUS AKUN SAYA"}
+                  disabled={isDeletingAccount || deleteConfirmationInput.trim() !== "HAPUS"}
                   className="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-heading font-bold text-xs uppercase"
                 >
                   {isDeletingAccount ? "Menghapus..." : "Hapus Akun"}

@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { Search, ChevronRight, MapPin, ShieldCheck } from "lucide-react";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
 import { SumbarInteractiveMap } from "@/components/regions/SumbarInteractiveMap";
 import type { RegionMapStat } from "@/lib/services/stats";
 
@@ -67,11 +68,12 @@ export function DesktopRegionsView({ initialMapStats }: DesktopRegionsViewProps)
   return (
     <div className="w-full flex flex-col">
       {/* Band 1: Arena Obsidian Masthead + Authentic 19-Region Interactive Choropleth Map */}
-      <section className="bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-10 sm:py-14">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="relative overflow-hidden bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-10 sm:py-14">
+        <EditorialBackdrop variant="topo" opacityClass="opacity-[0.16]" />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 [&_p]:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
           <nav
             aria-label="Navigasi halaman"
-            className="flex items-center gap-2 text-xs font-mono text-[#8B8F9C] mb-6"
+            className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4] mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
           >
             <Link href="/" className="hover:text-[#F7F6F2] transition-colors">
               Beranda
@@ -83,17 +85,17 @@ export function DesktopRegionsView({ initialMapStats }: DesktopRegionsViewProps)
           {/* Header Strip */}
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 mb-8 border-b border-white/12">
             <div>
-              <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
+              <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Peta Geografis Sumatera Barat</span>
               </span>
-              <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95]">
+              <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 19 Wilayah Ranah Minang
               </h1>
             </div>
 
-            <div className="flex items-center gap-6 border-t md:border-t-0 border-white/12 pt-4 md:pt-0">
-              <div className="flex items-center gap-2 text-xs font-mono text-[#A8ABB6]">
+            <div className="flex items-center gap-6 border-t md:border-t-0 border-white/12 pt-4 md:pt-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+              <div className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4]">
                 <span className="w-2 h-2 rounded-full bg-[#2BB673]" aria-hidden="true" />
                 <span>19 Wilayah Terdata</span>
               </div>

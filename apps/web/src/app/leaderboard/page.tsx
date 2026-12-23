@@ -11,7 +11,23 @@ import { LeaderboardClient } from "@/components/rating/LeaderboardClient";
 export const metadata: Metadata = {
   title: "Peringkat & Rating OVR ESBR",
   description:
-    "Papan peringkat resmi Atlet, Tim, Pelatih, dan Event Organizer Sumatera Barat berbasis sistem rating ESBR V1 yang saling terhubung.",
+    "Papan peringkat resmi Atlet, Tim, Pelatih, dan Event Organizer Sumatera Barat berbasis sistem rating ESBR V2 yang adil dan saling terhubung.",
+  alternates: {
+    canonical: "/leaderboard",
+  },
+  openGraph: {
+    title: "Peringkat & Rating OVR ESBR Sumatera Barat",
+    description:
+      "Pantau klasemen resmi Atlet, Tim, Pelatih, dan Event Organizer Sumatera Barat berbasis rating ESBR V2.",
+    url: "/leaderboard",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Peringkat & Rating OVR ESBR Sumatera Barat",
+    description:
+      "Papan peringkat resmi Atlet, Tim, Pelatih, dan Event Organizer Sumatera Barat berbasis ESBR V2.",
+  },
 };
 
 export default async function LeaderboardPage() {

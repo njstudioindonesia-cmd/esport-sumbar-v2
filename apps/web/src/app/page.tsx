@@ -27,9 +27,36 @@ import { REGIONS_DETAIL } from "@/data/regions";
 import type { RarityTier, VerificationStatus } from "@/lib/supabase/database.types";
 
 export const metadata: Metadata = {
-  title: "ESPORT SUMBAR | Ekosistem, Turnamen & Rating Esport Sumatera Barat",
+  title: {
+    absolute: "ESPORT SUMBAR | Ekosistem, Turnamen & Rating Esport Sumatera Barat",
+  },
   description:
-    "Platform pusat data, kartu kolektor ESPORT ID, penyelenggaraan turnamen Event Organizer, dan sistem rating OVR terhubung Sumatera Barat.",
+    "Platform pusat data, kartu identitas digital resmi (ESPORT ID), penyelenggaraan turnamen Event Organizer, dan sistem rating ESBR V2 untuk 19 kota dan kabupaten Sumatera Barat.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    title: "ESPORT SUMBAR | Ekosistem, Turnamen & Rating Esport Sumatera Barat",
+    description:
+      "Terbitkan kartu identitas ESPORT ID, jelajahi 8 entitas ekosistem, ikuti turnamen resmi, dan pantau papan peringkat ESBR V2 Sumatera Barat.",
+    url: "/",
+    type: "website",
+    images: [
+      {
+        url: "/brand/og-image.png",
+        width: 1200,
+        height: 630,
+        alt: "ESPORT SUMBAR - Ekosistem, Turnamen & Rating Esport Sumatera Barat",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ESPORT SUMBAR | Ekosistem, Turnamen & Rating Esport Sumatera Barat",
+    description:
+      "Pusat kartu identitas ESPORT ID, turnamen Event Organizer, dan sistem rating ESBR V2 Sumatera Barat.",
+    images: ["/brand/og-image.png"],
+  },
 };
 
 const FALLBACK_STATS: PlatformStats = {

@@ -1,5 +1,10 @@
 import type { NextConfig } from "next";
 
+const adminScriptSrc =
+  process.env.NODE_ENV !== "production"
+    ? "script-src 'self' 'unsafe-eval' 'unsafe-inline'"
+    : "script-src 'self' 'unsafe-inline'";
+
 const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
@@ -34,6 +39,10 @@ const nextConfig: NextConfig = {
             value: "noindex, nofollow, noarchive",
           },
           {
+            key: "Strict-Transport-Security",
+            value: "max-age=63072000; includeSubDomains; preload",
+          },
+          {
             key: "X-Frame-Options",
             value: "DENY",
           },
@@ -51,8 +60,7 @@ const nextConfig: NextConfig = {
           },
           {
             key: "Content-Security-Policy",
-            value:
-              "default-src 'self'; img-src 'self' data: blob: https://*.supabase.co https://i.ytimg.com https://img.youtube.com https://*.cdninstagram.com https://*.fbcdn.net; frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://instagram.com; media-src 'self' blob: https://*.supabase.co; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; object-src 'none'; base-uri 'self'",
+            value: `default-src 'self'; img-src 'self' data: blob: https://*.supabase.co https://i.ytimg.com https://img.youtube.com https://*.cdninstagram.com https://*.fbcdn.net; frame-src 'self' https://www.youtube-nocookie.com https://www.youtube.com https://www.instagram.com https://instagram.com; media-src 'self' blob: https://*.supabase.co; ${adminScriptSrc}; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.supabase.co wss://*.supabase.co; frame-ancestors 'none'; object-src 'none'; base-uri 'self'`,
           },
         ],
       },

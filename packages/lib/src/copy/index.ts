@@ -109,7 +109,7 @@ export const PLATFORM_COPY = {
       "Data pribadi pelajar dilindungi. Hanya jumlah agregasi anggota yang ditampilkan kepada publik.",
     dataController: "Pengendali data: ESPORT SUMBAR",
     legalStatus: "Ditinjau tata kelola: Terverifikasi Mandiri",
-    dpoContact: "Kontak Pelindungan Data: privasi@esportsumbar.id",
+    dpoContact: "Kontak Pelindungan Data: esportssumbar@gmail.com",
   },
 
   howItWorks: {

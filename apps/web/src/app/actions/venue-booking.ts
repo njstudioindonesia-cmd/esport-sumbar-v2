@@ -157,14 +157,36 @@ export async function saveVenueZoneAction(
     }
 
     const admin = createAdminClient();
-    const { data: venueProfile } = await admin
-      .from("profiles")
-      .select("id, entity_type, slug")
+    let venueProfile: { id: string; entity_type: string; slug: string | null; approval_status?: string | null } | null = null;
+    const primaryRes = await (admin.from("profiles") as any)
+      .select("id, entity_type, slug, approval_status")
       .eq("id", input.venueProfileId)
       .maybeSingle();
 
+    if (!primaryRes.error) {
+      venueProfile = primaryRes.data;
+    } else if (
+      primaryRes.error.code === "42703" ||
+      String(primaryRes.error.message || "").toLowerCase().includes("approval_status")
+    ) {
+      const legacyRes = await admin
+        .from("profiles")
+        .select("id, entity_type, slug")
+        .eq("id", input.venueProfileId)
+        .maybeSingle();
+      venueProfile = legacyRes.data ? { ...legacyRes.data, approval_status: "approved" } : null;
+    }
+
     if (!venueProfile || venueProfile.entity_type !== "venue") {
       return { success: false, error: "Profil target bukan kategori Venue." };
+    }
+
+    if (venueProfile.approval_status !== "approved") {
+      return {
+        success: false,
+        error:
+          "Profil Venue Anda harus berstatus disetujui oleh Admin ESPORT SUMBAR sebelum dapat membuat atau menerbitkan zona booking.",
+      };
     }
 
     const cleanName = String(input.name || "").trim();

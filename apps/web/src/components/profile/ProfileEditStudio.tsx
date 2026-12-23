@@ -1146,7 +1146,7 @@ export function ProfileEditStudio({
                     maxLength={120}
                     value={instagram}
                     onChange={(e) => setInstagram(e.target.value)}
-                    placeholder="@esportsumbar atau https://instagram.com/..."
+                    placeholder="@esport.sumbar atau https://instagram.com/..."
                     className="w-full min-h-[46px] px-3.5 rounded-lg bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#D91147] text-sm text-[#111216] outline-none"
                   />
                 </div>

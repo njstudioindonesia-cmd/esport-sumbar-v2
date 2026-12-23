@@ -8,6 +8,19 @@ import {
   EditorialEcosystemSection,
 } from "@/components/profile/ProfileViewLayout";
 
+function getSafeHttpsLink(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /[\u0000-\u001F\u007F]/.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 export function CommunityProfileTemplate({ profile }: { profile: UnifiedProfileDetail }) {
   const [activeTab, setActiveTab] = useState<string>("ecosystem");
   const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
@@ -23,7 +36,7 @@ export function CommunityProfileTemplate({ profile }: { profile: UnifiedProfileD
       : communityMembers.length;
   const foundedYear = attributes.founded_year || "-";
   const activityFrequency = attributes.activity_frequency || "Rutin";
-  const groupLink = attributes.public_group_link;
+  const groupLink = getSafeHttpsLink(attributes.public_group_link);
 
   return (
     <>

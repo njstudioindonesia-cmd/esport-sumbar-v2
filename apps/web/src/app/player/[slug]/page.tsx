@@ -1,6 +1,6 @@
 import React from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { notFound } from "next/navigation";
 import { getPublicProfileBySlug } from "@/lib/services/public-profiles";
 import {
   createEmptySocialSnapshot,
@@ -8,6 +8,7 @@ import {
 } from "@/lib/services/social";
 import { safeAsync } from "@/lib/resilience/safe-async";
 import { createClient } from "@/lib/supabase/server";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 import { EntityProfileDispatcher } from "@/components/profile/EntityProfileDispatcher";
 
 export const instant = false;
@@ -24,20 +25,34 @@ export async function generateMetadata({
     return {
       title: "Atlet Tidak Ditemukan",
       description: "Profil atlet tidak ditemukan di pangkalan data ESPORT SUMBAR.",
+      robots: { index: false, follow: false },
     };
   }
 
-  const title = `${profile.displayName} ${profile.ign ? `(@${profile.ign})` : ""} - Atlet`;
-  const description = profile.bio || `Kartu profil atlet digital ${profile.displayName} dari wilayah ${profile.regionName}.`;
+  const title = `${profile.displayName}${profile.ign ? ` (@${profile.ign})` : ""} - Atlet Esport`;
+  const description =
+    profile.bio ||
+    `Kartu identitas digital atlet ${profile.displayName}${profile.mainGameName ? ` (${profile.mainGameName})` : ""} dari ${profile.regionName} di ESPORT SUMBAR.`;
+  const ogImage = profile.avatarUrl || "/brand/og-image.png";
 
   return {
     title,
     description,
+    alternates: {
+      canonical: `/player/${profile.slug}`,
+    },
     openGraph: {
       title,
       description,
-      images: profile.avatarUrl ? [profile.avatarUrl] : [],
+      url: `/player/${profile.slug}`,
+      images: [ogImage],
       type: "profile",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImage],
     },
   };
 }
@@ -64,22 +79,7 @@ export default async function PlayerProfilePage({
   );
 
   if (!profile) {
-    return (
-      <div className="min-h-screen bg-[#0B0C10] text-white flex flex-col items-center justify-center p-6 text-center">
-        <h1 className="text-xl font-heading font-black text-[#D8A93A] mb-2">
-          Atlet Tidak Ditemukan
-        </h1>
-        <p className="text-xs text-white/60 mb-5 max-w-sm">
-          Profil atlet tidak terdaftar atau belum dipublikasikan.
-        </p>
-        <Link
-          href="/players"
-          className="px-5 py-2.5 rounded-lg bg-[#D91147] text-white font-heading font-bold text-xs uppercase hover:bg-[#B80D3B] transition-colors"
-        >
-          Lihat Direktori Atlet
-        </Link>
-      </div>
-    );
+    notFound();
   }
 
   const initialSocial = await safeAsync(
@@ -89,5 +89,32 @@ export default async function PlayerProfilePage({
     4500
   );
 
-  return <EntityProfileDispatcher profile={profile} initialSocial={initialSocial} />;
+  const siteUrl = BRAND_CONTACT.siteUrl.replace(/\/$/, "");
+  const personJsonLd = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "Person",
+    name: profile.displayName,
+    ...(profile.ign ? { alternateName: profile.ign } : {}),
+    identifier: profile.esportId,
+    url: `${siteUrl}/player/${profile.slug}`,
+    description:
+      profile.bio ||
+      `Atlet esport terdaftar dari ${profile.regionName} di ekosistem ESPORT SUMBAR.`,
+    ...(profile.avatarUrl ? { image: profile.avatarUrl } : {}),
+    jobTitle: profile.roleName ? `Atlet Esport (${profile.roleName})` : "Atlet Esport",
+    homeLocation: {
+      "@type": "Place",
+      name: `${profile.regionName}, Sumatera Barat, Indonesia`,
+    },
+  }).replace(/</g, "\\u003c");
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: personJsonLd }}
+      />
+      <EntityProfileDispatcher profile={profile} initialSocial={initialSocial} />
+    </>
+  );
 }

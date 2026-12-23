@@ -5,12 +5,16 @@ import { ArrowRight, Clock, AlertTriangle } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
 import { TOURNAMENT_TIER_CONFIG } from "@esport-sumbar/domain";
 
 export const metadata: Metadata = {
   title: "Ketentuan & Formula Sistem Rating ESBR V2",
   description:
     "Panduan resmi dan rumus matematis 4 pilar perhitungan Player Rating (Mechanic 40%, Performance 30%, Macro 20%, Mentality 10%), Team Rating, dan Coach Rating ESPORT SUMBAR.",
+  alternates: {
+    canonical: "/rating-rules",
+  },
 };
 
 const PLAYER_SUB_ATTRIBUTES = [
@@ -76,16 +80,17 @@ export default function RatingRulesPage() {
         {/* ============================================================== */}
         {/* BAND 1: FULL-BLEED ARENA OBSIDIAN (#0B0C10) EDITORIAL MASTHEAD */}
         {/* ============================================================== */}
-        <section className="w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10 sm:pb-12">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-            <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] block">
+        <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10 sm:pb-12">
+          <EditorialBackdrop variant="arena" opacityClass="opacity-[0.15]" />
+          <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               Dokumen Resmi Analitik Esport / ESBR V2 (4 Pilar Seimbang)
             </span>
-            <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] mt-2">
+            <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] mt-2 drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
               KETENTUAN &amp; FORMULA{" "}
               <span className="text-[#D8A93A]">SISTEM RATING</span>
             </h1>
-            <p className="text-sm sm:text-base text-[#A8ABB6] mt-4 leading-relaxed max-w-3xl">
+            <p className="text-sm sm:text-base text-[#C4C8D4] mt-4 leading-relaxed max-w-3xl drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               Sistem <strong className="text-[#F7F6F2]">ESPORT SUMBAR Rating (ESBR V2)</strong>{" "}
               menggunakan rumus 4 pilar seimbang agar setiap angka{" "}
               <strong className="text-[#F7F6F2]">OVR (40-99)</strong> pada kartu Atlet, Tim,

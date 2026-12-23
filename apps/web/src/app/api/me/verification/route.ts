@@ -25,6 +25,9 @@ export async function GET(request: NextRequest) {
       .eq("account_id", authData.user.id);
 
     if (targetProfileId) {
+      if (!isValidUuid(targetProfileId)) {
+        return NextResponse.json({ error: "Profile ID tidak valid." }, { status: 400 });
+      }
       query = query.eq("id", targetProfileId);
     } else {
       query = query.order("created_at", { ascending: false });
@@ -140,22 +143,55 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Strictly validate evidence file paths belong to caller's own folder (prevents cross-user signing IDOR & javascript: URI injection)
+    // Strictly validate evidence file paths belong to caller's own folder (prevents cross-user signing IDOR & path hijack)
     const rawFiles = Array.isArray(evidenceFiles) ? evidenceFiles.slice(0, 8) : [];
-    const safeEvidenceFiles = rawFiles
-      .map((item: any) => {
-        const rawPath = typeof item?.path === "string" ? item.path.trim() : typeof item?.url === "string" ? item.url.trim() : "";
-        if (!rawPath || rawPath.includes("..") || rawPath.includes("\\")) return null;
-        const allowedPrefix = `${authData.user.id}/`;
-        if (!rawPath.startsWith(allowedPrefix)) return null;
-        if (!/\.(jpg|jpeg|png|webp|pdf)$/i.test(rawPath)) return null;
-        return {
-          name: typeof item?.name === "string" ? item.name.slice(0, 120) : "Berkas Bukti",
-          path: rawPath,
-          size: typeof item?.size === "string" ? item.size.slice(0, 32) : "",
-        };
-      })
-      .filter(Boolean);
+    if (rawFiles.length === 0) {
+      return NextResponse.json(
+        { error: "Minimal 1 berkas bukti verifikasi wajib disertakan." },
+        { status: 400 }
+      );
+    }
+
+    const safeEvidenceFiles: Array<{ name: string; path: string; size: string }> = [];
+    for (const item of rawFiles) {
+      const rawPath =
+        typeof item?.path === "string"
+          ? item.path.trim()
+          : typeof item?.url === "string"
+          ? item.url.trim()
+          : "";
+      if (
+        !rawPath ||
+        rawPath.includes("..") ||
+        rawPath.includes("\\") ||
+        rawPath.includes("?") ||
+        rawPath.includes("#") ||
+        /[\u0000-\u001F\u007F]/.test(rawPath)
+      ) {
+        return NextResponse.json(
+          { error: "Lokasi berkas bukti verifikasi tidak valid." },
+          { status: 400 }
+        );
+      }
+      const allowedPrefix = `${authData.user.id}/`;
+      if (!rawPath.startsWith(allowedPrefix)) {
+        return NextResponse.json(
+          { error: "Lokasi berkas bukti harus berada di dalam direktori penyimpanan akun Anda." },
+          { status: 400 }
+        );
+      }
+      if (!/\.(jpg|jpeg|png|webp|pdf)$/i.test(rawPath)) {
+        return NextResponse.json(
+          { error: "Ekstensi berkas bukti wajib berupa JPG, JPEG, PNG, WebP, atau PDF." },
+          { status: 400 }
+        );
+      }
+      safeEvidenceFiles.push({
+        name: typeof item?.name === "string" && item.name.trim() ? item.name.trim().slice(0, 120) : "Berkas Bukti",
+        path: rawPath,
+        size: typeof item?.size === "string" ? item.size.slice(0, 32) : "",
+      });
+    }
 
     // Verifikasi bahwa user adalah pemilik profil & cek status kelayakan
     const { data: profile } = await supabase

@@ -344,6 +344,27 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
     return { success: false, error: "URL foto sampul tidak valid." };
   }
 
+  // H-06: Validasi ketat tautan grup publik (wajib HTTPS jika diisi)
+  let validatedPublicGroupLink: string | null = null;
+  if (
+    input.metadata &&
+    typeof input.metadata.public_group_link === "string" &&
+    input.metadata.public_group_link.trim().length > 0
+  ) {
+    const safeGroupUrl = sanitizeSafeUrl(input.metadata.public_group_link, {
+      allowRelative: false,
+      requireHttps: true,
+    });
+    if (!safeGroupUrl) {
+      return {
+        success: false,
+        error:
+          "Tautan grup publik harus menggunakan alamat HTTPS yang valid (contoh: https://chat.whatsapp.com/... atau https://discord.gg/...).",
+      };
+    }
+    validatedPublicGroupLink = safeGroupUrl;
+  }
+
   try {
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
@@ -584,6 +605,11 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
 
     // 5. Sanitasi atribut publik (H-09: Keluarkan seluruh PII sebelum simpan ke profiles)
     const publicAttributes = stripSensitiveAttributes(rawMeta);
+    if (validatedPublicGroupLink) {
+      publicAttributes.public_group_link = validatedPublicGroupLink;
+    } else if (typeof publicAttributes.public_group_link === "string" && !publicAttributes.public_group_link.trim()) {
+      delete publicAttributes.public_group_link;
+    }
     if (safeCoverUrl) {
       publicAttributes.cover_url = safeCoverUrl;
     } else {
@@ -685,7 +711,7 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       return { success: false, error: profileError.message };
     }
 
-    // 5b. Daftarkan pembuat sebagai owner di tabel profile_managers
+    // 5b. Daftarkan pembuat sebagai owner di tabel profile_managers & set team_group_id untuk tim baru
     try {
       const admin = createAdminClient();
       await (admin as any).from("profile_managers").upsert(
@@ -696,8 +722,22 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
         },
         { onConflict: "profile_id,account_id" }
       );
+
+      if (input.entityType === "team") {
+        const matchedTeamGame = resolvedMainGameId
+          ? activeGames.find((g) => g.id === resolvedMainGameId)
+          : undefined;
+        await (admin as any)
+          .from("profiles")
+          .update({
+            team_group_id: profileRecord.id,
+            division_label:
+              matchedTeamGame?.short_name || matchedTeamGame?.name || null,
+          })
+          .eq("id", profileRecord.id);
+      }
     } catch {
-      // Ignored if profile_managers not yet migrated
+      // Ignored if profile_managers or team_group_id columns not yet migrated
     }
 
     // 6. Simpan data pribadi & kontak ke profile_private (Perlindungan Data Pribadi)
@@ -1007,7 +1047,7 @@ export async function updateProfileAction(
     const { data: existing, error: fetchErr } = await admin
       .from("profiles")
       .select(
-        "id, account_id, entity_type, slug, region_id, display_name, ign, verification_status, attributes"
+        "id, account_id, entity_type, slug, region_id, main_game_id, display_name, ign, verification_status, attributes"
       )
       .eq("id", profileId)
       .single();
@@ -1082,12 +1122,39 @@ export async function updateProfileAction(
       }
     }
 
-    // 3. Pisahkan atribut publik vs data privat (H-09)
+    // 3. Pisahkan atribut publik vs data privat (H-09) & validasi H-06 public_group_link
     const rawMeta = { ...(input.metadata || {}) };
+
+    if (
+      Object.prototype.hasOwnProperty.call(rawMeta, "public_group_link") &&
+      typeof rawMeta.public_group_link === "string"
+    ) {
+      const trimmedGroupLink = rawMeta.public_group_link.trim();
+      if (trimmedGroupLink.length > 0) {
+        const safeGroupUrl = sanitizeSafeUrl(trimmedGroupLink, {
+          allowRelative: false,
+          requireHttps: true,
+        });
+        if (!safeGroupUrl) {
+          return {
+            success: false,
+            error:
+              "Tautan grup publik harus menggunakan alamat HTTPS yang valid (contoh: https://chat.whatsapp.com/... atau https://discord.gg/...).",
+          };
+        }
+        rawMeta.public_group_link = safeGroupUrl;
+      } else {
+        rawMeta.public_group_link = "";
+      }
+    }
+
     const publicAttrs: Record<string, unknown> = stripSensitiveAttributes({
       ...((existing.attributes as Record<string, unknown>) || {}),
       ...rawMeta,
     });
+    if (publicAttrs.public_group_link === "") {
+      delete publicAttrs.public_group_link;
+    }
 
     if (input.tagline !== undefined) {
       const cleanTagline = input.tagline.trim().slice(0, 140);
@@ -1144,6 +1211,40 @@ export async function updateProfileAction(
           publicAttrs.game_id = matched.id;
           break;
         }
+      }
+    }
+
+    // Proteksi integritas divisi tim: larang mutasi main_game_id jika sudah ada roster/pelatih aktif atau riwayat pertandingan
+    if (
+      existing.entity_type === "team" &&
+      updatedGameId &&
+      existing.main_game_id &&
+      updatedGameId !== existing.main_game_id
+    ) {
+      const [activeTeamRelsRes, teamRatingRes] = await Promise.all([
+        admin
+          .from("entity_relations")
+          .select("id", { count: "exact", head: true })
+          .or(`source_profile_id.eq.${profileId},target_profile_id.eq.${profileId}`)
+          .in("relation_type", ["anggota", "pelatih"])
+          .eq("status", "active"),
+        (admin as any)
+          .from("profile_ratings")
+          .select("matches_played")
+          .eq("profile_id", profileId)
+          .maybeSingle()
+          .then((r: any) => r, () => ({ data: null })),
+      ]);
+
+      const activeRosterCount = activeTeamRelsRes.count || 0;
+      const matchesPlayed = Number(teamRatingRes?.data?.matches_played) || 0;
+
+      if (activeRosterCount > 0 || matchesPlayed > 0) {
+        return {
+          success: false,
+          error:
+            "Cabang game tim tidak dapat diubah karena divisi ini sudah memiliki roster/pelatih aktif atau riwayat pertandingan. Gunakan tombol '+ Tambah Divisi Game' untuk membuka divisi cabang game baru dengan kartu dan rating terpisah.",
+        };
       }
     }
 
@@ -1219,44 +1320,104 @@ export async function updateProfileAction(
       return { success: false, error: updateErr.message };
     }
 
-    // 5. Update tabel profile_private jika ada data kontak privat yang dikirim
-    try {
-      await admin.from("profile_private").upsert(
-        {
+    // 5. C-04 CRITICAL FIX: Hanya sentuh profile_private bila ada field privat yang benar-benar dikirim,
+    // dan gabungkan dengan baris eksisting agar field yang tidak dikirim TIDAK pernah terhapus menjadi null.
+    const submittedPrivateMeta = input.metadata || {};
+    const hasKey = (k: string) =>
+      Object.prototype.hasOwnProperty.call(submittedPrivateMeta, k);
+
+    const PRIVATE_META_KEYS = [
+      "full_name",
+      "official_contact",
+      "whatsapp",
+      "whatsapp_e164",
+      "phone",
+      "official_email",
+      "email",
+      "contact_email",
+      "secretariat_address",
+      "address_street",
+      "kecamatan",
+      "nagari_kelurahan",
+      "game_account_id",
+      "game_server",
+      "rate_note",
+      "manager_name",
+      "manager_role",
+      "manager_whatsapp",
+    ];
+
+    const hasAnyPrivateField = PRIVATE_META_KEYS.some((k) => hasKey(k));
+
+    if (hasAnyPrivateField) {
+      try {
+        const { data: existingPrivate } = await admin
+          .from("profile_private")
+          .select("*")
+          .eq("profile_id", profileId)
+          .maybeSingle();
+
+        const pickUpdated = (
+          keys: string[],
+          existingVal: string | null | undefined
+        ): string | null => {
+          for (const k of keys) {
+            if (hasKey(k)) {
+              const rawVal = submittedPrivateMeta[k];
+              if (typeof rawVal === "string") {
+                const trimmed = rawVal.trim();
+                return trimmed.length > 0 ? trimmed : null;
+              }
+              return null;
+            }
+          }
+          return existingVal ?? null;
+        };
+
+        const mergedPrivatePayload: Record<string, any> = {
+          ...(existingPrivate || {}),
           profile_id: profileId,
           account_id: existing.account_id,
-          full_name: (rawMeta.full_name as string) || cleanDisplayName,
-          whatsapp_e164:
-            (rawMeta.official_contact as string) ||
-            (rawMeta.whatsapp as string) ||
-            (rawMeta.whatsapp_e164 as string) ||
-            (rawMeta.phone as string) ||
-            null,
-          contact_email:
-            (rawMeta.official_email as string) ||
-            (rawMeta.email as string) ||
-            (rawMeta.contact_email as string) ||
-            null,
-          address_street:
-            (rawMeta.secretariat_address as string) ||
-            (rawMeta.address_street as string) ||
-            null,
-          kecamatan: (rawMeta.kecamatan as string) || null,
-          nagari_kelurahan: (rawMeta.nagari_kelurahan as string) || null,
-          game_account_id: (rawMeta.game_account_id as string) || null,
-          game_server: (rawMeta.game_server as string) || null,
-          rate_note: (rawMeta.rate_note as string) || null,
-          manager_name: (rawMeta.manager_name as string) || null,
-          manager_role: (rawMeta.manager_role as string) || null,
-          manager_whatsapp:
-            (rawMeta.manager_whatsapp as string) ||
-            (rawMeta.official_contact as string) ||
-            null,
-        },
-        { onConflict: "profile_id" }
-      );
-    } catch {
-      // Non-blocking if profile_private table is not migrated yet
+          full_name: hasKey("full_name")
+            ? pickUpdated(["full_name"], existingPrivate?.full_name) || cleanDisplayName
+            : existingPrivate?.full_name || cleanDisplayName,
+          whatsapp_e164: pickUpdated(
+            ["official_contact", "whatsapp", "whatsapp_e164", "phone"],
+            existingPrivate?.whatsapp_e164
+          ),
+          contact_email: pickUpdated(
+            ["official_email", "email", "contact_email"],
+            existingPrivate?.contact_email
+          ),
+          address_street: pickUpdated(
+            ["secretariat_address", "address_street"],
+            existingPrivate?.address_street
+          ),
+          kecamatan: pickUpdated(["kecamatan"], existingPrivate?.kecamatan),
+          nagari_kelurahan: pickUpdated(
+            ["nagari_kelurahan"],
+            existingPrivate?.nagari_kelurahan
+          ),
+          game_account_id: pickUpdated(
+            ["game_account_id"],
+            existingPrivate?.game_account_id
+          ),
+          game_server: pickUpdated(["game_server"], existingPrivate?.game_server),
+          rate_note: pickUpdated(["rate_note"], existingPrivate?.rate_note),
+          manager_name: pickUpdated(["manager_name"], existingPrivate?.manager_name),
+          manager_role: pickUpdated(["manager_role"], existingPrivate?.manager_role),
+          manager_whatsapp: pickUpdated(
+            ["manager_whatsapp", "official_contact"],
+            existingPrivate?.manager_whatsapp
+          ),
+        };
+
+        await admin
+          .from("profile_private")
+          .upsert(mergedPrivatePayload as any, { onConflict: "profile_id" });
+      } catch {
+        // Non-blocking if profile_private table is not migrated yet
+      }
     }
 
     revalidatePath("/");

@@ -28,6 +28,7 @@ import { getPublicProfileBySlug } from "@/lib/services/public-profiles";
 import { getUserEcosystem } from "@/lib/services/relations";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import { requiresAdminApproval } from "@/lib/security/hardening";
+import { AddTeamDivisionButton } from "@/components/team/AddTeamDivisionModal";
 
 export const metadata: Metadata = {
   title: "Kartu ESPORT ID Saya | ESPORT SUMBAR",
@@ -59,7 +60,7 @@ const VERIFICATION_COPY: Record<string, { label: string; tone: string }> = {
 export default async function MyCardPage({
   searchParams,
 }: {
-  searchParams: Promise<{ profile?: string }>;
+  searchParams: Promise<{ profile?: string; addDivision?: string }>;
 }) {
   await connection();
   const sp = await searchParams;
@@ -77,6 +78,35 @@ export default async function MyCardPage({
 
   const active =
     (sp.profile ? managed.find((p) => p.id === sp.profile) : null) || managed[0];
+
+  const teamSourceForModal =
+    active.entityType === "team"
+      ? active
+      : managed.find((p) => p.entityType === "team") || null;
+
+  const activeClubGroupId = teamSourceForModal
+    ? teamSourceForModal.teamGroupId || teamSourceForModal.id
+    : null;
+
+  const existingClubDivisions = teamSourceForModal
+    ? managed
+        .filter(
+          (p) =>
+            p.entityType === "team" &&
+            (p.teamGroupId || p.id) === activeClubGroupId
+        )
+        .map((d) => ({
+          id: d.id,
+          mainGameId: d.mainGameId,
+          mainGameName: d.mainGameName,
+          mainGameShort: d.mainGameShort,
+          slug: d.slug,
+        }))
+    : [];
+
+  const shouldAutoOpenDivisionModal = Boolean(
+    sp.addDivision === "1" && teamSourceForModal
+  );
 
   const [detail, eco] = await Promise.all([
     active.slug
@@ -152,11 +182,15 @@ export default async function MyCardPage({
         <section className="w-full bg-[#0B0C10] border-b border-white/12">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12">
             {/* Multi-Profile Switcher Strip */}
-            {managed.length > 1 && (
+            {(managed.length > 1 || Boolean(teamSourceForModal)) && (
               <div className="pb-6 mb-8 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
                   {managed.map((mp) => {
                     const isCurrent = mp.id === active.id;
+                    const teamGameBadge =
+                      mp.entityType === "team"
+                        ? mp.mainGameShort || mp.divisionLabel || mp.mainGameName
+                        : null;
                     return (
                       <Link
                         key={mp.id}
@@ -168,6 +202,11 @@ export default async function MyCardPage({
                         }`}
                       >
                         <span>{mp.displayName}</span>
+                        {teamGameBadge && (
+                          <span className="px-1.5 py-0.5 rounded bg-[#D91147]/20 border border-[#D91147]/50 font-mono text-[10px] font-bold text-[#FF8CA8] uppercase">
+                            {teamGameBadge}
+                          </span>
+                        )}
                         <span className="font-mono text-[10px] text-[#D8A93A] uppercase">
                           {ENTITY_LABELS[mp.entityType] || mp.entityType}
                         </span>
@@ -175,13 +214,26 @@ export default async function MyCardPage({
                     );
                   })}
                 </div>
-                <Link
-                  href="/onboarding?mode=org"
-                  className="text-xs font-bold text-[#D8A93A] hover:text-white inline-flex items-center gap-1"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Tambah Profil Organisasi</span>
-                </Link>
+                <div className="flex flex-wrap items-center gap-3">
+                  {teamSourceForModal && (
+                    <AddTeamDivisionButton
+                      sourceTeamProfileId={teamSourceForModal.id}
+                      teamDisplayName={teamSourceForModal.displayName}
+                      existingDivisions={existingClubDivisions}
+                      autoOpen={shouldAutoOpenDivisionModal}
+                      label="Tambah Divisi Game"
+                      variant="gold"
+                      className="min-h-[40px]"
+                    />
+                  )}
+                  <Link
+                    href="/onboarding?mode=org"
+                    className="text-xs font-bold text-[#D8A93A] hover:text-white inline-flex items-center gap-1"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tambah Profil Organisasi</span>
+                  </Link>
+                </div>
               </div>
             )}
 
@@ -280,12 +332,21 @@ export default async function MyCardPage({
                   <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
                     Tahap 01 / Kartu Identitas Digital Resmi
                   </span>
-                  <h1 className="font-heading text-4xl sm:text-5xl font-black uppercase tracking-tight text-[#F7F6F2] mt-1">
-                    {active.displayName}
-                  </h1>
+                  <div className="flex flex-wrap items-center gap-3 mt-1">
+                    <h1 className="font-heading text-4xl sm:text-5xl font-black uppercase tracking-tight text-[#F7F6F2]">
+                      {active.displayName}
+                    </h1>
+                    {active.entityType === "team" &&
+                      (active.mainGameShort || active.mainGameName) && (
+                        <span className="px-2.5 py-1 rounded-md bg-[#D91147]/20 border border-[#D91147]/55 font-mono text-xs font-bold uppercase text-[#FF8CA8]">
+                          Divisi {active.mainGameName || active.mainGameShort}
+                        </span>
+                      )}
+                  </div>
                   <p className="text-sm text-[#A8ABB6] mt-2 leading-relaxed max-w-xl">
-                    Kartu 5:7 Marawa Monolith adalah kredensial resmi Anda di seluruh turnamen,
-                    daftar roster, dan direktori 19 wilayah Sumatera Barat.
+                    {active.entityType === "team"
+                      ? `Kartu 5:7 Marawa Monolith khusus divisi ${active.mainGameName || "Esport"}. Setiap divisi game memiliki roster anggota dan rating ESBR OVR independen.`
+                      : "Kartu 5:7 Marawa Monolith adalah kredensial resmi Anda di seluruh turnamen, daftar roster, dan direktori 19 wilayah Sumatera Barat."}
                   </p>
                 </div>
 

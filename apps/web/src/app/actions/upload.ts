@@ -58,6 +58,21 @@ export async function uploadAvatarAction(formData: FormData): Promise<UploadAvat
       return { success: false, error: "Tidak ada berkas yang dikirim." };
     }
 
+    const maxSizeBytes = kind === "cover" ? 4 * 1024 * 1024 : MAX_AVATAR_SIZE_BYTES;
+    if (file.size === 0) {
+      return { success: false, error: "Berkas gambar kosong." };
+    }
+    if (file.size > maxSizeBytes) {
+      return {
+        success: false,
+        error: `Ukuran berkas (${(file.size / (1024 * 1024)).toFixed(2)} MB) melebihi batas ${(maxSizeBytes / (1024 * 1024)).toFixed(0)} MB.`,
+      };
+    }
+
+    if (profileId !== "draft" && !isValidUuid(profileId)) {
+      return { success: false, error: "Identitas profil tidak valid." };
+    }
+
     // CABANG MIKROLAYANAN MEDIA (Sub-langkah 7.1)
     if (FLAGS.USE_MEDIA_SERVICE) {
       const supabase = await createClient();
@@ -75,6 +90,14 @@ export async function uploadAvatarAction(formData: FormData): Promise<UploadAvat
             error: "Akses ditolak: Anda harus masuk ke akun Anda untuk mengunggah foto.",
           };
         }
+      }
+
+      const rate = checkSlidingRateLimit(`upload-avatar:${accountId}`, 15, 10 * 60 * 1000);
+      if (!rate.allowed) {
+        return {
+          success: false,
+          error: "Terlalu banyak unggahan foto dalam waktu singkat. Coba lagi beberapa menit lagi.",
+        };
       }
 
       const admin = createAdminClient();
@@ -210,6 +233,24 @@ export async function uploadAvatarAction(formData: FormData): Promise<UploadAvat
       }
     }
 
+    const legacyRate = checkSlidingRateLimit(`upload-avatar:${accountId}`, 15, 10 * 60 * 1000);
+    if (!legacyRate.allowed) {
+      return {
+        success: false,
+        error: "Terlalu banyak unggahan foto dalam waktu singkat. Coba lagi beberapa menit lagi.",
+      };
+    }
+
+    if (profileId !== "draft" && !isPlaceholder) {
+      const managerRole = await getProfileManagerRole(accountId, profileId);
+      if (!managerRole) {
+        return {
+          success: false,
+          error: "Akses ditolak: Anda tidak memiliki izin memperbarui media profil ini.",
+        };
+      }
+    }
+
     // 4. Susun Path Penyimpanan: {account_id}/{profile_id}/avatar.webp atau cover.webp
     const fileName = kind === "cover" ? "cover.webp" : "avatar.webp";
     const storagePath = `${accountId}/${profileId}/${fileName}`;
@@ -288,7 +329,15 @@ export async function uploadGalleryPhotoAction(formData: FormData): Promise<Uplo
       return { success: false, error: "Berkas dan ID profil wajib disertakan." };
     }
 
-    // 1. Validasi Batas Ukuran (3 MB)
+    // 1. Validasi ketat UUID profileId (blokir path traversal) dan batas ukuran SEBELUM baca buffer
+    if (!isValidUuid(profileId)) {
+      return { success: false, error: "Identitas profil tidak valid." };
+    }
+
+    if (file.size === 0) {
+      return { success: false, error: "Berkas foto galeri kosong." };
+    }
+
     if (file.size > MAX_GALLERY_SIZE_BYTES) {
       return {
         success: false,
@@ -296,19 +345,7 @@ export async function uploadGalleryPhotoAction(formData: FormData): Promise<Uplo
       };
     }
 
-    // 2. Validasi Magic Bytes
-    const arrayBuffer = await file.arrayBuffer();
-    const buffer = new Uint8Array(arrayBuffer);
-    const magicCheck = validateImageMagicBytes(buffer);
-
-    if (!magicCheck.valid) {
-      return {
-        success: false,
-        error: magicCheck.error || "Format berkas tidak diizinkan.",
-      };
-    }
-
-    // 3. Verifikasi Autentikasi & Kepemilikan Profil
+    // 2. Verifikasi Autentikasi, Rate Limit, & Otorisasi Pengurus Profil SEBELUM baca arrayBuffer
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
 
@@ -323,15 +360,34 @@ export async function uploadGalleryPhotoAction(formData: FormData): Promise<Uplo
       }
     }
 
-    // Periksa kepemilikan profil
-    const { data: profileRecord } = await supabase
-      .from("profiles")
-      .select("id, account_id")
-      .eq("id", profileId)
-      .single();
+    const rate = checkSlidingRateLimit(`upload-gallery:${accountId}`, 15, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return {
+        success: false,
+        error: "Terlalu banyak unggahan foto galeri. Coba lagi beberapa menit lagi.",
+      };
+    }
 
-    if (profileRecord && profileRecord.account_id !== accountId && !isPlaceholder) {
-      return { success: false, error: "Akses ditolak: Anda bukan pemilik profil ini." };
+    if (!isPlaceholder) {
+      const managerRole = await getProfileManagerRole(accountId, profileId);
+      if (!managerRole) {
+        return {
+          success: false,
+          error: "Akses ditolak: Anda tidak memiliki izin mengelola galeri profil ini.",
+        };
+      }
+    }
+
+    // 3. Validasi Magic Bytes
+    const arrayBuffer = await file.arrayBuffer();
+    const buffer = new Uint8Array(arrayBuffer);
+    const magicCheck = validateImageMagicBytes(buffer);
+
+    if (!magicCheck.valid) {
+      return {
+        success: false,
+        error: magicCheck.error || "Format berkas tidak diizinkan.",
+      };
     }
 
     // 4. Periksa Batas Maksimal 8 Foto di Galeri
@@ -419,6 +475,10 @@ export async function uploadGalleryPhotoAction(formData: FormData): Promise<Uplo
  */
 export async function deleteGalleryPhotoAction(photoId: string): Promise<{ success: boolean; error?: string }> {
   try {
+    if (!isValidUuid(photoId)) {
+      return { success: false, error: "Identitas foto galeri tidak valid." };
+    }
+
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
 
@@ -426,36 +486,45 @@ export async function deleteGalleryPhotoAction(photoId: string): Promise<{ succe
       return { success: false, error: "Akses ditolak: Anda harus masuk ke akun Anda." };
     }
 
-    // Ambil data asset untuk mengecek kepemilikan via profile
-    const { data: assetRecord } = await supabase
+    const admin = createAdminClient();
+    const { data: assetRecord } = await admin
       .from("media_assets")
-      .select("id, path, profile_id, profiles!inner(account_id)")
+      .select("id, path, profile_id")
       .eq("id", photoId)
-      .single();
+      .maybeSingle();
 
     if (!assetRecord) {
       return { success: false, error: "Foto tidak ditemukan." };
     }
 
-    const profileOwner = (assetRecord as any).profiles?.account_id;
-    if (profileOwner && profileOwner !== authData.user.id) {
+    const managerRole = await getProfileManagerRole(authData.user.id, assetRecord.profile_id);
+    if (!managerRole) {
       return { success: false, error: "Akses ditolak: Anda tidak memiliki wewenang untuk menghapus foto ini." };
     }
 
-    // Hapus berkas fisik dari Supabase Storage (Bucket 'gallery') untuk mencegah berkas yatim
+    // Hapus berkas fisik dari Supabase Storage (Bucket 'gallery') hanya jika prefix cocok
     try {
       if (assetRecord.path) {
-        // Ambil path relatif dalam bucket
         const urlParts = assetRecord.path.split("/gallery/");
-        const relativePath = urlParts[1] ? decodeURIComponent(urlParts[1].split("?")[0]) : assetRecord.path;
-        await supabase.storage.from("gallery").remove([relativePath]);
+        const relativePath = (
+          urlParts[1] ? decodeURIComponent(urlParts[1].split("?")[0]) : assetRecord.path
+        ).replace(/^\/+/, "");
+        const hasValidScope =
+          !relativePath.includes("..") &&
+          !relativePath.includes("\\") &&
+          (relativePath.startsWith(`${authData.user.id}/${assetRecord.profile_id}/`) ||
+            relativePath.startsWith(`${assetRecord.profile_id}/`) ||
+            relativePath.includes(`/${assetRecord.profile_id}/`));
+        if (hasValidScope) {
+          await admin.storage.from("gallery").remove([relativePath]);
+        }
       }
     } catch {
       // Log kegagalan storage tanpa membatalkan penghapusan baris DB
     }
 
     // Hapus dari tabel media_assets
-    await supabase.from("media_assets").delete().eq("id", photoId);
+    await admin.from("media_assets").delete().eq("id", photoId);
 
     revalidatePath(`/profile/${assetRecord.profile_id}`);
     return { success: true };

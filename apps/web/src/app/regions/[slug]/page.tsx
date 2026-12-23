@@ -28,11 +28,29 @@ export async function generateMetadata({
   const { slug } = await params;
   const region = REGIONS_DETAIL.find((r) => r.slug === slug);
   if (!region) {
-    return { title: "Wilayah Tidak Ditemukan | ESPORT SUMBAR" };
+    return {
+      title: "Wilayah Tidak Ditemukan",
+      robots: { index: false, follow: false },
+    };
   }
+  const title = `${region.name} (${region.code}) - Direktori Esport`;
   return {
-    title: `${region.name} (${region.code}) | Direktori Esport Sumatera Barat`,
+    title,
     description: region.description,
+    alternates: {
+      canonical: `/regions/${region.slug}`,
+    },
+    openGraph: {
+      title,
+      description: region.description,
+      url: `/regions/${region.slug}`,
+      type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description: region.description,
+    },
   };
 }
 

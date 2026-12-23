@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import NextLink from "next/link";
+import { notFound } from "next/navigation";
 import {
   Sparkles,
   Layers,
@@ -55,6 +56,13 @@ import {
 import { colors, rarityMaterials } from "@esport-sumbar/design-tokens";
 
 export default function ComponentGalleryPage() {
+  if (process.env.NODE_ENV === "production") {
+    notFound();
+  }
+  return <ComponentGalleryContent />;
+}
+
+function ComponentGalleryContent() {
   const [scale, setScale] = useState<"100" | "125" | "150" | "200">("100");
   const [activeTab, setActiveTab] = useState("buttons");
   const [isDialogOpen, setIsDialogOpen] = useState(false);

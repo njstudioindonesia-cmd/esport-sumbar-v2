@@ -221,12 +221,22 @@ export async function searchArticles(
 }
 
 /**
- * Mengambil detail artikel berdasarkan slug publik
+ * Mengambil detail artikel berdasarkan slug publik.
+ * Default hanya mengembalikan artikel berstatus 'published' agar draf/arsip tidak bocor ke publik.
  */
-export async function getArticleBySlug(slug: string): Promise<ContentArticleRecord | null> {
-  const cacheKey = `content:slug:${slug}`;
+export async function getArticleBySlug(
+  slug: string,
+  options: { includeUnpublished?: boolean } = {}
+): Promise<ContentArticleRecord | null> {
+  const includeUnpublished = Boolean(options.includeUnpublished);
+  const cacheKey = includeUnpublished
+    ? `content:slug:any:${slug}`
+    : `content:slug:published:${slug}`;
   const cached = getContentCache<ContentArticleRecord>(cacheKey);
-  if (cached) return cached;
+  if (cached) {
+    if (!includeUnpublished && cached.status !== "published") return null;
+    return cached;
+  }
 
   const isTest = process.env.NODE_ENV === "test";
   const isPlaceholder = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").includes("placeholder");
@@ -235,24 +245,28 @@ export async function getArticleBySlug(slug: string): Promise<ContentArticleReco
 
   if (isTest || isPlaceholder) {
     for (const item of inMemoryArticles.values()) {
-      if (item.slug === slug) {
+      if (item.slug === slug && (includeUnpublished || item.status === "published")) {
         article = item;
         break;
       }
     }
   } else {
     try {
-      const supabase = createPublicServerClient();
-      let { data, error } = await (supabase.from("articles") as any)
-        .select(ARTICLE_SELECT_V13)
-        .eq("slug", slug)
-        .maybeSingle();
+      const supabase = includeUnpublished ? createAdminClient() : createPublicServerClient();
+      const buildQuery = (columns: string) => {
+        let query = (supabase.from("articles") as any)
+          .select(columns)
+          .eq("slug", slug);
+        if (!includeUnpublished) {
+          query = query.eq("status", "published");
+        }
+        return query.maybeSingle();
+      };
+
+      let { data, error } = await buildQuery(ARTICLE_SELECT_V13);
 
       if (error && isMissingSocialColumnsError(error)) {
-        const fallbackRes = await (supabase.from("articles") as any)
-          .select(ARTICLE_SELECT_LEGACY)
-          .eq("slug", slug)
-          .maybeSingle();
+        const fallbackRes = await buildQuery(ARTICLE_SELECT_LEGACY);
         data = fallbackRes.data;
         error = fallbackRes.error;
       }
@@ -263,6 +277,10 @@ export async function getArticleBySlug(slug: string): Promise<ContentArticleReco
     } catch (err) {
       console.warn("Gagal membaca artikel slug dari database:", err);
     }
+  }
+
+  if (article && !includeUnpublished && article.status !== "published") {
+    return null;
   }
 
   if (article) {
@@ -389,7 +407,7 @@ export async function updateArticle(
   const now = new Date().toISOString();
 
   if (!existing) {
-    const fromDb = await getArticleBySlug(input.slug || input.id);
+    const fromDb = await getArticleBySlug(input.slug || input.id, { includeUnpublished: true });
     if (fromDb) {
       existing = fromDb;
     }

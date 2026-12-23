@@ -46,6 +46,27 @@ const FORMAT_LABELS: Record<string, string> = {
   battle_royale_points: "Battle Royale Points",
 };
 
+function getSafeTournamentContactLink(raw: string | null | undefined): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /[\r\n\u0000-\u001F\u007F]/.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:") {
+      return parsed.toString();
+    }
+    if (parsed.protocol === "mailto:") {
+      const recipient = parsed.pathname.trim();
+      if (recipient && recipient.includes("@") && !recipient.includes(" ")) {
+        return parsed.toString();
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function TournamentDetailView({
   tournament,
   eligibleProfiles,
@@ -127,6 +148,7 @@ export function TournamentDetailView({
   };
 
   const regById = new Map(tournament.registrations.map((r) => [r.id, r]));
+  const safeContactLink = getSafeTournamentContactLink(tournament.contactLink);
 
   const tabs = [
     { id: "overview" as const, label: "Klasifikasi & Aturan" },
@@ -488,22 +510,30 @@ export function TournamentDetailView({
                 )}
 
                 {/* RULES & TECHNICAL PROSE */}
-                {tournament.rulesMarkdown && (
+                {(tournament.rulesMarkdown || safeContactLink) && (
                   <div>
-                    <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#B80D3B]">
-                      Regulasi Teknis
-                    </span>
-                    <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#111216] mt-1 mb-3">
-                      Peraturan &amp; Teknis Pertandingan
-                    </h2>
-                    <p className="text-sm text-[#4E5260] leading-relaxed whitespace-pre-line">
-                      {tournament.rulesMarkdown}
-                    </p>
-                    {tournament.contactLink && (
+                    {tournament.rulesMarkdown && (
+                      <>
+                        <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#B80D3B]">
+                          Regulasi Teknis
+                        </span>
+                        <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#111216] mt-1 mb-3">
+                          Peraturan &amp; Teknis Pertandingan
+                        </h2>
+                        <p className="text-sm text-[#4E5260] leading-relaxed whitespace-pre-line">
+                          {tournament.rulesMarkdown}
+                        </p>
+                      </>
+                    )}
+                    {safeContactLink && (
                       <a
-                        href={tournament.contactLink}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        href={safeContactLink}
+                        target={safeContactLink.startsWith("mailto:") ? undefined : "_blank"}
+                        rel={
+                          safeContactLink.startsWith("mailto:")
+                            ? undefined
+                            : "noopener noreferrer"
+                        }
                         className="btn-v5-outline-light text-xs mt-5"
                       >
                         <span>Buka Grup Koordinasi Panitia</span>

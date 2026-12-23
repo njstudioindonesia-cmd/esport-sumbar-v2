@@ -4,11 +4,16 @@ import Link from "next/link";
 import { ChevronRight, ArrowRight } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 
 export const metadata: Metadata = {
   title: "Kebijakan Konten & Pedoman UGC",
   description:
     "Kebijakan konten buatan pengguna (UGC), larangan klaim sepihak, dan pedoman integritas komunitas ESPORT SUMBAR.",
+  alternates: {
+    canonical: "/content-policy",
+  },
 };
 
 export default function ContentPolicyPage() {
@@ -18,9 +23,10 @@ export default function ContentPolicyPage() {
 
       <main className="flex-1 pb-16 lg:pb-0">
         {/* Arena Obsidian Masthead */}
-        <section className="bg-[#0B0C10] border-b border-white/10 py-12 sm:py-16">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <nav className="flex items-center gap-2 text-xs font-mono text-[#8B8F9C] mb-6">
+        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/10 py-12 sm:py-16">
+          <EditorialBackdrop variant="media" opacityClass="opacity-[0.15]" />
+          <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <nav className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4] mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               <Link href="/" className="hover:text-white transition-colors">
                 Beranda
               </Link>
@@ -28,13 +34,13 @@ export default function ContentPolicyPage() {
               <span className="text-[#D8A93A] font-bold">Kebijakan Konten</span>
             </nav>
 
-            <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               Pedoman Integritas &amp; UGC
             </span>
-            <h1 className="font-heading text-4xl sm:text-5xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.98]">
+            <h1 className="font-heading text-4xl sm:text-5xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.98] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
               Kebijakan Konten &amp; Integritas Platform
             </h1>
-            <p className="text-sm sm:text-base text-[#A8ABB6] leading-relaxed mt-3 max-w-2xl">
+            <p className="text-sm sm:text-base text-[#C4C8D4] leading-relaxed mt-3 max-w-2xl drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               Standar perilaku, ketentuan konten buatan pengguna (User Generated Content), serta
               mekanisme moderasi dalam ekosistem ESPORT SUMBAR.
             </p>
@@ -130,8 +136,15 @@ export default function ContentPolicyPage() {
                   Menemukan Konten yang Melanggar Pedoman?
                 </h3>
                 <p className="text-sm text-[#4E5260] mt-1">
-                  Kirimkan laporan pelanggaran kepada tim moderasi kami beserta tautan profil atau
-                  bukti tangkapan layar.
+                  Kirimkan laporan pelanggaran kepada tim moderasi kami melalui halaman kontak atau
+                  email{" "}
+                  <a
+                    href={BRAND_CONTACT.emailHref}
+                    className="text-[#B80D3B] font-semibold underline underline-offset-2"
+                  >
+                    {BRAND_CONTACT.email}
+                  </a>{" "}
+                  beserta tautan profil atau bukti tangkapan layar.
                 </p>
               </div>
               <Link href="/contact" className="btn-v5-primary text-xs sm:text-sm shrink-0">

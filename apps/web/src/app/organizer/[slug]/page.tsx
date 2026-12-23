@@ -1,9 +1,10 @@
 import React from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
+import { notFound } from "next/navigation";
 import { getPublicProfileBySlug } from "@/lib/services/public-profiles";
 import { listPublicTournaments } from "@/lib/services/tournaments";
 import { createClient } from "@/lib/supabase/server";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 import { EntityProfileDispatcher } from "@/components/profile/EntityProfileDispatcher";
 
 export const instant = false;
@@ -20,14 +21,35 @@ export async function generateMetadata({
     return {
       title: "Event Organizer Tidak Ditemukan",
       description: "Profil penyelenggara turnamen tidak ditemukan di ESPORT SUMBAR.",
+      robots: { index: false, follow: false },
     };
   }
 
+  const title = `${profile.displayName} - Event Organizer`;
+  const description =
+    profile.bio ||
+    `Profil Event Organizer resmi ${profile.displayName} dari wilayah ${profile.regionName}, Sumatera Barat.`;
+  const ogImage = profile.avatarUrl || "/brand/og-image.png";
+
   return {
-    title: `${profile.displayName} (Event Organizer)`,
-    description:
-      profile.bio ||
-      `Profil Event Organizer resmi ${profile.displayName} dari wilayah ${profile.regionName}.`,
+    title,
+    description,
+    alternates: {
+      canonical: `/organizer/${profile.slug}`,
+    },
+    openGraph: {
+      title,
+      description,
+      url: `/organizer/${profile.slug}`,
+      images: [ogImage],
+      type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: [ogImage],
+    },
   };
 }
 
@@ -42,22 +64,7 @@ export default async function OrganizerProfilePage({
   const profile = await getPublicProfileBySlug(slug, authData?.user?.id);
 
   if (!profile) {
-    return (
-      <div className="min-h-screen bg-[#060814] text-white flex flex-col items-center justify-center p-6 text-center">
-        <h1 className="text-2xl font-heading font-extrabold text-[#F7D774] mb-2">
-          Event Organizer Tidak Ditemukan
-        </h1>
-        <p className="text-xs text-[#94A3B8] mb-5 max-w-sm">
-          Profil penyelenggara turnamen ini tidak terdaftar atau belum dipublikasikan.
-        </p>
-        <Link
-          href="/tournaments"
-          className="px-5 py-2.5 rounded-xl bg-[#D91147] text-white font-bold text-xs"
-        >
-          Lihat Daftar Turnamen
-        </Link>
-      </div>
-    );
+    notFound();
   }
 
   const hostedTournaments = await listPublicTournaments({
@@ -65,10 +72,30 @@ export default async function OrganizerProfilePage({
     limit: 20,
   });
 
+  const siteUrl = BRAND_CONTACT.siteUrl.replace(/\/$/, "");
+  const eoJsonLd = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: profile.displayName,
+    identifier: profile.esportId,
+    url: `${siteUrl}/organizer/${profile.slug}`,
+    description:
+      profile.bio ||
+      `Penyelenggara turnamen esport resmi di ${profile.regionName}, Sumatera Barat.`,
+    ...(profile.avatarUrl ? { logo: profile.avatarUrl, image: profile.avatarUrl } : {}),
+    areaServed: `${profile.regionName}, Sumatera Barat, Indonesia`,
+  }).replace(/</g, "\\u003c");
+
   return (
-    <EntityProfileDispatcher
-      profile={profile}
-      hostedTournaments={hostedTournaments}
-    />
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: eoJsonLd }}
+      />
+      <EntityProfileDispatcher
+        profile={profile}
+        hostedTournaments={hostedTournaments}
+      />
+    </>
   );
 }

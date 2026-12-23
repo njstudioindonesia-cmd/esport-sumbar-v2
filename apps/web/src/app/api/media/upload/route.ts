@@ -1,15 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
-import { processAndUploadMedia } from "@/lib/services/media";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { MAX_FILE_SIZE_BYTES, processAndUploadMedia } from "@/lib/services/media";
+import { getProfileManagerRole } from "@/lib/services/managed-profiles";
+import { checkSlidingRateLimit, isValidUuid } from "@/lib/security/hardening";
 import { MediaPurposeSchema } from "@esport-sumbar/contracts";
 import { CORRELATION_HEADER, getOrGenerateCorrelationId } from "@esport-sumbar/lib";
+
+const MAX_MULTIPART_CONTENT_LENGTH = MAX_FILE_SIZE_BYTES + 1024 * 1024; // 5MB file + 1MB multipart overhead
 
 export async function POST(req: NextRequest) {
   const correlationId = getOrGenerateCorrelationId(req.headers);
 
   try {
+    // 1. Cek Content-Length sebelum membaca body ke memori (anti memory DoS)
+    const contentLengthHeader = req.headers.get("content-length");
+    if (contentLengthHeader) {
+      const contentLength = Number(contentLengthHeader);
+      if (Number.isFinite(contentLength) && contentLength > MAX_MULTIPART_CONTENT_LENGTH) {
+        return NextResponse.json(
+          { error: "Ukuran payload melebihi batas maksimum unggahan (5 MB)." },
+          { status: 413, headers: { [CORRELATION_HEADER]: correlationId } }
+        );
+      }
+    }
+
     const supabase = await createClient();
-    const { data: authData, error: authError } = await supabase.auth.getUser();
+    const { data: authData } = await supabase.auth.getUser();
 
     const isPlaceholder = (process.env.NEXT_PUBLIC_SUPABASE_URL || "").includes("placeholder");
     let accountId = authData?.user?.id;
@@ -25,10 +41,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // 2. Rate limiting per pengguna
+    const rate = checkSlidingRateLimit(`api-media-upload:${accountId}`, 15, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        { error: "Terlalu banyak permintaan unggah media. Coba lagi beberapa menit lagi." },
+        {
+          status: 429,
+          headers: {
+            [CORRELATION_HEADER]: correlationId,
+            "Retry-After": String(rate.retryAfterSec),
+          },
+        }
+      );
+    }
+
     const formData = await req.formData();
     const file = formData.get("file") as File | null;
     const purposeRaw = (formData.get("purpose") as string) || "avatar";
-    const profileId = formData.get("profileId") as string;
+    const profileId = String(formData.get("profileId") || "").trim();
     const oldPublicUrl = (formData.get("oldPublicUrl") as string) || null;
     const caption = (formData.get("caption") as string) || "";
     const sortOrder = parseInt((formData.get("sortOrder") as string) || "0", 10);
@@ -40,11 +71,37 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    if (!profileId) {
+    // 3. Validasi ukuran berkas SEBELUM memanggil file.arrayBuffer()
+    if (file.size === 0) {
       return NextResponse.json(
-        { error: "ID profil target wajib disertakan." },
+        { error: "Berkas media kosong." },
         { status: 400, headers: { [CORRELATION_HEADER]: correlationId } }
       );
+    }
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      return NextResponse.json(
+        { error: "Ukuran berkas melebihi batas maksimum 5 MB." },
+        { status: 413, headers: { [CORRELATION_HEADER]: correlationId } }
+      );
+    }
+
+    // 4. Validasi ketat UUID profileId (mencegah path traversal storage)
+    if (!isValidUuid(profileId)) {
+      return NextResponse.json(
+        { error: "ID profil target wajib berupa UUID yang valid." },
+        { status: 400, headers: { [CORRELATION_HEADER]: correlationId } }
+      );
+    }
+
+    // 5. Verifikasi kepemilikan / Co-Manager profil (anti IDOR)
+    if (!isPlaceholder) {
+      const managerRole = await getProfileManagerRole(accountId, profileId);
+      if (!managerRole) {
+        return NextResponse.json(
+          { error: "Akses ditolak: Anda tidak memiliki izin mengunggah media untuk profil ini." },
+          { status: 403, headers: { [CORRELATION_HEADER]: correlationId } }
+        );
+      }
     }
 
     const purposeParse = MediaPurposeSchema.safeParse(purposeRaw);
@@ -58,6 +115,7 @@ export async function POST(req: NextRequest) {
     const arrayBuffer = await file.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
 
+    const storageClient = isPlaceholder ? supabase : createAdminClient();
     const result = await processAndUploadMedia(
       {
         fileBuffer: buffer,
@@ -69,7 +127,7 @@ export async function POST(req: NextRequest) {
         caption,
         sortOrder,
       },
-      supabase
+      storageClient
     );
 
     if (!result.success) {

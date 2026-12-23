@@ -9,17 +9,22 @@ import {
   type AdminSiteSettingsForm,
 } from "@/app/actions/modules";
 
+const OFFICIAL_EMAIL = "esportssumbar@gmail.com";
+const OFFICIAL_INSTAGRAM_URL = "https://instagram.com/esport.sumbar";
+const OFFICIAL_WHATSAPP_DISPLAY = "089514236189";
+const OFFICIAL_WHATSAPP_URL = "https://wa.me/6289514236189";
+
 const INITIAL_FORM: AdminSiteSettingsForm = {
   brandName: "ESPORT SUMBAR",
   legalEntityName: "ESPORT SUMBAR",
   tagline: "Pusat Data & Identitas Esport Sumatera Barat",
   mission:
     "Membangun ekosistem kartu identitas digital 8 entitas yang mandiri, transparan, dan terverifikasi untuk 19 kota/kabupaten Sumatera Barat.",
-  contactEmail: "halo@esportsumbar.id",
+  contactEmail: OFFICIAL_EMAIL,
   address: "Padang, Sumatera Barat, Indonesia",
   foundingYear: "2026",
-  instagramUrl: "https://instagram.com/esportsumbar",
-  youtubeUrl: "https://youtube.com/@esportsumbar",
+  instagramUrl: OFFICIAL_INSTAGRAM_URL,
+  youtubeUrl: "",
   announcementBanner: "",
   announcementActive: false,
   maintenanceMode: false,
@@ -31,11 +36,33 @@ export default function AdminSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [form, setForm] = useState<AdminSiteSettingsForm>(INITIAL_FORM);
+  const [whatsappNumber, setWhatsappNumber] = useState(OFFICIAL_WHATSAPP_DISPLAY);
 
   useEffect(() => {
     getSiteSettingsAdminAction().then((res) => {
       if (res.success && res.settings) {
-        setForm(res.settings);
+        const rawEmail = (res.settings.contactEmail || "").trim().toLowerCase();
+        const isLegacyEmail =
+          !rawEmail ||
+          rawEmail.endsWith("@esportsumbar.id") ||
+          rawEmail.endsWith("@esportsumbar.com");
+        const sanitizedEmail = isLegacyEmail ? OFFICIAL_EMAIL : res.settings.contactEmail;
+
+        const rawIg = (res.settings.instagramUrl || "").trim().toLowerCase();
+        const isLegacyIg =
+          !rawIg ||
+          rawIg.endsWith("/esportsumbar") ||
+          rawIg.endsWith("/esi_sumbar");
+        const sanitizedInstagram = isLegacyIg
+          ? OFFICIAL_INSTAGRAM_URL
+          : res.settings.instagramUrl;
+
+        setForm({
+          ...res.settings,
+          contactEmail: sanitizedEmail,
+          instagramUrl: sanitizedInstagram,
+          youtubeUrl: "",
+        });
       } else if (res.error) {
         setToast({ type: "err", text: res.error });
       }
@@ -47,7 +74,10 @@ export default function AdminSettingsPage() {
     e.preventDefault();
     setSaving(true);
     setToast(null);
-    const res = await saveSiteSettingsAdminAction(form);
+    const res = await saveSiteSettingsAdminAction({
+      ...form,
+      youtubeUrl: "",
+    });
     setSaving(false);
     if (res.success) {
       setToast({
@@ -134,6 +164,7 @@ export default function AdminSettingsPage() {
                   required
                   value={form.contactEmail}
                   onChange={(e) => setForm({ ...form, contactEmail: e.target.value })}
+                  placeholder={OFFICIAL_EMAIL}
                   className="w-full min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
               </div>
@@ -182,21 +213,24 @@ export default function AdminSettingsPage() {
                   type="url"
                   value={form.instagramUrl}
                   onChange={(e) => setForm({ ...form, instagramUrl: e.target.value })}
-                  placeholder="https://instagram.com/esportsumbar"
+                  placeholder={OFFICIAL_INSTAGRAM_URL}
                   className="w-full min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
               </div>
               <div>
                 <label className="text-xs font-semibold text-[#A8ABB6] block mb-1.5">
-                  URL YouTube Resmi (HTTPS)
+                  WhatsApp Layanan Resmi
                 </label>
                 <input
-                  type="url"
-                  value={form.youtubeUrl}
-                  onChange={(e) => setForm({ ...form, youtubeUrl: e.target.value })}
-                  placeholder="https://youtube.com/@esportsumbar"
+                  type="tel"
+                  value={whatsappNumber}
+                  onChange={(e) => setWhatsappNumber(e.target.value)}
+                  placeholder={OFFICIAL_WHATSAPP_DISPLAY}
                   className="w-full min-h-[42px] px-3 rounded-xl bg-[#1C1F29] border border-white/[0.09] text-xs text-white"
                 />
+                <span className="text-[11px] text-[#8B8F9C] mt-1 block">
+                  Tautan resmi aktif: {OFFICIAL_WHATSAPP_URL}
+                </span>
               </div>
             </div>
 

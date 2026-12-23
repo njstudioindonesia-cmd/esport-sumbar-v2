@@ -4,11 +4,29 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 
 export const metadata: Metadata = {
   title: "Kebijakan Privasi (UU PDP)",
   description:
     "Kebijakan perlindungan data pribadi dan tata kelola informasi pengguna platform ESPORT SUMBAR sesuai Undang-Undang Perlindungan Data Pribadi No. 27/2022.",
+  alternates: {
+    canonical: "/privacy",
+  },
+  openGraph: {
+    title: "Kebijakan Privasi & Perlindungan Data (UU PDP)",
+    description:
+      "Tata kelola perlindungan data pribadi, minimisasi data non-KTP, dan perlindungan atlet di bawah 18 tahun di ESPORT SUMBAR.",
+    url: "/privacy",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Kebijakan Privasi & Perlindungan Data (UU PDP)",
+    description:
+      "Kebijakan perlindungan data pribadi platform ESPORT SUMBAR sesuai UU PDP No. 27/2022.",
+  },
 };
 
 export default function PrivacyPolicyPage() {
@@ -18,9 +36,13 @@ export default function PrivacyPolicyPage() {
 
       <main className="flex-1 pb-16 lg:pb-0">
         {/* Arena Obsidian Editorial Masthead */}
-        <section className="bg-[#0B0C10] border-b border-white/10 py-12 sm:py-16">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <nav className="flex items-center gap-2 text-xs font-mono text-[#8B8F9C] mb-6">
+        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/10 py-12 sm:py-16">
+          <EditorialBackdrop variant="topo" opacityClass="opacity-[0.15]" />
+          <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <nav
+              aria-label="Navigasi halaman"
+              className="flex items-center gap-2 text-xs font-mono text-[#A8ABB6] mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+            >
               <Link href="/" className="hover:text-white transition-colors">
                 Beranda
               </Link>
@@ -28,13 +50,13 @@ export default function PrivacyPolicyPage() {
               <span className="text-[#D8A93A] font-bold">Kebijakan Privasi</span>
             </nav>
 
-            <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               Tata Kelola Pelindungan Data Pribadi
             </span>
-            <h1 className="font-heading text-4xl sm:text-5xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.98]">
+            <h1 className="font-heading text-4xl sm:text-5xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.98] drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
               Kebijakan Privasi &amp; Perlindungan Data
             </h1>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-[#A8ABB6] mt-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-[#D4D7E0] mt-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               <span>Pengendali Data: ESPORT SUMBAR</span>
               <span>/</span>
               <span>UU PDP No. 27 Tahun 2022</span>
@@ -194,18 +216,40 @@ export default function PrivacyPolicyPage() {
                   Untuk pertanyaan privasi data atau pengajuan hak subjek data, hubungi petugas
                   kami:
                 </p>
-                <div className="font-mono text-xs text-[#111216] space-y-1 pt-2">
-                  <p>Entitas Pengendali: ESPORT SUMBAR</p>
+                <div className="font-mono text-xs text-[#111216] space-y-1.5 pt-2">
+                  <p>Entitas Pengendali: {BRAND_CONTACT.name}</p>
                   <p>
                     Email:{" "}
                     <a
-                      href="mailto:halo@esportsumbar.id"
+                      href={BRAND_CONTACT.emailHref}
                       className="text-[#B80D3B] font-bold underline"
                     >
-                      halo@esportsumbar.id
+                      {BRAND_CONTACT.email}
                     </a>
                   </p>
-                  <p>Wilayah Operasional: Sumatera Barat, Indonesia</p>
+                  <p>
+                    WhatsApp:{" "}
+                    <a
+                      href={BRAND_CONTACT.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#B80D3B] font-bold underline"
+                    >
+                      {BRAND_CONTACT.whatsappDisplay}
+                    </a>
+                  </p>
+                  <p>
+                    Instagram:{" "}
+                    <a
+                      href={BRAND_CONTACT.instagramUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#B80D3B] font-bold underline"
+                    >
+                      {BRAND_CONTACT.instagramHandle}
+                    </a>
+                  </p>
+                  <p>Wilayah Operasional: {BRAND_CONTACT.regionLabel}</p>
                 </div>
               </div>
             </article>

@@ -5,6 +5,8 @@ import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { BrandLogo, IssuedBy } from "@/components/brand";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 import {
   Database,
   CreditCard,
@@ -17,6 +19,9 @@ export const metadata: Metadata = {
   title: "Tentang Kami",
   description:
     "Mengenal platform ESPORT SUMBAR, visi ekosistem teknologi data esports Sumatera Barat, dan tata kelola verifikasi mandiri satu pintu.",
+  alternates: {
+    canonical: "/about",
+  },
 };
 
 const PILLARS = [
@@ -47,11 +52,12 @@ export default function AboutPage() {
 
       <main className="flex-1 pb-16 lg:pb-0">
         {/* Band 1: Arena Obsidian Editorial Masthead */}
-        <section className="bg-[#0B0C10] border-b border-white/12 py-12 sm:py-18">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/12 py-12 sm:py-18">
+          <EditorialBackdrop variant="topo" opacityClass="opacity-[0.16]" />
+          <div className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <nav
               aria-label="Navigasi halaman"
-              className="flex items-center gap-2 text-xs font-mono text-[#8B8F9C] mb-8"
+              className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4] mb-8 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
             >
               <Link href="/" className="hover:text-[#F7F6F2] transition-colors">
                 Beranda
@@ -66,12 +72,12 @@ export default function AboutPage() {
                 <IssuedBy variant="badge" />
               </div>
 
-              <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] leading-[0.95] max-w-4xl mt-1">
+              <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] leading-[0.95] max-w-4xl mt-1 drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 Pusat Data &amp; Identitas Esport{" "}
                 <span className="text-[#FF4D79]">Sumatera Barat</span>
               </h1>
 
-              <p className="text-sm sm:text-base text-[#A8ABB6] max-w-2xl leading-relaxed">
+              <p className="text-sm sm:text-base text-[#C4C8D4] max-w-2xl leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 Membangun fondasi digital yang mandiri, transparan, dan terhubung bagi seluruh
                 atlet, pelatih, tim, event organizer, komunitas, venue, kampus, dan sekolah di 19
                 Kota dan Kabupaten Ranah Minang.
@@ -80,26 +86,26 @@ export default function AboutPage() {
               {/* Divided Hairline Metric Strip */}
               <div className="mt-4 pt-6 border-t border-white/12 grid grid-cols-3 divide-x divide-white/12 max-w-xl">
                 <div className="pr-5">
-                  <span className="font-heading text-3xl sm:text-4xl font-black text-[#F7F6F2] tabular-nums">
+                  <span className="font-heading text-3xl sm:text-4xl font-black text-[#F7F6F2] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                     8
                   </span>
-                  <span className="block font-mono text-[11px] uppercase tracking-wider text-[#A8ABB6] mt-0.5">
+                  <span className="block font-mono text-[11px] uppercase tracking-wider text-[#C4C8D4] mt-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                     Entitas Ekosistem
                   </span>
                 </div>
                 <div className="px-5">
-                  <span className="font-heading text-3xl sm:text-4xl font-black text-[#D8A93A] tabular-nums">
+                  <span className="font-heading text-3xl sm:text-4xl font-black text-[#D8A93A] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                     19
                   </span>
-                  <span className="block font-mono text-[11px] uppercase tracking-wider text-[#A8ABB6] mt-0.5">
+                  <span className="block font-mono text-[11px] uppercase tracking-wider text-[#C4C8D4] mt-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                     Kota &amp; Kabupaten
                   </span>
                 </div>
                 <div className="pl-5">
-                  <span className="font-heading text-3xl sm:text-4xl font-black text-[#F7F6F2]">
+                  <span className="font-heading text-3xl sm:text-4xl font-black text-[#F7F6F2] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                     ESBR
                   </span>
-                  <span className="block font-mono text-[11px] uppercase tracking-wider text-[#A8ABB6] mt-0.5">
+                  <span className="block font-mono text-[11px] uppercase tracking-wider text-[#C4C8D4] mt-0.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                     Rating Terbuka
                   </span>
                 </div>
@@ -226,7 +232,15 @@ export default function AboutPage() {
               </h2>
               <p className="text-sm text-[#A8ABB6] max-w-xl mt-2 leading-relaxed">
                 Daftarkan diri, tim, event organizer, komunitas, venue, atau institusi pendidikan
-                Anda untuk menjadi bagian dari peta data esport Sumatera Barat.
+                Anda untuk menjadi bagian dari peta data esport Sumatera Barat, atau hubungi email
+                resmi{" "}
+                <a
+                  href={BRAND_CONTACT.emailHref}
+                  className="text-[#D8A93A] hover:text-[#F7F6F2] underline underline-offset-2 font-semibold"
+                >
+                  {BRAND_CONTACT.email}
+                </a>
+                .
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3 shrink-0">

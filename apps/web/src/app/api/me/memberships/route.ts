@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, createAdminClient } from "@/lib/supabase/server";
+import { getProfileManagerRole } from "@/lib/services/managed-profiles";
+import { isValidUuid } from "@/lib/security/hardening";
 
 export async function GET(request: NextRequest) {
   try {
@@ -15,7 +17,11 @@ export async function GET(request: NextRequest) {
 
     // Jika mencari roster untuk tim spesifik
     if (teamId) {
-      const { data: members, error: rosterErr } = await supabase
+      if (!isValidUuid(teamId)) {
+        return NextResponse.json({ error: "Team ID tidak valid", roster: [] }, { status: 400 });
+      }
+      const isTeamManager = Boolean(await getProfileManagerRole(authData.user.id, teamId));
+      let rosterQuery = supabase
         .from("memberships")
         .select(`
           id,
@@ -36,6 +42,12 @@ export async function GET(request: NextRequest) {
         `)
         .eq("org_profile_id", teamId)
         .order("created_at", { ascending: true });
+
+      if (!isTeamManager) {
+        rosterQuery = rosterQuery.eq("status", "accepted");
+      }
+
+      const { data: members, error: rosterErr } = await rosterQuery;
 
       if (rosterErr) {
         return NextResponse.json({ error: rosterErr.message, roster: [] }, { status: 500 });
@@ -149,11 +161,37 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { memberProfileId, orgProfileId, roleInOrg, initiatedBy } = body;
 
-    if (!memberProfileId || !orgProfileId) {
-      return NextResponse.json({ error: "Member ID and Org ID are required" }, { status: 400 });
+    if (!isValidUuid(memberProfileId) || !isValidUuid(orgProfileId)) {
+      return NextResponse.json({ error: "Member ID and Org ID must be valid UUIDs" }, { status: 400 });
+    }
+
+    if (memberProfileId === orgProfileId) {
+      return NextResponse.json({ error: "Profil tidak dapat bergabung dengan dirinya sendiri" }, { status: 400 });
+    }
+
+    const normalizedInitiator = initiatedBy === "org" ? "org" : "member";
+    const userId = authData.user.id;
+
+    // Pastikan pemanggil benar-benar pengurus/pemilik pihak yang menginisiasi
+    if (normalizedInitiator === "org") {
+      const orgRole = await getProfileManagerRole(userId, orgProfileId);
+      if (!orgRole) {
+        return NextResponse.json(
+          { error: "Akses ditolak: Anda bukan pengurus tim/organisasi pengundang." },
+          { status: 403 }
+        );
+      }
+    } else {
+      const memberRole = await getProfileManagerRole(userId, memberProfileId);
+      if (!memberRole) {
+        return NextResponse.json(
+          { error: "Akses ditolak: Anda bukan pemilik profil pemohon." },
+          { status: 403 }
+        );
+      }
     }
 
     const { data, error } = await supabase
@@ -161,9 +199,9 @@ export async function POST(request: NextRequest) {
       .insert({
         member_profile_id: memberProfileId,
         org_profile_id: orgProfileId,
-        role_in_org: roleInOrg || "Anggota",
+        role_in_org: typeof roleInOrg === "string" && roleInOrg.trim() ? roleInOrg.trim().slice(0, 60) : "Anggota",
         status: "pending",
-        initiated_by: initiatedBy || "member",
+        initiated_by: normalizedInitiator,
       })
       .select()
       .single();
@@ -187,11 +225,67 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
+    const body = await request.json().catch(() => ({}));
     const { membershipId, action } = body; // action: "accept" | "decline"
 
-    if (!membershipId || !action) {
-      return NextResponse.json({ error: "Membership ID and action required" }, { status: 400 });
+    if (!isValidUuid(membershipId) || (action !== "accept" && action !== "decline")) {
+      return NextResponse.json({ error: "Membership ID dan aksi (accept/decline) wajib valid" }, { status: 400 });
+    }
+
+    const admin = createAdminClient();
+    const { data: existing, error: fetchErr } = await admin
+      .from("memberships")
+      .select("id, member_profile_id, org_profile_id, status, initiated_by")
+      .eq("id", membershipId)
+      .maybeSingle();
+
+    if (fetchErr || !existing) {
+      return NextResponse.json({ error: "Data keanggotaan tidak ditemukan." }, { status: 404 });
+    }
+
+    if (existing.status !== "pending") {
+      return NextResponse.json(
+        { error: "Permohonan keanggotaan ini sudah diproses sebelumnya." },
+        { status: 409 }
+      );
+    }
+
+    const userId = authData.user.id;
+    const [orgManagerRole, memberOwnerRole] = await Promise.all([
+      getProfileManagerRole(userId, existing.org_profile_id),
+      getProfileManagerRole(userId, existing.member_profile_id),
+    ]);
+
+    const isOrgManager = Boolean(orgManagerRole);
+    const isMemberOwner = Boolean(memberOwnerRole);
+
+    // H-02: Pemohon tidak pernah boleh menyetujui/memproses permintaannya sendiri.
+    // Hanya pengurus pihak penerima yang sah (dan bukan pemohon awal) yang berwenang.
+    if (existing.initiated_by === "member") {
+      if (!isOrgManager || isMemberOwner) {
+        return NextResponse.json(
+          {
+            error:
+              "Akses ditolak: Hanya pengurus tim/organisasi penerima (bukan pemohon awal) yang dapat memproses permintaan keanggotaan ini.",
+          },
+          { status: 403 }
+        );
+      }
+    } else if (existing.initiated_by === "org") {
+      if (!isMemberOwner || isOrgManager) {
+        return NextResponse.json(
+          {
+            error:
+              "Akses ditolak: Hanya pemilik profil anggota penerima undangan (bukan pengundang) yang dapat merespons undangan ini.",
+          },
+          { status: 403 }
+        );
+      }
+    } else {
+      return NextResponse.json(
+        { error: "Akses ditolak: Status penginisiasi keanggotaan tidak valid." },
+        { status: 403 }
+      );
     }
 
     const newStatus = action === "accept" ? "accepted" : "declined";
@@ -204,10 +298,11 @@ export async function PATCH(request: NextRequest) {
       updatePayload.started_at = new Date().toISOString();
     }
 
-    const { data, error } = await supabase
+    const { data, error } = await admin
       .from("memberships")
       .update(updatePayload)
       .eq("id", membershipId)
+      .eq("status", "pending")
       .select()
       .single();
 

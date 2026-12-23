@@ -5,9 +5,14 @@ const isSoftLaunchNoIndex =
   process.env.NEXT_PUBLIC_NOINDEX === "true" ||
   (process.env.VERCEL_ENV !== "production" && process.env.NEXT_PUBLIC_PUBLIC_LAUNCH !== "true");
 
+const scriptSrcDirective =
+  process.env.NODE_ENV !== "production"
+    ? "script-src 'self' 'unsafe-eval' 'unsafe-inline'"
+    : "script-src 'self' 'unsafe-inline'";
+
 const cspDirectives = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-eval' 'unsafe-inline'",
+  scriptSrcDirective,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "img-src 'self' data: blob: https://*.supabase.co https://i.ytimg.com https://img.youtube.com https://*.cdninstagram.com https://*.fbcdn.net",

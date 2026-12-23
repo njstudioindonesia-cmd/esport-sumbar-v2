@@ -22,6 +22,7 @@ import {
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import {
   YouTubeCinemaPlayer,
@@ -254,11 +255,12 @@ export default function NewsIndexPage() {
 
       <main className="flex-1 pb-16 lg:pb-0">
         {/* Band 1: Full-Bleed Arena Obsidian Masthead */}
-        <section className="bg-[#0B0C10] border-b border-white/12 py-12 sm:py-16">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/12 py-12 sm:py-16">
+          <EditorialBackdrop variant="media" opacityClass="opacity-[0.16]" />
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <nav
               aria-label="Navigasi halaman"
-              className="flex items-center gap-2 text-xs font-mono text-[#A8ABB6] mb-6"
+              className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4] mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
             >
               <Link href="/" className="hover:text-[#F7F6F2] transition-colors">
                 Beranda
@@ -269,14 +271,14 @@ export default function NewsIndexPage() {
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
               <div className="lg:col-span-8">
-                <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
+                <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   <Newspaper className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Kabar, Liputan Video &amp; Sorotan Sosial Sumbar</span>
                 </span>
-                <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95]">
+                <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                   Berita &amp; Agenda
                 </h1>
-                <p className="text-sm sm:text-base text-[#A8ABB6] max-w-2xl mt-4 leading-relaxed">
+                <p className="text-sm sm:text-base text-[#C4C8D4] max-w-2xl mt-4 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   Laporan turnamen daerah, tayangan video YouTube yang dapat diputar langsung,
                   sorotan Instagram resmi, dan pembaruan ekosistem dari 19 kota dan kabupaten di
                   Ranah Minang.
@@ -286,18 +288,18 @@ export default function NewsIndexPage() {
               <div className="lg:col-span-4 flex lg:justify-end">
                 <div className="grid grid-cols-2 divide-x divide-white/12 border-t lg:border-t-0 border-white/12 pt-4 lg:pt-0 w-full lg:w-auto">
                   <div className="pr-6">
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#A8ABB6] block">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                       Total Publikasi
                     </span>
-                    <span className="font-heading text-3xl font-black text-[#F7F6F2] tabular-nums">
+                    <span className="font-heading text-3xl font-black text-[#F7F6F2] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                       {articles.length}
                     </span>
                   </div>
                   <div className="pl-6">
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#A8ABB6] block">
+                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                       Cakupan Daerah
                     </span>
-                    <span className="font-heading text-3xl font-black text-[#D8A93A] uppercase tabular-nums">
+                    <span className="font-heading text-3xl font-black text-[#D8A93A] uppercase tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                       19 Wilayah
                     </span>
                   </div>

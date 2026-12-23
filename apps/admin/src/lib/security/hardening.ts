@@ -48,6 +48,54 @@ export function detectSafeImageMime(
   return null;
 }
 
+export function isBlockedSsrfHost(rawHostname: string): boolean {
+  const host = rawHostname.replace(/^\[|\]$/g, "").trim().toLowerCase();
+  if (!host) return true;
+
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "0.0.0.0" ||
+    host === "127.0.0.1" ||
+    host === "169.254.169.254" ||
+    host.startsWith("127.") ||
+    host.startsWith("0.") ||
+    host.startsWith("10.") ||
+    host.startsWith("192.168.") ||
+    host.startsWith("169.254.") ||
+    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
+  ) {
+    return true;
+  }
+
+  if (host.includes(":")) {
+    const normalized = host.replace(/^0+:0+:0+:0+:0+:/, "::");
+    if (
+      host === "::1" ||
+      host === "::" ||
+      normalized === "::1" ||
+      normalized === "::" ||
+      /^0*:0*:0*:0*:0*:0*:0*:[01]$/.test(host) ||
+      /^fe[89ab][0-9a-f]:/i.test(host) ||
+      /^f[cd][0-9a-f]{2}:/i.test(host) ||
+      host.includes("::ffff:") ||
+      /^0*:0*:0*:0*:0*:ffff:/i.test(host)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+export function escapePostgrestLike(input: string): string {
+  if (!input || typeof input !== "string") return "";
+  return input.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 export function sanitizeSafeUrl(
   raw: string | null | undefined,
   options: { allowRelative?: boolean; requireHttps?: boolean } = {}
@@ -69,6 +117,7 @@ export function sanitizeSafeUrl(
     const parsed = new URL(trimmed);
     const allowed = options.requireHttps ? ["https:"] : ["https:", "http:"];
     if (!allowed.includes(parsed.protocol)) return null;
+    if (isBlockedSsrfHost(parsed.hostname)) return null;
     return parsed.toString();
   } catch {
     return null;

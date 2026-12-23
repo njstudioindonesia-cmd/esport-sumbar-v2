@@ -4,11 +4,16 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 
 export const metadata: Metadata = {
   title: "Syarat & Ketentuan Layanan",
   description:
     "Ketentuan penggunaan platform, penerbitan kartu digital ESPORT ID, tata kelola Co-Manager, serta lisensi konten ESPORT SUMBAR.",
+  alternates: {
+    canonical: "/terms",
+  },
 };
 
 export default function TermsPage() {
@@ -18,9 +23,10 @@ export default function TermsPage() {
 
       <main className="flex-1 pb-16 lg:pb-0">
         {/* Arena Obsidian Masthead */}
-        <section className="bg-[#0B0C10] border-b border-white/10 py-12 sm:py-16">
-          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <nav className="flex items-center gap-2 text-xs font-mono text-[#8B8F9C] mb-6">
+        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/10 py-12 sm:py-16">
+          <EditorialBackdrop variant="media" opacityClass="opacity-[0.15]" />
+          <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <nav className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4] mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               <Link href="/" className="hover:text-white transition-colors">
                 Beranda
               </Link>
@@ -28,13 +34,13 @@ export default function TermsPage() {
               <span className="text-[#D8A93A] font-bold">Syarat &amp; Ketentuan</span>
             </nav>
 
-            <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
+            <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               Ketentuan Penggunaan Platform
             </span>
-            <h1 className="font-heading text-4xl sm:text-5xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.98]">
+            <h1 className="font-heading text-4xl sm:text-5xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.98] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
               Syarat &amp; Ketentuan Layanan
             </h1>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-[#A8ABB6] mt-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-[#C4C8D4] mt-4 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               <span>Penyedia &amp; Pemverifikasi: ESPORT SUMBAR</span>
               <span>/</span>
               <span>Berlaku sejak 2026</span>
@@ -130,7 +136,14 @@ export default function TermsPage() {
                 <p>
                   ESPORT SUMBAR berhak memperbarui Syarat dan Ketentuan ini sewaktu-waktu. Seluruh
                   ketentuan ini diatur dan ditafsirkan berdasarkan hukum Negara Kesatuan Republik
-                  Indonesia.
+                  Indonesia. Pertanyaan hukum atau korespondensi resmi dapat dikirim ke{" "}
+                  <a
+                    href={BRAND_CONTACT.emailHref}
+                    className="text-[#B80D3B] font-semibold underline underline-offset-2"
+                  >
+                    {BRAND_CONTACT.email}
+                  </a>
+                  .
                 </p>
               </div>
             </article>

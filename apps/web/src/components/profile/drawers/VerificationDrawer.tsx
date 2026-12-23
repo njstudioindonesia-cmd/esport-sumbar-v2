@@ -14,6 +14,7 @@ import { Button, Input, Textarea, StatusBadge } from "@esport-sumbar/ui";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import { submitVerificationAction } from "@/app/actions/verification";
 import { uploadEvidenceAction } from "@/app/actions/upload";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 
 export interface VerificationDrawerProps {
   isOpen: boolean;
@@ -181,7 +182,11 @@ export function VerificationDrawer({
             <div className="pt-2 border-t border-white/[0.08] flex flex-col gap-1 text-xs text-[#F87171] leading-relaxed">
               <span className="font-bold">Profil Ditangguhkan</span>
               <p className="text-[#B8B9C7]">
-                Hubungi tim pengurus di halo@esportsumbar.id untuk peninjauan ulang status profil.
+                Hubungi tim pengurus di{" "}
+                <a href={BRAND_CONTACT.emailHref} className="text-white underline">
+                  {BRAND_CONTACT.email}
+                </a>{" "}
+                atau WhatsApp {BRAND_CONTACT.whatsappDisplay} untuk peninjauan ulang status profil.
               </p>
             </div>
           ) : (

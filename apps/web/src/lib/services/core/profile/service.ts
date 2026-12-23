@@ -12,6 +12,7 @@ import { CreateProfileParams, ProfileRecord, UpdateProfileParams } from "./types
 import { createOutboxEvent, publishOutboxEvent } from "@esport-sumbar/lib";
 import { recordAuditLog } from "@/lib/services/verification/audit";
 import { createAdminClient } from "@/lib/supabase/server";
+import { requiresAdminApproval } from "@/lib/security/hardening";
 
 const inMemoryProfiles = new Map<string, ProfileRecord>();
 
@@ -153,11 +154,27 @@ export async function createProfile(params: CreateProfileParams): Promise<Profil
   const esportId = `ESP-SB-${params.regionId.slice(0, 3).toUpperCase()}-${Math.floor(1000 + Math.random() * 9000)}`;
   const now = new Date().toISOString();
 
-  // 2. Sanitasi UU PDP: Hapus data identitas sensitif (NIK, KK, KTP)
+  // 2. Sanitasi UU PDP: Hapus data identitas & kontak sensitif
   const sanitizedAttributes = { ...(params.attributes || {}) };
-  delete (sanitizedAttributes as any).nik;
-  delete (sanitizedAttributes as any).ktp;
-  delete (sanitizedAttributes as any).kk;
+  for (const sensitiveKey of [
+    "nik",
+    "ktp",
+    "kk",
+    "official_contact",
+    "official_email",
+    "secretariat_address",
+    "whatsapp_e164",
+    "contact_email",
+    "guardian_name",
+    "guardian_contact",
+  ]) {
+    delete (sanitizedAttributes as any)[sensitiveKey];
+  }
+
+  // Enforced server-side approval gate: org entities (organizer, community, venue, campus, school) NEVER auto-approve
+  const approvalStatus: "approved" | "pending_approval" = requiresAdminApproval(params.entityType)
+    ? "pending_approval"
+    : "approved";
 
   const profile: ProfileRecord = {
     id,
@@ -173,6 +190,7 @@ export async function createProfile(params: CreateProfileParams): Promise<Profil
     avatarUrl: null,
     bio: params.bio || null,
     attributes: sanitizedAttributes,
+    approvalStatus,
     verificationStatus: "unverified",
     verifiedBadgeNo: null,
     rarityTier: "rookie",
@@ -192,7 +210,7 @@ export async function createProfile(params: CreateProfileParams): Promise<Profil
   if (!isTest && !isPlaceholder) {
     try {
       const admin = createAdminClient();
-      await (admin.from("profiles") as any).insert({
+      const baseInsertPayload = {
         id: profile.id,
         account_id: profile.accountId,
         entity_type: profile.entityType,
@@ -205,12 +223,32 @@ export async function createProfile(params: CreateProfileParams): Promise<Profil
         role_name: profile.roleName,
         bio: profile.bio,
         attributes: profile.attributes,
+        approval_status: approvalStatus,
         verification_status: profile.verificationStatus,
         rarity_tier: profile.rarityTier,
         completeness_score: profile.completenessScore,
-      });
+      };
+      const extendedPayload = {
+        ...baseInsertPayload,
+        ...(params.termsAcceptedAt ? { terms_accepted_at: params.termsAcceptedAt } : {}),
+        ...(params.termsVersion ? { terms_version: params.termsVersion } : {}),
+      };
+
+      const { error: insErr } = await (admin.from("profiles") as any).insert(extendedPayload);
+      if (
+        insErr &&
+        (insErr.code === "42703" ||
+          insErr.code === "PGRST204" ||
+          String(insErr.message || "").includes("terms_"))
+      ) {
+        const { error: retryErr } = await (admin.from("profiles") as any).insert(baseInsertPayload);
+        if (retryErr) throw retryErr;
+      } else if (insErr) {
+        throw insErr;
+      }
     } catch (err) {
       console.error("Gagal menyimpan profil ke database:", err);
+      throw err;
     }
   }
 

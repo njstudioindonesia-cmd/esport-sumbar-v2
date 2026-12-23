@@ -19,6 +19,7 @@ import {
   Trophy,
   Monitor,
   CalendarCheck,
+  Layers,
 } from "lucide-react";
 import { signOutAction } from "@/app/actions/auth";
 
@@ -30,7 +31,11 @@ export interface UserProfileItem {
   displayName: string;
   ign: string | null;
   regionName: string;
+  mainGameId?: string | null;
   mainGameName: string;
+  mainGameShort?: string | null;
+  teamGroupId?: string | null;
+  divisionLabel?: string | null;
   avatarUrl: string | null;
   verificationStatus: string;
   approvalStatus?: "approved" | "pending_approval" | "rejected";
@@ -133,8 +138,15 @@ export function UserProfileDropdown({
 
   if (!user) return null;
 
-  const primaryProfile = profiles[0] || null;
-  const orgProfiles = profiles.slice(1);
+  const personalProfile =
+    profiles.find((p) => p.isPersonal || p.entityType === "player" || p.entityType === "coach") ||
+    null;
+  const primaryProfile = personalProfile || profiles[0] || null;
+  const orgProfiles = personalProfile
+    ? profiles.filter((p) => p.id !== personalProfile.id)
+    : profiles;
+  const teamProfiles = profiles.filter((p) => p.entityType === "team");
+  const primaryTeamProfile = teamProfiles[0] || null;
   const eoProfiles = profiles.filter((p) => p.entityType === "organizer");
   const venueProfiles = profiles.filter((p) => p.entityType === "venue");
   const hasApprovedEo = eoProfiles.some((p) => (p.approvalStatus || "approved") === "approved");
@@ -177,6 +189,12 @@ export function UserProfileDropdown({
               <span className="font-bold text-sm text-[#F7F6F2] truncate">
                 {primaryProfile?.displayName || user.fullName || "Akun Terdaftar"}
               </span>
+              {primaryProfile?.entityType === "team" &&
+                (primaryProfile.mainGameShort || primaryProfile.mainGameName) && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#D91147]/20 border border-[#D91147]/50 text-[10px] font-mono font-bold text-[#FF8CA8] uppercase shrink-0">
+                    {primaryProfile.mainGameShort || primaryProfile.mainGameName}
+                  </span>
+                )}
               {primaryProfile?.verificationStatus === "verified" && (
                 <ShieldCheck className="w-4 h-4 text-[#D8A93A] shrink-0" aria-hidden="true" />
               )}
@@ -297,27 +315,49 @@ export function UserProfileDropdown({
             ) : null}
           </Link>
 
-          {orgProfiles.map((org) => (
-            <Link
-              key={org.id}
-              href={`/me/card?profile=${org.id}`}
-              onClick={closeAll}
-              className="min-h-[38px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
-            >
-              <span className="flex items-center gap-2 min-w-0">
-                <Building2 className="w-3.5 h-3.5 text-[#D8A93A] shrink-0" aria-hidden="true" />
-                <span className="truncate font-semibold">{org.displayName}</span>
-              </span>
-              <span className="flex items-center gap-1.5 shrink-0">
-                {org.approvalStatus === "pending_approval" && (
-                  <span className="w-2 h-2 rounded-full bg-[#D8A93A]" title="Menunggu ACC Admin" />
-                )}
-                <span className="text-[10px] font-mono text-[#A8ABB6]">
-                  {ENTITY_LABEL[org.entityType] || org.entityType}
+          {orgProfiles.map((org) => {
+            const teamGameTag =
+              org.entityType === "team"
+                ? org.mainGameShort || org.divisionLabel || org.mainGameName
+                : null;
+            return (
+              <Link
+                key={org.id}
+                href={`/me/card?profile=${org.id}`}
+                onClick={closeAll}
+                className="min-h-[38px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs text-[#E5E7EB] hover:text-white hover:bg-white/[0.06] transition-colors"
+              >
+                <span className="flex items-center gap-2 min-w-0">
+                  <Building2 className="w-3.5 h-3.5 text-[#D8A93A] shrink-0" aria-hidden="true" />
+                  <span className="truncate font-semibold">{org.displayName}</span>
+                  {teamGameTag && (
+                    <span className="px-1.5 py-0.5 rounded bg-white/10 border border-white/15 font-mono text-[9.5px] font-bold uppercase text-[#F7F6F2] shrink-0">
+                      {teamGameTag}
+                    </span>
+                  )}
                 </span>
-              </span>
+                <span className="flex items-center gap-1.5 shrink-0">
+                  {org.approvalStatus === "pending_approval" && (
+                    <span className="w-2 h-2 rounded-full bg-[#D8A93A]" title="Menunggu ACC Admin" />
+                  )}
+                  <span className="text-[10px] font-mono text-[#A8ABB6]">
+                    {ENTITY_LABEL[org.entityType] || org.entityType}
+                  </span>
+                </span>
+              </Link>
+            );
+          })}
+
+          {primaryTeamProfile && (
+            <Link
+              href={`/me/card?profile=${primaryTeamProfile.id}&addDivision=1`}
+              onClick={closeAll}
+              className="min-h-[38px] flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#D8A93A] hover:bg-white/[0.06] transition-colors"
+            >
+              <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>+ Tambah Divisi Game</span>
             </Link>
-          ))}
+          )}
 
           <Link
             href="/onboarding?mode=org"

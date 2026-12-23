@@ -16,6 +16,7 @@ import { getSpecialCardMeta, TOURNAMENT_TIER_CONFIG } from "@esport-sumbar/domai
 import { EsportCard } from "@/components/card/EsportCard";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
 import type { RegionDetail } from "@/data/regions";
 import type { RegionMapStat } from "@/lib/services/stats";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
@@ -140,12 +141,13 @@ export function RegionDetailClient({
       {/* ================================================================ */}
       {/* BAND 1: OBSIDIAN REGION HERO + 8-ENTITY HAIRLINE STAT STRIP      */}
       {/* ================================================================ */}
-      <section className="bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-10 sm:py-14">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
+      <section className="relative overflow-hidden bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-10 sm:py-14">
+        <EditorialBackdrop variant="topo" opacityClass="opacity-[0.16]" />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
           {/* Breadcrumb */}
           <nav
             aria-label="Navigasi wilayah"
-            className="flex items-center gap-2 text-xs font-mono text-[#8B8F9C] overflow-x-auto whitespace-nowrap"
+            className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4] overflow-x-auto whitespace-nowrap drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
           >
             <Link href="/" className="hover:text-[#F7F6F2] transition-colors">
               Beranda
@@ -161,7 +163,7 @@ export function RegionDetailClient({
           {/* Identity Header + Auth-Aware CTAs */}
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
             <div className="flex items-start gap-4 sm:gap-5">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#14161D] border border-[#D8A93A]/55 flex flex-col items-center justify-center shrink-0">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#14161D]/90 border border-[#D8A93A]/55 flex flex-col items-center justify-center shrink-0">
                 <span className="font-heading text-2xl sm:text-3xl font-black text-[#F7F6F2] leading-none">
                   {region.code}
                 </span>
@@ -171,11 +173,11 @@ export function RegionDetailClient({
               </div>
 
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 font-mono text-xs uppercase tracking-wider text-[#D8A93A]">
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs uppercase tracking-wider text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>{region.type === "kota" ? "Kota Otonom" : "Kabupaten"}</span>
                   <span className="text-white/25">/</span>
-                  <span className="text-[#A8ABB6]">Kode ESB-{region.code}</span>
+                  <span className="text-[#C4C8D4]">Kode ESB-{region.code}</span>
                   {regionStat.verified > 0 && (
                     <>
                       <span className="text-white/25">/</span>
@@ -187,10 +189,10 @@ export function RegionDetailClient({
                   )}
                 </div>
 
-                <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-1 leading-[0.95]">
+                <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-1 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                   {region.name}
                 </h1>
-                <p className="text-sm sm:text-base text-[#A8ABB6] mt-2.5 max-w-2xl leading-relaxed">
+                <p className="text-sm sm:text-base text-[#C4C8D4] mt-2.5 max-w-2xl leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   {region.description}
                 </p>
               </div>
@@ -215,26 +217,26 @@ export function RegionDetailClient({
             {/* Primary Totals Row */}
             <div className="grid grid-cols-3 divide-x divide-white/12 border-b border-white/12 py-4">
               <div className="pr-4">
-                <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#A8ABB6] block">
+                <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   Total Entitas
                 </span>
-                <span className="font-heading text-3xl sm:text-4xl font-black text-[#F7F6F2] tabular-nums">
+                <span className="font-heading text-3xl sm:text-4xl font-black text-[#F7F6F2] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                   {Math.max(regionStat.totalEntities, profiles.length)}
                 </span>
               </div>
               <div className="px-4">
-                <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#A8ABB6] block">
+                <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   Terverifikasi
                 </span>
-                <span className="font-heading text-3xl sm:text-4xl font-black text-[#D8A93A] tabular-nums">
+                <span className="font-heading text-3xl sm:text-4xl font-black text-[#D8A93A] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                   {regionStat.verified}
                 </span>
               </div>
               <div className="pl-4">
-                <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#A8ABB6] block">
+                <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   Turnamen Wilayah
                 </span>
-                <span className="font-heading text-3xl sm:text-4xl font-black text-[#F7F6F2] tabular-nums">
+                <span className="font-heading text-3xl sm:text-4xl font-black text-[#F7F6F2] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                   {tournaments.length}
                 </span>
               </div>
@@ -247,14 +249,14 @@ export function RegionDetailClient({
                 return (
                   <div
                     key={tab.id}
-                    className="py-3 px-3 text-left min-h-[56px] flex flex-col justify-between text-[#A8ABB6]"
+                    className="py-3 px-3 text-left min-h-[56px] flex flex-col justify-between text-[#C4C8D4]"
                   >
-                    <span className="font-mono text-[10px] uppercase tracking-wider truncate block">
+                    <span className="font-mono text-[10px] uppercase tracking-wider truncate block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                       {tab.label}
                     </span>
                     <span
-                      className={`font-heading text-2xl font-black tabular-nums leading-none mt-1 ${
-                        count > 0 ? "text-[#F7F6F2]" : "text-[#6E7487]"
+                      className={`font-heading text-2xl font-black tabular-nums leading-none mt-1 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)] ${
+                        count > 0 ? "text-[#F7F6F2]" : "text-[#8B8F9C]"
                       }`}
                     >
                       {count}

@@ -20,9 +20,10 @@ import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { getUserEcosystem } from "@/lib/services/relations";
 import { uploadEvidenceAction } from "@/app/actions/upload";
 import { submitVerificationAction } from "@/app/actions/verification";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 
 export const metadata: Metadata = {
-  title: "Verifikasi 1 Pintu Resmi | ESPORT SUMBAR",
+  title: "Verifikasi 1 Pintu Resmi",
   description:
     "Ajukan verifikasi resmi 1 pintu ESPORT SUMBAR dengan bukti non-KTP untuk membuka Lencana Emas serta tier Elite dan Legend.",
 };
@@ -370,8 +371,22 @@ export default async function VerificationPage({
                   </div>
                   <p className="text-sm text-[#4E5260] leading-relaxed">
                     Hubungi tim pengurus di{" "}
-                    <strong className="text-[#111216]">halo@esportsumbar.id</strong> untuk
-                    peninjauan ulang status profil Anda.
+                    <a
+                      href={BRAND_CONTACT.emailHref}
+                      className="text-[#111216] font-bold underline"
+                    >
+                      {BRAND_CONTACT.email}
+                    </a>{" "}
+                    atau WhatsApp{" "}
+                    <a
+                      href={BRAND_CONTACT.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#111216] font-bold underline"
+                    >
+                      {BRAND_CONTACT.whatsappDisplay}
+                    </a>{" "}
+                    untuk peninjauan ulang status profil Anda.
                   </p>
                 </div>
               ) : (

@@ -88,7 +88,12 @@ export async function POST(
 
     const admin = createAdminClient() as any;
 
-    const [{ data: targetProfile }, { data: viewerProfiles }] = await Promise.all([
+    const [{ data: callerAccount }, { data: targetProfile }, { data: viewerProfiles }] = await Promise.all([
+      admin
+        .from("accounts")
+        .select("id, is_active")
+        .eq("id", viewerAccountId)
+        .maybeSingle(),
       admin
         .from("profiles")
         .select("id, account_id, entity_type, display_name, ign, slug, is_published, verification_status")
@@ -101,6 +106,13 @@ export async function POST(
         .order("created_at", { ascending: true })
         .limit(10),
     ]);
+
+    if (callerAccount && callerAccount.is_active === false) {
+      return NextResponse.json(
+        { success: false, error: "Akun Anda tidak aktif dan tidak dapat melakukan interaksi sosial." },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
 
     if (!targetProfile || !targetProfile.is_published || targetProfile.verification_status === "suspended") {
       return NextResponse.json(
@@ -174,7 +186,7 @@ export async function POST(
           liker_account_id: viewerAccountId,
           liker_profile_id: primaryPersonalProfile?.id || null,
         });
-        if (insErr) {
+        if (insErr && insErr.code !== "23505") {
           return NextResponse.json(
             { success: false, error: insErr.message },
             { status: 500, headers: NO_STORE_HEADERS }
@@ -182,8 +194,8 @@ export async function POST(
         }
         isNowActive = true;
 
-        // Best-effort in-app notification to profile owner
-        if (targetProfile.account_id) {
+        // Best-effort in-app notification to profile owner (skip duplicate on 23505 race)
+        if (!insErr && targetProfile.account_id) {
           const nowIso = new Date().toISOString();
           await admin
             .from("notifications_queue")
@@ -253,7 +265,7 @@ export async function POST(
           follower_profile_id: primaryPersonalProfile.id,
           target_profile_id: targetProfileId,
         });
-        if (insErr) {
+        if (insErr && insErr.code !== "23505") {
           return NextResponse.json(
             { success: false, error: insErr.message },
             { status: 500, headers: NO_STORE_HEADERS }
@@ -261,7 +273,7 @@ export async function POST(
         }
         isNowActive = true;
 
-        if (targetProfile.account_id) {
+        if (!insErr && targetProfile.account_id) {
           const nowIso = new Date().toISOString();
           await admin
             .from("notifications_queue")

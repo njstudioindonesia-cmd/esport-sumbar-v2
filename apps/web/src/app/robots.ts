@@ -1,14 +1,14 @@
 import type { MetadataRoute } from "next";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 
 export default function robots(): MetadataRoute.Robots {
-  const isNoIndex =
+  const isExplicitNoIndex =
     process.env.NEXT_PUBLIC_IS_STAGING === "true" ||
-    process.env.NEXT_PUBLIC_NOINDEX === "true" ||
-    (process.env.VERCEL_ENV !== "production" && process.env.NEXT_PUBLIC_PUBLIC_LAUNCH !== "true");
+    process.env.NEXT_PUBLIC_NOINDEX === "true";
 
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://esport-sumbar-v2.vercel.app";
+  const siteUrl = BRAND_CONTACT.siteUrl.replace(/\/$/, "");
 
-  if (isNoIndex) {
+  if (isExplicitNoIndex) {
     return {
       rules: [
         {
@@ -25,7 +25,15 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: "*",
         allow: "/",
-        disallow: ["/admin/", "/me/", "/api/", "/dev/"],
+        disallow: [
+          "/me/",
+          "/api/",
+          "/auth/",
+          "/design-system",
+          "/design-system/",
+          "/admin/",
+          "/dev/",
+        ],
       },
     ],
     sitemap: `${siteUrl}/sitemap.xml`,

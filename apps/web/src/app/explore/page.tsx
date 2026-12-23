@@ -1,10 +1,33 @@
 import React, { Suspense } from "react";
+import type { Metadata } from "next";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import { getActiveAdsByPlacement } from "@/lib/services/ads";
 import { safeAsync } from "@/lib/resilience/safe-async";
 import { DesktopExplore } from "@/components/explore/DesktopExplore";
+
+export const metadata: Metadata = {
+  title: "Jelajah Direktori 8 Entitas Esport",
+  description:
+    "Temukan atlet, tim esport, pelatih, Event Organizer, komunitas, venue iCafe, UKM kampus, dan ekskul sekolah terdaftar di 19 kota dan kabupaten Sumatera Barat.",
+  alternates: {
+    canonical: "/explore",
+  },
+  openGraph: {
+    title: "Jelajah Direktori 8 Entitas Esport Sumatera Barat",
+    description:
+      "Cari dan filter profil terverifikasi lintas 8 entitas ekosistem esport, cabang game, dan 19 wilayah Sumatera Barat.",
+    url: "/explore",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Jelajah Direktori 8 Entitas Esport Sumatera Barat",
+    description:
+      "Direktori lengkap atlet, tim, pelatih, EO, komunitas, venue, kampus, dan sekolah esport Sumatera Barat.",
+  },
+};
 
 export default async function ExplorePage() {
   const standardAds = await safeAsync(

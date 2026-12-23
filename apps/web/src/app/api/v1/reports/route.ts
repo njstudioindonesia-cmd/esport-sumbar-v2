@@ -3,6 +3,7 @@ import { apiSuccess, apiError } from "@/lib/api-response";
 import { createClient } from "@/lib/supabase/server";
 import { CreateReportSchema } from "@esport-sumbar/contracts";
 import { getOrGenerateCorrelationId, logger } from "@esport-sumbar/lib";
+import { checkSlidingRateLimit, extractClientIp } from "@/lib/security/hardening";
 
 export async function POST(req: NextRequest) {
   const correlationId = getOrGenerateCorrelationId(req.headers);
@@ -15,6 +16,22 @@ export async function POST(req: NextRequest) {
       process.env.NODE_ENV === "test" ||
       (process.env.NEXT_PUBLIC_SUPABASE_URL || "").includes("placeholder");
     const reporterId = authData?.user?.id || (isTestOrPlaceholder ? "00000000-0000-0000-0000-000000000001" : null);
+
+    const clientIp = extractClientIp(req.headers);
+    const rate = checkSlidingRateLimit(
+      `v1-reports:${reporterId || clientIp}:${clientIp}`,
+      5,
+      10 * 60 * 1000
+    );
+    if (!rate.allowed) {
+      return apiError(
+        "RATE_LIMITED",
+        "Terlalu banyak pengiriman laporan dalam waktu singkat. Coba lagi beberapa menit lagi.",
+        { retryAfterSec: rate.retryAfterSec },
+        429,
+        correlationId
+      );
+    }
 
     const body = await req.json();
     const parseResult = CreateReportSchema.safeParse(body);

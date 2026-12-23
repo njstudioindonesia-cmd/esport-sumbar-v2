@@ -121,7 +121,7 @@ export async function updateRelationRuleAdminAction(input: {
   target_max_active_limit?: number | null;
   game_match_required?: boolean;
 }) {
-  const auth = await requirePlatformAdmin();
+  const auth = await requirePlatformAdmin({ fresh: true });
   if (!auth.ok) return { success: false, error: auth.error };
 
   const admin = createAdminClient();
@@ -174,7 +174,7 @@ export async function createGameAdminAction(input: {
   genre: string;
   platform: string;
 }) {
-  const auth = await requirePlatformAdmin();
+  const auth = await requirePlatformAdmin({ fresh: true });
   if (!auth.ok) return { success: false, error: auth.error };
 
   const cleanName = input.name.trim();
@@ -288,7 +288,7 @@ export async function createGameAdminAction(input: {
 }
 
 export async function toggleGameAdminAction(id: string, isActive: boolean) {
-  const auth = await requirePlatformAdmin();
+  const auth = await requirePlatformAdmin({ fresh: true });
   if (!auth.ok) return { success: false, error: auth.error };
 
   const admin = createAdminClient();
@@ -403,7 +403,7 @@ export async function createAchievementAdminAction(input: {
   level: ValidAchievementLevel;
   eventDate: string;
 }) {
-  const auth = await requirePlatformAdmin();
+  const auth = await requirePlatformAdmin({ fresh: true });
   if (!auth.ok) return { success: false, error: auth.error };
 
   if (!isValidUuid(input.profileId)) {
@@ -492,7 +492,7 @@ export async function validateAchievementAdminAction(
   profileId: string,
   decision: "validated" | "rejected"
 ) {
-  const auth = await requirePlatformAdmin();
+  const auth = await requirePlatformAdmin({ fresh: true });
   if (!auth.ok) return { success: false, error: auth.error };
 
   if (!isValidUuid(id)) {
@@ -715,7 +715,7 @@ export async function resolveReportAdminAction(input: {
   suspendProfileId?: string | null;
   notes?: string;
 }) {
-  const auth = await requirePlatformAdmin();
+  const auth = await requirePlatformAdmin({ fresh: true });
   if (!auth.ok) return { success: false, error: auth.error };
 
   if (!isValidUuid(input.id)) {
@@ -880,15 +880,18 @@ export interface AdminSiteSettingsForm {
   tagline: string;
   mission: string;
   contactEmail: string;
+  whatsappNumber?: string;
   address: string;
   foundingYear: string;
   instagramUrl: string;
-  youtubeUrl: string;
+  youtubeUrl?: string;
   announcementBanner: string;
   announcementActive: boolean;
   maintenanceMode: boolean;
   registrationOpen: boolean;
 }
+
+const DEFAULT_WHATSAPP_NUMBER = "089514236189";
 
 const DEFAULT_SETTINGS: AdminSiteSettingsForm = {
   brandName: "ESPORT SUMBAR",
@@ -896,16 +899,31 @@ const DEFAULT_SETTINGS: AdminSiteSettingsForm = {
   tagline: "Pusat Data & Identitas Esport Sumatera Barat",
   mission:
     "Membangun ekosistem kartu identitas digital 8 entitas yang mandiri, transparan, dan terverifikasi untuk 19 kota/kabupaten Sumatera Barat.",
-  contactEmail: "halo@esportsumbar.id",
+  contactEmail: "esportssumbar@gmail.com",
+  whatsappNumber: DEFAULT_WHATSAPP_NUMBER,
   address: "Padang, Sumatera Barat, Indonesia",
   foundingYear: "2026",
-  instagramUrl: "https://instagram.com/esportsumbar",
-  youtubeUrl: "https://youtube.com/@esportsumbar",
+  instagramUrl: "https://instagram.com/esport.sumbar",
   announcementBanner: "ESPORT SUMBAR: Identitas Resmi & Ekosistem 8 Entitas Sumatera Barat.",
   announcementActive: false,
   maintenanceMode: false,
   registrationOpen: true,
 };
+
+function formatWhatsAppUrl(rawNumber: string): string | null {
+  const digits = rawNumber.replace(/\D/g, "");
+  if (digits.length < 9 || digits.length > 15) return null;
+  const intl = digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
+  return `https://wa.me/${intl}`;
+}
+
+function extractWhatsAppDisplay(rawUrl?: string | null): string {
+  if (!rawUrl) return DEFAULT_WHATSAPP_NUMBER;
+  const match = rawUrl.match(/wa\.me\/(\d{9,15})/i);
+  if (!match?.[1]) return DEFAULT_WHATSAPP_NUMBER;
+  const num = match[1];
+  return num.startsWith("62") ? `0${num.slice(2)}` : num;
+}
 
 export async function getSiteSettingsAdminAction(): Promise<{
   success: boolean;
@@ -936,7 +954,8 @@ export async function getSiteSettingsAdminAction(): Promise<{
         ? data.social_links
         : [];
       const igLink = socials.find((s) => s.platform === "instagram")?.url || DEFAULT_SETTINGS.instagramUrl;
-      const ytLink = socials.find((s) => s.platform === "youtube")?.url || DEFAULT_SETTINGS.youtubeUrl;
+      const waEntry = socials.find((s) => s.platform === "whatsapp");
+      const whatsappNumber = extractWhatsAppDisplay(waEntry?.url);
 
       const bannerObj =
         data.announcement_banner && typeof data.announcement_banner === "object"
@@ -955,10 +974,10 @@ export async function getSiteSettingsAdminAction(): Promise<{
           tagline: data.tagline || DEFAULT_SETTINGS.tagline,
           mission: metaObj?.description || DEFAULT_SETTINGS.mission,
           contactEmail: data.contact_email || DEFAULT_SETTINGS.contactEmail,
+          whatsappNumber,
           address: data.contact_address || DEFAULT_SETTINGS.address,
           foundingYear: String(data.copyright_year || DEFAULT_SETTINGS.foundingYear),
           instagramUrl: igLink,
-          youtubeUrl: ytLink,
           announcementBanner:
             typeof bannerObj?.text === "string"
               ? bannerObj.text
@@ -980,7 +999,7 @@ export async function getSiteSettingsAdminAction(): Promise<{
 }
 
 export async function saveSiteSettingsAdminAction(settings: AdminSiteSettingsForm) {
-  const auth = await requirePlatformAdmin();
+  const auth = await requirePlatformAdmin({ fresh: true });
   if (!auth.ok) return { success: false, error: auth.error };
 
   const cleanBrand = settings.brandName.trim() || DEFAULT_SETTINGS.brandName;
@@ -989,17 +1008,18 @@ export async function saveSiteSettingsAdminAction(settings: AdminSiteSettingsFor
   const cleanEmail = settings.contactEmail.trim() || DEFAULT_SETTINGS.contactEmail;
   const cleanAddress = settings.address.trim() || DEFAULT_SETTINGS.address;
   const cleanMission = settings.mission.trim() || DEFAULT_SETTINGS.mission;
+  const cleanWhatsapp = (settings.whatsappNumber || DEFAULT_WHATSAPP_NUMBER).trim();
   const parsedYear = Number.parseInt(settings.foundingYear, 10);
   const copyrightYear = Number.isFinite(parsedYear) && parsedYear >= 2020 ? parsedYear : 2026;
 
   const socialLinks: Array<{ platform: string; url: string; label: string }> = [];
   const safeIg = sanitizeSafeUrl(settings.instagramUrl, { requireHttps: true });
-  const safeYt = sanitizeSafeUrl(settings.youtubeUrl, { requireHttps: true });
+  const safeWaUrl = formatWhatsAppUrl(cleanWhatsapp);
   if (safeIg) {
     socialLinks.push({ platform: "instagram", url: safeIg, label: "Instagram Resmi" });
   }
-  if (safeYt) {
-    socialLinks.push({ platform: "youtube", url: safeYt, label: "YouTube Resmi" });
+  if (safeWaUrl) {
+    socialLinks.push({ platform: "whatsapp", url: safeWaUrl, label: `WhatsApp ${cleanWhatsapp}` });
   }
 
   const admin = createAdminClient();
@@ -1066,7 +1086,7 @@ export async function uploadNewsCoverAdminAction(formData: FormData): Promise<{
   url?: string;
   error?: string;
 }> {
-  const auth = await requirePlatformAdmin();
+  const auth = await requirePlatformAdmin({ fresh: true });
   if (!auth.ok) return { success: false, error: auth.error };
 
   const file = formData.get("file") as File | null;

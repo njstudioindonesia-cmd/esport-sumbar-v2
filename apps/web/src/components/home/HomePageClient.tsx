@@ -9,6 +9,7 @@ import { Footer } from "@/components/layout/Footer";
 import { EsportCard } from "@/components/card/EsportCard";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
+import { EditorialBackdrop } from "@/components/ui/EditorialBackdrop";
 import { SponsorLogoStrip } from "@/components/ads/SponsorLogoStrip";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import { SectionErrorBoundary } from "@/components/resilience/SectionErrorBoundary";
@@ -693,10 +694,11 @@ export function HomePageClient({
         {/* Auth-aware member status bar + architectural buttons + metrics   */}
         {/* ================================================================ */}
         <section className="relative bg-[#0B0C10] pt-10 sm:pt-14 pb-14 lg:pb-20 overflow-hidden">
+          <EditorialBackdrop variant="arena" opacityClass="opacity-[0.17]" />
           {/* Restrained warm studio rim light strictly behind card stage */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 pointer-events-none"
+            className="absolute inset-0 pointer-events-none z-0"
             style={{
               background:
                 "radial-gradient(ellipse 52% 58% at 76% 46%, rgba(216,169,58,0.12), rgba(217,17,71,0.06) 45%, transparent 74%)",
@@ -710,7 +712,7 @@ export function HomePageClient({
                 {/* Case 1: Logged-In WITH Profile Status Bar */}
                 {isRegisteredMember && activeProfile && (
                   <div className="border-l-2 border-[#D8A93A] pl-3.5 py-0.5 flex flex-col gap-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-[#D8A93A]">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                       <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span className="font-bold uppercase tracking-wider">
                         {`Selamat datang kembali, ${activeProfile.displayName}`}
@@ -728,7 +730,7 @@ export function HomePageClient({
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] font-mono text-[#A8ABB6]">
+                    <p className="text-[11px] font-mono text-[#C4C8D4] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                       {`${activeProfile.esportId} · ${
                         activeProfile.verificationStatus === "verified"
                           ? "Terverifikasi"
@@ -741,10 +743,10 @@ export function HomePageClient({
                 {/* Case 2: Logged-In WITHOUT Profile Yet Status Bar */}
                 {isProfilelessAuthenticated && (
                   <div className="border-l-2 border-[#D91147] pl-3.5 py-1 flex flex-col gap-1">
-                    <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-[#FF4D79]">
+                    <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-[#FF4D79] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                       Status Akun Aktif
                     </span>
-                    <p className="text-xs sm:text-sm text-[#F7F6F2] leading-snug">
+                    <p className="text-xs sm:text-sm text-[#F7F6F2] leading-snug drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                       {`Akun Anda sudah aktif${
                         viewerEmail ? ` (${viewerEmail})` : ""
                       }. Lengkapi data kartu untuk menerbitkan ESPORT ID Anda.`}
@@ -752,12 +754,12 @@ export function HomePageClient({
                   </div>
                 )}
 
-                <h1 className="font-heading text-[44px] sm:text-[58px] lg:text-[68px] font-black uppercase tracking-tight leading-[0.94] text-[#F7F6F2]">
+                <h1 className="font-heading text-[44px] sm:text-[58px] lg:text-[68px] font-black uppercase tracking-tight leading-[0.94] text-[#F7F6F2] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                   IDENTITAS &amp; RATING RESMI{" "}
                   <span className="text-[#D8A93A]">ESPORT SUMBAR</span>
                 </h1>
 
-                <p className="text-sm sm:text-base text-[#A8ABB6] leading-relaxed max-w-xl">
+                <p className="text-sm sm:text-base text-[#C4C8D4] leading-relaxed max-w-xl drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   {heroSubtitle}
                 </p>
 
@@ -842,11 +844,11 @@ export function HomePageClient({
                       } ${idx >= 2 ? "sm:pl-4 sm:border-l sm:border-white/12" : ""} pr-3`}
                     >
                       <span
-                        className={`font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none ${item.color}`}
+                        className={`font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)] ${item.color}`}
                       >
                         {item.val}
                       </span>
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#8B8F9C] mt-1.5">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#A8ABB6] mt-1.5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                         {item.label}
                       </span>
                     </div>
@@ -882,7 +884,7 @@ export function HomePageClient({
                   </div>
                 </div>
 
-                <p className="mt-4 font-mono text-[11px] text-[#8B8F9C] text-center">
+                <p className="mt-4 font-mono text-[11px] text-[#A8ABB6] text-center drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   Klik kartu untuk membalik dan melihat QR verifikasi resmi ESPORT ID
                 </p>
               </div>
@@ -1397,9 +1399,10 @@ export function HomePageClient({
         {/* ================================================================ */}
         <section
           id="peta-sumbar"
-          className="bg-[#0B0C10] text-[#F7F6F2] py-16 sm:py-20 border-b border-white/10 scroll-mt-16"
+          className="relative overflow-hidden bg-[#0B0C10] text-[#F7F6F2] py-16 sm:py-20 border-b border-white/10 scroll-mt-16"
         >
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <EditorialBackdrop variant="topo" opacityClass="opacity-[0.15]" />
+          <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 [&_p]:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
             <SectionErrorBoundary sectionName="Peta Persebaran Sumatera Barat" tone="dark">
               <SumbarInteractiveMap initialMapStats={mapStats} />
             </SectionErrorBoundary>

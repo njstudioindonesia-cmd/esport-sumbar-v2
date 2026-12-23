@@ -26,11 +26,33 @@ export async function generateMetadata({
 }: GameDetailPageProps): Promise<Metadata> {
   const { slug } = await params;
   const game = await getGameByIdOrSlug(slug);
-  if (!game) return { title: "Game Tidak Ditemukan | ESPORT SUMBAR" };
+  if (!game) {
+    return {
+      title: "Game Tidak Ditemukan",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const title = `${game.name} (${game.shortName}) - Cabang Game`;
+  const description = `Panduan cabang game kompetitif ${game.name}: aturan posisi peran, pembagian tier rank, profil terdaftar, dan turnamen daerah Sumatera Barat.`;
 
   return {
-    title: `${game.name} (${game.shortName}) | Cabang Game ESPORT SUMBAR`,
-    description: `Panduan cabang game kompetitif ${game.name}: aturan posisi peran, pembagian tier rank, profil terdaftar, dan turnamen daerah Sumatera Barat.`,
+    title,
+    description,
+    alternates: {
+      canonical: `/games/${game.slug}`,
+    },
+    openGraph: {
+      title,
+      description,
+      url: `/games/${game.slug}`,
+      type: "website",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+    },
   };
 }
 

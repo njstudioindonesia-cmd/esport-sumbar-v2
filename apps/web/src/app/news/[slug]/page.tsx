@@ -1,4 +1,5 @@
 import React from "react";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -22,9 +23,65 @@ import {
 import { getActiveAdsByPlacement } from "@/lib/services/ads";
 import { getArticleBySlug, getLatestArticles } from "@/lib/services/news";
 import { safeAsync } from "@/lib/resilience/safe-async";
-import { sanitizeNewsMediaUrl } from "@esport-sumbar/domain";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
+import { sanitizeNewsMediaUrl, buildYouTubeEmbedUrl } from "@esport-sumbar/domain";
 
 export const instant = false;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const dbArticle = await getArticleBySlug(slug);
+
+  if (!dbArticle) {
+    return {
+      title: "Berita Tidak Ditemukan",
+      description: "Artikel berita tidak ditemukan di pangkalan data ESPORT SUMBAR.",
+      robots: { index: false, follow: false },
+    };
+  }
+
+  const mediaType = dbArticle.mediaType || "article";
+  const embedId = dbArticle.embedId || null;
+  const fallbackYtThumb =
+    mediaType === "youtube" && embedId
+      ? `https://i.ytimg.com/vi/${embedId}/hqdefault.jpg`
+      : undefined;
+  const coverImage =
+    sanitizeNewsMediaUrl(dbArticle.coverImageUrl) ||
+    sanitizeNewsMediaUrl(dbArticle.embedMeta?.thumbnailUrl) ||
+    fallbackYtThumb ||
+    "/brand/og-image.png";
+
+  const description =
+    (dbArticle.summary || dbArticle.content || "").trim().slice(0, 160) ||
+    `Berita esport Sumatera Barat: ${dbArticle.title}.`;
+
+  return {
+    title: dbArticle.title,
+    description,
+    alternates: {
+      canonical: `/news/${dbArticle.slug}`,
+    },
+    openGraph: {
+      title: dbArticle.title,
+      description,
+      url: `/news/${dbArticle.slug}`,
+      type: "article",
+      publishedTime: dbArticle.publishedAt,
+      images: [coverImage],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: dbArticle.title,
+      description,
+      images: [coverImage],
+    },
+  };
+}
 
 export default async function NewsDetailPage({
   params,
@@ -124,8 +181,68 @@ export default async function NewsDetailPage({
       ? externalMediaUrl
       : null;
 
+  const siteUrl = BRAND_CONTACT.siteUrl.replace(/\/$/, "");
+  const articleUrl = `${siteUrl}/news/${article.slug}`;
+  const articleImage = article.imageUrl || `${siteUrl}/brand/og-image.png`;
+  const ytEmbedUrl =
+    mediaType === "youtube" && embedId ? buildYouTubeEmbedUrl(embedId) : null;
+
+  const newsJsonLdGraph: Record<string, unknown>[] = [
+    {
+      "@type": "NewsArticle",
+      headline: article.title,
+      description: article.excerpt || article.title,
+      image: [articleImage],
+      datePublished: dbArticle.publishedAt,
+      dateModified: dbArticle.publishedAt,
+      inLanguage: "id-ID",
+      mainEntityOfPage: {
+        "@type": "WebPage",
+        "@id": articleUrl,
+      },
+      author: {
+        "@type": "Organization",
+        name: article.author,
+      },
+      publisher: {
+        "@type": "Organization",
+        name: BRAND_CONTACT.name,
+        logo: {
+          "@type": "ImageObject",
+          url: `${siteUrl}/brand/logo-lockup-navy.png`,
+        },
+      },
+      articleSection: article.category,
+    },
+  ];
+
+  if (mediaType === "youtube" && embedId && ytEmbedUrl) {
+    newsJsonLdGraph.push({
+      "@type": "VideoObject",
+      name: article.title,
+      description: article.excerpt || article.title,
+      thumbnailUrl: [articleImage],
+      uploadDate: dbArticle.publishedAt,
+      embedUrl: ytEmbedUrl,
+      contentUrl: safeExternalSource || `https://www.youtube.com/watch?v=${embedId}`,
+      publisher: {
+        "@type": "Organization",
+        name: BRAND_CONTACT.name,
+      },
+    });
+  }
+
+  const newsJsonLdHtml = JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": newsJsonLdGraph,
+  }).replace(/</g, "\\u003c");
+
   return (
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: newsJsonLdHtml }}
+      />
       <Navbar />
 
       <main className="flex-1 pb-16 lg:pb-0">

@@ -1,7 +1,22 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { createClient, createAdminClient } from "@/lib/supabase/server";
+import {
+  checkSlidingRateLimit,
+  extractClientIp,
+  isValidUuid,
+} from "@/lib/security/hardening";
+
+async function resolveActionIp(): Promise<string> {
+  try {
+    const hdrs = await headers();
+    return extractClientIp(hdrs);
+  } catch {
+    return "unknown";
+  }
+}
 
 export async function submitProfileReportAction(input: {
   targetProfileId: string;
@@ -9,6 +24,10 @@ export async function submitProfileReportAction(input: {
   details: string;
 }): Promise<{ success: boolean; message?: string; error?: string }> {
   try {
+    if (!isValidUuid(input.targetProfileId)) {
+      return { success: false, error: "Identitas profil target tidak valid." };
+    }
+
     const cleanDetails = input.details?.trim();
     if (!cleanDetails || cleanDetails.length < 10) {
       return {
@@ -19,6 +38,16 @@ export async function submitProfileReportAction(input: {
 
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
+    const clientIp = await resolveActionIp();
+    const rateKey = `action-report:${authData?.user?.id || clientIp}:${clientIp}`;
+    const rate = checkSlidingRateLimit(rateKey, 5, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return {
+        success: false,
+        error: "Terlalu banyak pengiriman laporan dalam waktu singkat. Coba lagi beberapa menit lagi.",
+      };
+    }
+
     const admin = createAdminClient();
 
     const { error } = await (admin as any).from("reports").insert({
@@ -82,6 +111,16 @@ export async function submitContactInquiryAction(input: {
 
     const supabase = await createClient();
     const { data: authData } = await supabase.auth.getUser();
+    const clientIp = await resolveActionIp();
+    const rateKey = `action-contact:${authData?.user?.id || clientIp}:${clientIp}`;
+    const rate = checkSlidingRateLimit(rateKey, 5, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return {
+        success: false,
+        error: "Terlalu banyak pesan dikirim dalam waktu singkat. Coba lagi beberapa menit lagi.",
+      };
+    }
+
     const admin = createAdminClient();
 
     const formattedPayload = `[KONTAK: ${subject}] Dari: ${name} <${email}> | Pesan: ${message}`.slice(
@@ -114,7 +153,7 @@ export async function submitContactInquiryAction(input: {
       if (auditErr) {
         return {
           success: false,
-          error: "Gagal menyimpan pesan saat ini. Silakan kirim langsung ke halo@esportsumbar.id.",
+          error: "Gagal menyimpan pesan saat ini. Silakan kirim langsung ke esportssumbar@gmail.com.",
         };
       }
     }

@@ -14,7 +14,23 @@ import { TournamentsHubClient } from "@/components/tournaments/TournamentsHubCli
 export const metadata: Metadata = {
   title: "Turnamen & Event Organizer",
   description:
-    "Daftar turnamen esport resmi Sumatera Barat oleh Event Organizer terdaftar, terhubung langsung dengan sistem rating OVR pemain, tim, dan pelatih.",
+    "Daftar turnamen esport resmi Sumatera Barat oleh Event Organizer terdaftar, terhubung langsung dengan sistem rating OVR ESBR V2 untuk pemain, tim, dan pelatih.",
+  alternates: {
+    canonical: "/tournaments",
+  },
+  openGraph: {
+    title: "Turnamen Esport & Event Organizer Sumatera Barat",
+    description:
+      "Ikuti jadwal turnamen esport resmi Sumatera Barat dan tingkatkan rating ESBR V2 Anda.",
+    url: "/tournaments",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Turnamen Esport & Event Organizer Sumatera Barat",
+    description:
+      "Daftar turnamen esport resmi Sumatera Barat oleh Event Organizer terverifikasi.",
+  },
 };
 
 async function resolveHasOrganizerProfile(): Promise<boolean> {

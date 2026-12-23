@@ -41,6 +41,8 @@ export interface NormalizedProfileSnippet {
   mainGameId: string | null;
   mainGameName?: string | null;
   mainGameShort?: string | null;
+  teamGroupId?: string | null;
+  divisionLabel?: string | null;
   regionId: string;
   regionName?: string | null;
   sameGame?: boolean;
@@ -80,6 +82,8 @@ export function normalizeProfileSnippet(raw: any): NormalizedProfileSnippet | nu
     mainGameId: raw.mainGameId ?? raw.main_game_id ?? null,
     mainGameName: raw.mainGameName ?? raw.main_game_name ?? null,
     mainGameShort: raw.mainGameShort ?? raw.main_game_short ?? null,
+    teamGroupId: raw.teamGroupId ?? raw.team_group_id ?? null,
+    divisionLabel: raw.divisionLabel ?? raw.division_label ?? null,
     regionId: raw.regionId ?? raw.region_id ?? "reg-pdg",
     regionName: raw.regionName ?? raw.region_name ?? null,
     rarityTier: raw.rarityTier ?? raw.rarity_tier ?? "rookie",
@@ -109,7 +113,7 @@ export function getTargetQuotaForRule(
   return DEFAULT_TARGET_QUOTAS[`${sourceType}:${targetType}:${relationType}`] ?? null;
 }
 
-const MULTI_DIVISION_TEAM_KEYS = new Set([
+const STRICT_SAME_GAME_TEAM_KEYS = new Set([
   "player:team:anggota",
   "coach:team:pelatih",
 ]);
@@ -183,7 +187,7 @@ function mergeWithCanonicalRules(rules: RelationRuleItem[]): RelationRuleItem[] 
     seen.add(key);
     merged.push({
       ...r,
-      gameMatchRequired: MULTI_DIVISION_TEAM_KEYS.has(key) ? false : r.gameMatchRequired,
+      gameMatchRequired: STRICT_SAME_GAME_TEAM_KEYS.has(key) ? true : r.gameMatchRequired,
     });
   }
 
@@ -202,7 +206,7 @@ const ACTION_LABEL_MAP: Record<string, { request: string; invite: string; desc: 
   "player:team:anggota": {
     request: "Ajukan Gabung Tim",
     invite: "Undang Pemain ke Roster",
-    desc: "Terhubung ke tim pilihan Anda, mendukung tim multi-divisi (maks. 3 tim/pemain, 7 roster/tim).",
+    desc: "Wajib satu cabang game yang sama dengan divisi tim (maks. 3 tim/atlet, 7 roster/divisi tim).",
   },
   "player:community:anggota": {
     request: "Gabung Komunitas",
@@ -222,7 +226,7 @@ const ACTION_LABEL_MAP: Record<string, { request: string; invite: string; desc: 
   "coach:team:pelatih": {
     request: "Ajukan Jadi Pelatih Tim",
     invite: "Undang Pelatih Tim",
-    desc: "Terhubung ke tim pilihan Anda, mendukung tim multi-divisi (maks. 5 tim/pelatih).",
+    desc: "Wajib satu cabang game yang sama dengan divisi tim (maks. 5 tim/pelatih).",
   },
   "coach:school:pembina": {
     request: "Ajukan Pembina Sekolah",

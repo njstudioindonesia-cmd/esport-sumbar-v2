@@ -99,7 +99,7 @@ function getDefaultGuestCtaLabel(targetType: string): string {
   }
 }
 
-const MULTI_DIVISION_RULES = new Set([
+const STRICT_GAME_MATCH_RULES = new Set([
   "player:team:anggota",
   "coach:team:pelatih",
 ]);
@@ -114,8 +114,8 @@ function computeMatchingOptions(
   for (const r of allRules) {
     if (!r.isActive || r.sourceEntityType === r.targetEntityType) continue;
     const ruleKey = `${r.sourceEntityType}:${r.targetEntityType}:${r.relationType}`;
-    const isMultiDivision = MULTI_DIVISION_RULES.has(ruleKey);
-    const effectiveGameMatch = isMultiDivision ? false : r.gameMatchRequired;
+    const isStrictTeamPair = STRICT_GAME_MATCH_RULES.has(ruleKey);
+    const effectiveGameMatch = isStrictTeamPair ? true : r.gameMatchRequired;
 
     // Request mode: acting is canonical source, target is canonical target
     if (r.sourceEntityType === actingType && r.targetEntityType === targetType) {
@@ -149,10 +149,8 @@ function computeMatchingOptions(
             : r.relationType === "kerja_sama"
             ? "Ajukan Kemitraan"
             : `Ajukan Koneksi (${r.relationType.replace(/_/g, " ")})`,
-        description: isMultiDivision
-          ? "Terhubung ke tim pilihan Anda, mendukung tim multi-divisi dengan persetujuan dua arah."
-          : effectiveGameMatch
-          ? "Memerlukan cabang game utama yang sama dan persetujuan dua arah."
+        description: effectiveGameMatch
+          ? "Wajib satu cabang game yang sama dengan divisi tim dan persetujuan dua arah."
           : "Memerlukan persetujuan dua arah dari pihak terkait.",
       });
     }
@@ -188,10 +186,8 @@ function computeMatchingOptions(
             : r.relationType === "kerja_sama"
             ? "Undang Kemitraan Resmi"
             : `Undang Koneksi (${r.relationType.replace(/_/g, " ")})`,
-        description: isMultiDivision
-          ? "Undangan resmi dua arah untuk roster atau pelatih tim multi-divisi."
-          : effectiveGameMatch
-          ? "Undangan resmi dua arah. Wajib cabang game utama yang sama."
+        description: effectiveGameMatch
+          ? "Undangan resmi dua arah. Wajib cabang game utama yang sama dengan divisi tim."
           : "Undangan resmi dua arah dari organisasi Anda.",
       });
     }
@@ -313,6 +309,34 @@ export function ConnectEntityButton({
     }
   }, [compatibleProfiles, selectedActingId]);
 
+  const selectedEntry = compatibleProfiles.find((c) => c.profile.id === selectedActingId);
+  const selectedOption = selectedEntry?.options.find(
+    (o) => `${o.ruleId}:${o.mode}` === selectedOptionKey
+  );
+
+  const hasBlockingGameMismatch = Boolean(
+    selectedOption?.gameMatchRequired &&
+      (!selectedEntry?.profile.mainGameId ||
+        !targetProfile.mainGameId ||
+        selectedEntry.profile.mainGameId !== targetProfile.mainGameId)
+  );
+
+  const matchingSiblingDivision = useMemo(() => {
+    if (
+      !hasBlockingGameMismatch ||
+      targetProfile.entityType !== "team" ||
+      !selectedEntry?.profile.mainGameId ||
+      !Array.isArray(targetProfile.siblingDivisions)
+    ) {
+      return null;
+    }
+    return (
+      targetProfile.siblingDivisions.find(
+        (d) => d.id !== targetProfile.id && d.mainGameId === selectedEntry.profile.mainGameId
+      ) || null
+    );
+  }, [hasBlockingGameMismatch, targetProfile, selectedEntry]);
+
   if (isOwner) return null;
 
   // Check existing active or pending relation with targetProfile
@@ -320,33 +344,6 @@ export function ConnectEntityButton({
   const existingPending =
     ecoData?.outgoingPending?.find((r) => r.otherProfile.id === targetProfile.id) ||
     ecoData?.incomingPending?.find((r) => r.otherProfile.id === targetProfile.id);
-
-  const selectedEntry = compatibleProfiles.find((c) => c.profile.id === selectedActingId);
-  const selectedOption = selectedEntry?.options.find(
-    (o) => `${o.ruleId}:${o.mode}` === selectedOptionKey
-  );
-
-  const isMultiDivisionTeamOption = Boolean(
-    selectedOption &&
-      MULTI_DIVISION_RULES.has(
-        `${selectedOption.canonicalSourceType}:${selectedOption.canonicalTargetType}:${selectedOption.relationType}`
-      )
-  );
-
-  const hasCrossDivisionGames = Boolean(
-    isMultiDivisionTeamOption &&
-      selectedEntry?.profile.mainGameId &&
-      targetProfile.mainGameId &&
-      selectedEntry.profile.mainGameId !== targetProfile.mainGameId
-  );
-
-  const hasBlockingGameMismatch = Boolean(
-    !isMultiDivisionTeamOption &&
-      selectedOption?.gameMatchRequired &&
-      selectedEntry?.profile.mainGameId &&
-      targetProfile.mainGameId &&
-      selectedEntry.profile.mainGameId !== targetProfile.mainGameId
-  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -588,7 +585,12 @@ export function ConnectEntityButton({
                   >
                     {compatibleProfiles.map(({ profile }) => (
                       <option key={profile.id} value={profile.id} className="bg-[#0C0C26]">
-                        {profile.displayName} ({ENTITY_LABEL[profile.entityType] || profile.entityType})
+                        {profile.displayName}
+                        {profile.entityType === "team" &&
+                        (profile.mainGameShort || profile.mainGameName)
+                          ? ` [${profile.mainGameShort || profile.mainGameName}]`
+                          : ""}{" "}
+                        ({ENTITY_LABEL[profile.entityType] || profile.entityType})
                         {profile.managerRole === "manager" ? " - Co-Manager" : ""}
                       </option>
                     ))}
@@ -630,30 +632,62 @@ export function ConnectEntityButton({
                   </div>
                 )}
 
-                {/* Game Context Info (Multi-Division Non-Blocking or Matching Check) */}
-                {(isMultiDivisionTeamOption || selectedOption?.gameMatchRequired) && (
+                {/* Strict Same-Game Match Verification Box */}
+                {selectedOption?.gameMatchRequired && (
                   <div
-                    className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
+                    className={`p-3.5 rounded-xl border text-xs flex items-start gap-2.5 ${
                       hasBlockingGameMismatch
-                        ? "bg-[#F04438]/10 border-[#F04438]/30 text-[#F87171]"
-                        : hasCrossDivisionGames
-                        ? "bg-[#D4AF37]/10 border-[#D4AF37]/35 text-[#F7F6F2]"
-                        : "bg-[#14143A] border-[#242456] text-[#C8CEEA]"
+                        ? "bg-[#F04438]/10 border-[#F04438]/40 text-[#FCA5A5]"
+                        : "bg-[#14143A] border-[#2BB673]/40 text-[#C8CEEA]"
                     }`}
                   >
-                    <Gamepad2 className="w-4 h-4 shrink-0 mt-0.5 text-[#D4AF37]" />
-                    <div>
-                      <span className="font-semibold block">
+                    <Gamepad2
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        hasBlockingGameMismatch ? "text-[#FF6B63]" : "text-[#34D399]"
+                      }`}
+                    />
+                    <div className="flex flex-col gap-1.5 min-w-0">
+                      <span className="font-bold block text-white">
                         {hasBlockingGameMismatch
-                          ? "Cabang Game Utama Tidak Cocok"
-                          : hasCrossDivisionGames
-                          ? "Koneksi Tim Multi-Divisi Didukung"
-                          : "Cabang Game Utama Selaras"}
+                          ? "Cabang Game Divisi Berbeda (Wajib Satu Cabang Game)"
+                          : "Cabang Game Utama Cocok"}
                       </span>
-                      <span className="text-[#B8C0DC] block mt-0.5">
-                        Profil Anda: {getGameNameById(selectedEntry?.profile.mainGameId, liveGames)} | Target:{" "}
-                        {targetProfile.mainGameName || getGameNameById(targetProfile.mainGameId, liveGames)}
+                      <span className="text-[#C8CEEA] block">
+                        Profil Anda:{" "}
+                        <strong>
+                          {selectedEntry?.profile.mainGameName ||
+                            getGameNameById(selectedEntry?.profile.mainGameId, liveGames)}
+                        </strong>{" "}
+                        | Target:{" "}
+                        <strong>
+                          {targetProfile.mainGameName ||
+                            getGameNameById(targetProfile.mainGameId, liveGames)}
+                        </strong>
                       </span>
+                      {hasBlockingGameMismatch && matchingSiblingDivision && (
+                        <div className="pt-1">
+                          <Link
+                            href={`/team/${matchingSiblingDivision.slug}`}
+                            onClick={() => setModalOpen(false)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-bold transition-colors"
+                          >
+                            <span>
+                              Buka Divisi {matchingSiblingDivision.mainGameName} (
+                              {matchingSiblingDivision.displayName})
+                            </span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
+                        </div>
+                      )}
+                      {hasBlockingGameMismatch && !matchingSiblingDivision && (
+                        <span className="text-[#FCA5A5] leading-relaxed">
+                          Koneksi roster tim wajib satu cabang game. Pemilik tim dapat membuka
+                          divisi{" "}
+                          {selectedEntry?.profile.mainGameName ||
+                            getGameNameById(selectedEntry?.profile.mainGameId, liveGames)}{" "}
+                          terlebih dahulu melalui menu Tambah Divisi Game.
+                        </span>
+                      )}
                     </div>
                   </div>
                 )}

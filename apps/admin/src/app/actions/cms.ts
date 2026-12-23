@@ -2,6 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
+import { sanitizeSafeUrl } from "@/lib/security/hardening";
 import {
   CmsService,
   triggerTagRevalidation,
@@ -71,7 +72,7 @@ export async function saveAdminBannerAction(
   data: CreateBannerInput & { id?: string }
 ): Promise<{ success: boolean; data?: Banner; error?: string; warnings?: string[] }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
     const supabase = createAdminClient() as any;
@@ -100,7 +101,7 @@ export async function saveAdminBannerAction(
 
 export async function deleteAdminBannerAction(id: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
     const supabase = createAdminClient() as any;
@@ -176,7 +177,7 @@ export async function saveAdminContentBlockAction(
   input: UpdateContentBlockInput
 ): Promise<{ success: boolean; data?: ContentBlock; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
     const supabase = createAdminClient() as any;
@@ -197,7 +198,7 @@ export async function rollbackAdminContentBlockAction(
   targetVersion: number
 ): Promise<{ success: boolean; data?: ContentBlock; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
     const supabase = createAdminClient() as any;
@@ -237,7 +238,7 @@ export async function updateAdminSiteSettingsAction(
   input: UpdateSiteSettingsInput
 ): Promise<{ success: boolean; data?: SiteSettings; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
     const supabase = createAdminClient() as any;
@@ -282,15 +283,25 @@ export async function saveAdminNavItemAction(
   item: Partial<NavItem> & { label: string; href: string; location: string }
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
+    // H-06: Hanya izinkan path internal (/..., bukan //...) atau URL https:// valid
+    const safeHref = sanitizeSafeUrl(item.href, { allowRelative: true, requireHttps: true });
+    if (!safeHref) {
+      return {
+        success: false,
+        error: "URL navigasi tidak valid. Gunakan rute internal (/...) atau tautan https:// yang aman.",
+      };
+    }
+
+    const payload = { ...item, href: safeHref };
     const supabase = createAdminClient() as any;
     let res;
-    if (item.id) {
-      res = await supabase.from("nav_items").update(item).eq("id", item.id);
+    if (payload.id) {
+      res = await supabase.from("nav_items").update(payload).eq("id", payload.id);
     } else {
-      res = await supabase.from("nav_items").insert(item);
+      res = await supabase.from("nav_items").insert(payload);
     }
 
     if (res.error) return { success: false, error: res.error.message };
@@ -303,7 +314,7 @@ export async function saveAdminNavItemAction(
 
 export async function deleteAdminNavItemAction(id: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
     const supabase = createAdminClient() as any;
@@ -346,7 +357,7 @@ export async function saveAdminLegalPageAction(
   input: UpdateLegalPageInput & { slug: string; title: string; content_markdown: string }
 ): Promise<{ success: boolean; data?: LegalPage; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
     const supabase = createAdminClient() as any;
@@ -391,7 +402,7 @@ export async function saveAdminFaqItemAction(
   input: CreateFaqItemInput & { id?: string }
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
     const supabase = createAdminClient() as any;
@@ -412,7 +423,7 @@ export async function saveAdminFaqItemAction(
 
 export async function deleteAdminFaqItemAction(id: string): Promise<{ success: boolean; error?: string }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, error: auth.error };
 
     const supabase = createAdminClient() as any;
@@ -434,7 +445,7 @@ export async function triggerManualRevalidationAction(tags: string[]): Promise<{
   message: string;
 }> {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) return { success: false, message: auth.error };
 
     return await triggerTagRevalidation({ tags });

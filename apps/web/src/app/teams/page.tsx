@@ -6,8 +6,22 @@ import { EntityDirectoryView } from "@/components/directory/EntityDirectoryView"
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "Direktori Tim Esport Sumatera Barat | ESPORT SUMBAR™",
-  description: "Daftar tim dan klub esport kompetitif binaan Komunitas Esport di Sumatera Barat.",
+  title: "Direktori Tim Esport Sumatera Barat",
+  description:
+    "Daftar tim dan klub esport multi-divisi kompetitif dengan roster terverifikasi di Sumatera Barat.",
+  alternates: { canonical: "/teams" },
+  openGraph: {
+    title: "Direktori Tim Esport Sumatera Barat",
+    description:
+      "Daftar tim dan klub esport kompetitif terdaftar di Sumatera Barat.",
+    url: "/teams",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Direktori Tim Esport Sumatera Barat",
+    description: "Daftar tim dan klub esport kompetitif di Sumatera Barat.",
+  },
 };
 
 export default async function TeamsDirectoryPage() {

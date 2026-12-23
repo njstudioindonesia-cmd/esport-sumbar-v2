@@ -6,8 +6,22 @@ import { EntityDirectoryView } from "@/components/directory/EntityDirectoryView"
 export const instant = false;
 
 export const metadata: Metadata = {
-  title: "Direktori Ekskul Esport Sekolah Sumatera Barat | ESPORT SUMBAR™",
-  description: "Daftar ekskul pembinaan esport tingkat pelajar (SMP/SMA/SMK/MA) di Sumatera Barat.",
+  title: "Direktori Ekskul Esport Sekolah Sumatera Barat",
+  description:
+    "Daftar ekskul pembinaan esport tingkat pelajar (SMP/SMA/SMK/MA) di Sumatera Barat.",
+  alternates: { canonical: "/schools" },
+  openGraph: {
+    title: "Direktori Ekskul Esport Sekolah Sumatera Barat",
+    description:
+      "Ekskul pembinaan minat bakat esport pelajar jenjang SMP, SMA, SMK, dan MA se-Sumatera Barat.",
+    url: "/schools",
+    type: "website",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Direktori Ekskul Esport Sekolah Sumatera Barat",
+    description: "Daftar ekskul pembinaan esport pelajar di Sumatera Barat.",
+  },
 };
 
 export default async function SchoolsDirectoryPage() {

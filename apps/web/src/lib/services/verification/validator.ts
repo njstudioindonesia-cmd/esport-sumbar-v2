@@ -6,22 +6,51 @@
 
 import { AchievementValidationResult, VerificationSubmission } from "./types";
 
-const SAFE_OWNER_STORAGE_PATH_REGEX = /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9._/-]+$/;
+const SAFE_OWNER_STORAGE_PATH_REGEX = /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9._/-]+\.(jpg|jpeg|png|webp|pdf)$/i;
+const ALLOWED_TEST_EVIDENCE_HOSTS = new Set(["storage.supabase.co", "placeholder.supabase.co"]);
 
-function isValidEvidenceLocation(rawLocation: unknown): boolean {
+function isValidEvidenceLocation(rawLocation: unknown, accountId?: string): boolean {
   if (typeof rawLocation !== "string") return false;
   const trimmed = rawLocation.trim();
-  if (!trimmed || trimmed.includes("..") || trimmed.includes("\\")) return false;
-  if (/[\u0000-\u001F\u007F]/.test(trimmed)) return false;
+  if (
+    !trimmed ||
+    trimmed.includes("..") ||
+    trimmed.includes("\\") ||
+    trimmed.includes("?") ||
+    trimmed.includes("#") ||
+    /[\u0000-\u001F\u007F]/.test(trimmed)
+  ) {
+    return false;
+  }
 
-  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
-    return true;
+  // Hanya izinkan URL uji pada lingkungan test dengan host Supabase & ekstensi resmi
+  if (trimmed.startsWith("https://")) {
+    if (process.env.NODE_ENV !== "test") {
+      return false;
+    }
+    try {
+      const parsed = new URL(trimmed);
+      if (
+        parsed.protocol === "https:" &&
+        ALLOWED_TEST_EVIDENCE_HOSTS.has(parsed.hostname.toLowerCase()) &&
+        /\.(jpg|jpeg|png|webp|pdf)$/i.test(parsed.pathname)
+      ) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+    return false;
   }
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
-    return true;
+
+  // Path penyimpanan privat wajib diawali tepat `${accountId}/` dan ber-ekstensi resmi
+  if (!SAFE_OWNER_STORAGE_PATH_REGEX.test(trimmed)) {
+    return false;
   }
-  // Terima path penyimpanan privat milik akun (mis. {accountId}/{profileId}/{uuid}.jpg)
-  return SAFE_OWNER_STORAGE_PATH_REGEX.test(trimmed);
+  if (accountId && !trimmed.startsWith(`${accountId}/`)) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -48,9 +77,9 @@ export function validateVerificationEvidence(
   // Bobot dasar: berkas terunggah (+40 poin)
   score += 40;
 
-  // 2. Validasi Struktur & Lokasi Berkas (URL HTTPS/HTTP, path internal, atau path storage privat)
+  // 2. Validasi Struktur & Kepemilikan Lokasi Berkas (wajib `${accountId}/...` ber-ekstensi resmi)
   const validFiles = submission.evidenceFiles.filter((file) => {
-    return isValidEvidenceLocation(file.path || file.url);
+    return isValidEvidenceLocation(file.path || file.url, submission.accountId);
   });
 
   if (validFiles.length < submission.evidenceFiles.length) {

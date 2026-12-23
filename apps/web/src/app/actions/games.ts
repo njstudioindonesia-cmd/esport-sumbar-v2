@@ -36,20 +36,9 @@ export interface GameRankInput {
  */
 export async function saveGameAction(input: GameInput): Promise<{ success: boolean; error?: string; gameId?: string }> {
   try {
-    const supabase = await createClient();
-    const { data: authData } = await supabase.auth.getUser();
-    if (!authData?.user) {
-      return { success: false, error: "Akses ditolak: Masuk diperlukan." };
-    }
-
-    const { data: account } = await supabase
-      .from("accounts")
-      .select("role")
-      .eq("id", authData.user.id)
-      .single();
-
-    if (account?.role !== "platform_admin") {
-      return { success: false, error: "Akses ditolak: Hanya platform_admin yang berwenang mengelola katalog game." };
+    const auth = await verifyCatalogPlatformAdmin();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
     }
 
     const admin = createAdminClient();
@@ -77,7 +66,7 @@ export async function saveGameAction(input: GameInput): Promise<{ success: boole
 
     // Catat ke audit log
     await admin.from("audit_logs").insert({
-      actor_account_id: authData.user.id,
+      actor_account_id: auth.adminId,
       actor_role: "platform_admin",
       action: existing ? "CATALOG_GAME_UPDATED" : "CATALOG_GAME_CREATED",
       target_type: "games",

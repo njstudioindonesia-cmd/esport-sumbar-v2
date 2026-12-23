@@ -28,23 +28,31 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   id: "default",
   site_name: "ESPORT SUMBAR",
   tagline: "Pusat Ekosistem & Identitas Digital Atlet Sumatera Barat",
-  contact_email: "kontak@esportsumbar.com",
-  contact_phone: "+62 751 123456",
+  contact_email: "esportssumbar@gmail.com",
+  contact_phone: "+62-895-1423-6189",
   contact_address: "Padang, Sumatera Barat, Indonesia",
-  legal_entity_name: "Pengprov ESI Sumatera Barat",
+  legal_entity_name: "ESPORT SUMBAR",
   copyright_year: 2026,
   maintenance_mode: false,
   registration_open: true,
   announcement_banner: null,
   social_links: [
-    { platform: "instagram", url: "https://instagram.com/esi_sumbar", label: "Instagram Resmi" },
-    { platform: "youtube", url: "https://youtube.com/@esisumbar", label: "YouTube Channel" },
-    { platform: "discord", url: "https://discord.gg/esportsumbar", label: "Komunitas Discord" },
+    {
+      platform: "instagram",
+      url: "https://instagram.com/esport.sumbar",
+      label: "Instagram Resmi @esport.sumbar",
+    },
+    {
+      platform: "whatsapp",
+      url: "https://wa.me/6289514236189",
+      label: "WhatsApp Resmi 0895-1423-6189",
+    },
   ],
   metadata_defaults: {
-    title: "ESPORT SUMBAR V3 - Identitas & Ekosistem Esport Resmi Sumatera Barat",
-    description: "Portal resmi registrasi atlet, tim, pelatih, komunitas, dan ekosistem esport Sumatera Barat.",
-    ogImage: "/og-default.png",
+    title: "ESPORT SUMBAR | Ekosistem, Turnamen & Rating Esport Sumatera Barat",
+    description:
+      "Portal resmi registrasi atlet, tim, pelatih, komunitas, venue, Event Organizer, dan ekosistem esport Sumatera Barat.",
+    ogImage: "/brand/og-image.png",
   },
 };
 

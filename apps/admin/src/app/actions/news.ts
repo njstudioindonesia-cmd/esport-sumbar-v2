@@ -127,6 +127,54 @@ function extractMetaContent(html: string, property: string): string | null {
   return null;
 }
 
+const MAX_PREVIEW_RESPONSE_BYTES = 512 * 1024; // 512 KB hard cap against SSRF memory DoS
+
+async function readResponseTextBounded(
+  response: Response,
+  maxBytes: number = MAX_PREVIEW_RESPONSE_BYTES
+): Promise<string | null> {
+  const contentLengthHeader = response.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declared = Number(contentLengthHeader);
+    if (Number.isFinite(declared) && declared > maxBytes) {
+      return null;
+    }
+  }
+
+  if (!response.body) {
+    const text = await response.text();
+    return text.slice(0, maxBytes);
+  }
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder("utf-8");
+  let totalBytes = 0;
+  let result = "";
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        const overflow = totalBytes - maxBytes;
+        const sliceLen = Math.max(0, value.byteLength - overflow);
+        if (sliceLen > 0) {
+          result += decoder.decode(value.subarray(0, sliceLen), { stream: false });
+        }
+        await reader.cancel().catch(() => {});
+        break;
+      }
+      result += decoder.decode(value, { stream: true });
+    }
+    result += decoder.decode();
+    return result;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 async function revalidateWebNewsBestEffort() {
   try {
     await triggerTagRevalidation({ tags: ["news", "articles"] });
@@ -177,24 +225,28 @@ export async function fetchSocialNewsPreviewAction(rawUrl: string): Promise<{
         )}&format=json`;
         const response = await fetch(oembedUrl, {
           signal: controller.signal,
+          redirect: "manual",
           headers: { Accept: "application/json" },
           cache: "no-store",
         });
 
-        if (response.ok) {
-          const json = (await response.json()) as {
-            title?: string;
-            author_name?: string;
-            thumbnail_url?: string;
-          };
-          title = typeof json.title === "string" ? json.title.trim().slice(0, 200) : "";
-          authorName =
-            typeof json.author_name === "string" && json.author_name.trim()
-              ? json.author_name.trim().slice(0, 120)
-              : null;
-          const sanitizedThumb = sanitizeNewsMediaUrl(json.thumbnail_url);
-          if (sanitizedThumb) {
-            thumbnailUrl = sanitizedThumb;
+        if (response.ok && response.status >= 200 && response.status < 300) {
+          const rawJsonText = await readResponseTextBounded(response, 128 * 1024);
+          if (rawJsonText) {
+            const json = JSON.parse(rawJsonText) as {
+              title?: string;
+              author_name?: string;
+              thumbnail_url?: string;
+            };
+            title = typeof json.title === "string" ? json.title.trim().slice(0, 200) : "";
+            authorName =
+              typeof json.author_name === "string" && json.author_name.trim()
+                ? json.author_name.trim().slice(0, 120)
+                : null;
+            const sanitizedThumb = sanitizeNewsMediaUrl(json.thumbnail_url);
+            if (sanitizedThumb) {
+              thumbnailUrl = sanitizedThumb;
+            }
           }
         } else {
           warning =
@@ -237,6 +289,7 @@ export async function fetchSocialNewsPreviewAction(rawUrl: string): Promise<{
     try {
       const response = await fetch(parsed.canonicalUrl, {
         signal: controller.signal,
+        redirect: "manual",
         headers: {
           "User-Agent": "Mozilla/5.0 (compatible; EsportSumbarEditorial/1.0)",
           Accept: "text/html,application/xhtml+xml",
@@ -245,8 +298,9 @@ export async function fetchSocialNewsPreviewAction(rawUrl: string): Promise<{
         cache: "no-store",
       });
 
-      if (response.ok) {
-        const html = (await response.text()).slice(0, 80_000);
+      if (response.ok && response.status >= 200 && response.status < 300) {
+        const boundedHtml = await readResponseTextBounded(response, MAX_PREVIEW_RESPONSE_BYTES);
+        const html = (boundedHtml || "").slice(0, 80_000);
         const rawOgTitle = extractMetaContent(html, "og:title");
         const rawOgDesc = extractMetaContent(html, "og:description");
         const rawOgImg = extractMetaContent(html, "og:image");
@@ -304,7 +358,7 @@ export async function fetchSocialNewsPreviewAction(rawUrl: string): Promise<{
 
 export async function saveArticleAction(data: ArticleInput) {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) {
       return { success: false, error: auth.error };
     }
@@ -603,7 +657,7 @@ export async function saveArticleAction(data: ArticleInput) {
 
 export async function deleteArticleAction(id: string) {
   try {
-    const auth = await requirePlatformAdmin();
+    const auth = await requirePlatformAdmin({ fresh: true });
     if (!auth.ok) {
       return { success: false, error: auth.error };
     }

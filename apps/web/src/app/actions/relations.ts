@@ -9,6 +9,28 @@ import {
 } from "@/lib/services/managed-profiles";
 import { getTargetQuotaForRule } from "@/lib/services/relations";
 import { recalculateCoachRating, recalculateTeamRating } from "@/lib/services/ratings";
+import { OFFICIAL_GAMES } from "@/data/games";
+
+async function resolveGameDisplayName(
+  admin: ReturnType<typeof createAdminClient>,
+  gameId: string | null | undefined
+): Promise<string> {
+  if (!gameId) return "Belum diatur";
+  try {
+    const { data } = await admin
+      .from("games")
+      .select("name")
+      .eq("id", gameId)
+      .maybeSingle();
+    if (data?.name) return String(data.name);
+  } catch {
+    // Fallback below
+  }
+  const found = OFFICIAL_GAMES.find(
+    (g) => g.id === gameId || g.slug === gameId
+  );
+  return found ? found.name : gameId;
+}
 
 export interface RequestRelationInput {
   targetProfileId: string;
@@ -262,8 +284,8 @@ export async function requestRelationAction(
     const canonicalSource = isReverseInvite ? counterpartyProfile : actingProfile;
     const canonicalTarget = isReverseInvite ? actingProfile : counterpartyProfile;
 
-    // 4. Validasi kecocokan cabang game (player/coach <-> team mendukung klub multi-divisi)
-    const isMultiDivisionTeamRelation =
+    // 4. Validasi KETAT kesesuaian cabang game untuk player/coach <-> team (roster & pelatih wajib satu cabang game)
+    const isTeamRosterOrCoachRelation =
       (canonicalSource.entity_type === "player" &&
         canonicalTarget.entity_type === "team" &&
         input.relationType === "anggota") ||
@@ -271,12 +293,22 @@ export async function requestRelationAction(
         canonicalTarget.entity_type === "team" &&
         input.relationType === "pelatih");
 
-    if (matchedRule.game_match_required && !isMultiDivisionTeamRelation) {
+    if (matchedRule.game_match_required || isTeamRosterOrCoachRelation) {
       if (
         !canonicalSource.main_game_id ||
         !canonicalTarget.main_game_id ||
         canonicalSource.main_game_id !== canonicalTarget.main_game_id
       ) {
+        if (isTeamRosterOrCoachRelation) {
+          const [memberGameName, teamGameName] = await Promise.all([
+            resolveGameDisplayName(admin, canonicalSource.main_game_id),
+            resolveGameDisplayName(admin, canonicalTarget.main_game_id),
+          ]);
+          return {
+            success: false,
+            error: `Koneksi tim hanya bisa dilakukan untuk cabang game yang sama (${memberGameName} vs ${teamGameName}). Pemilik tim dapat membuka divisi ${memberGameName} terlebih dahulu melalui menu Tambah Divisi Game.`,
+          };
+        }
         return {
           success: false,
           error:
@@ -471,8 +503,8 @@ export async function respondRelationAction(
       .from("entity_relations")
       .select(`
         id, source_profile_id, target_profile_id, relation_type, game_id, status, metadata_jsonb,
-        source:profiles!entity_relations_source_profile_id_fkey(id, account_id, entity_type, display_name, slug, completeness_score, rarity_tier),
-        target:profiles!entity_relations_target_profile_id_fkey(id, account_id, entity_type, display_name, slug, completeness_score, rarity_tier)
+        source:profiles!entity_relations_source_profile_id_fkey(id, account_id, entity_type, display_name, slug, main_game_id, completeness_score, rarity_tier),
+        target:profiles!entity_relations_target_profile_id_fkey(id, account_id, entity_type, display_name, slug, main_game_id, completeness_score, rarity_tier)
       `)
       .eq("id", relationId)
       .single();
@@ -552,6 +584,28 @@ export async function respondRelationAction(
 
       revalidateRelationPaths(src, tgt);
       return { success: true, message: "Permohonan telah ditolak." };
+    }
+
+    // ACCEPT: Enforce strict same-game integrity for player/coach <-> team (defense-in-depth against stale pending requests)
+    const isStrictTeamPair =
+      (src?.entity_type === "player" &&
+        tgt?.entity_type === "team" &&
+        relation.relation_type === "anggota") ||
+      (src?.entity_type === "coach" &&
+        tgt?.entity_type === "team" &&
+        relation.relation_type === "pelatih");
+
+    if (isStrictTeamPair) {
+      if (!src?.main_game_id || !tgt?.main_game_id || src.main_game_id !== tgt.main_game_id) {
+        const [memberGameName, teamGameName] = await Promise.all([
+          resolveGameDisplayName(admin, src?.main_game_id),
+          resolveGameDisplayName(admin, tgt?.main_game_id),
+        ]);
+        return {
+          success: false,
+          error: `Koneksi tim hanya bisa dilakukan untuk cabang game yang sama (${memberGameName} vs ${teamGameName}). Pemilik tim dapat membuka divisi ${memberGameName} terlebih dahulu melalui menu Tambah Divisi Game.`,
+        };
+      }
     }
 
     // ACCEPT: Enforce BOTH source and target active quotas atomically (anti-TOCTOU)

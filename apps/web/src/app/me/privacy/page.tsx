@@ -17,9 +17,10 @@ import { LifecycleProgressStrip } from "@/components/journey/LifecycleProgressSt
 import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { getUserEcosystem } from "@/lib/services/relations";
 import { updatePrivacySettingsAction } from "@/app/actions/profile";
+import { BRAND_CONTACT } from "@/lib/config/brand-contact";
 
 export const metadata: Metadata = {
-  title: "Kontrol Privasi Data (UU PDP) | ESPORT SUMBAR",
+  title: "Kontrol Privasi Data (UU PDP)",
   description:
     "Atur visibilitas kontak, lokasi domisili, tanggal lahir, dan indeks pencarian sesuai UU PDP No. 27/2022 di ESPORT SUMBAR.",
 };
@@ -313,7 +314,14 @@ export default async function MyPrivacyPage({
                   </li>
                   <li className="py-3">
                     <strong className="text-[#111216] block">Hak Akses &amp; Penghapusan Data</strong>
-                    Anda dapat meminta penyesuaian atau penghapusan data melalui halo@esportsumbar.id.
+                    Anda dapat meminta penyesuaian atau penghapusan data melalui{" "}
+                    <a
+                      href={BRAND_CONTACT.emailHref}
+                      className="text-[#B80D3B] font-semibold underline"
+                    >
+                      {BRAND_CONTACT.email}
+                    </a>
+                    .
                   </li>
                 </ul>
               </div>

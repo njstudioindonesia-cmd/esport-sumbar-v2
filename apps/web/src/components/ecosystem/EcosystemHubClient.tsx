@@ -24,6 +24,8 @@ import {
   Building2,
   RefreshCw,
   Sparkles,
+  Layers,
+  Info,
 } from "lucide-react";
 import { getSpecialCardMeta } from "@esport-sumbar/domain";
 import type { ManagedProfileSummary } from "@/lib/services/managed-profiles";
@@ -45,6 +47,7 @@ import {
 } from "@/app/actions/managers";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 import { MarawaTopRule } from "@/components/motion/EditorialMotion";
+import { AddTeamDivisionModal } from "@/components/team/AddTeamDivisionModal";
 
 const ENTITY_LABELS: Record<string, string> = {
   player: "Atlet",
@@ -83,12 +86,12 @@ const STATUS_LABELS: Record<string, { label: string; tone: string }> = {
 
 const EIGHT_ENTITY_GUIDE = [
   {
-    pair: "Atlet <-> Tim (Roster Multi-Divisi)",
-    rule: "Mendukung tim multi-divisi lintas cabang game (tim dengan cabang sama diprioritaskan di pencarian). Maks. 3 tim aktif per atlet dan maks. 7 atlet roster per tim dengan persetujuan 2 arah.",
+    pair: "Atlet <-> Tim (Roster Wajib Satu Cabang Game)",
+    rule: "Koneksi roster wajib satu cabang game yang sama dengan divisi tim. Pemilik tim dapat membuka divisi game baru tanpa batas (setiap divisi memiliki Kartu Marawa, roster 0/7, dan rating ESBR OVR independen). Maks. 3 tim aktif per atlet.",
   },
   {
     pair: "Pelatih <-> Tim / Sekolah / Kampus / Komunitas",
-    rule: "Pelatih dapat terhubung ke tim multi-divisi (maks. 5 tim), menjadi Pembina Sekolah/Kampus (maks. 3), atau Penasihat Komunitas lintas cabang game.",
+    rule: "Pelatih wajib satu cabang game saat melatih divisi tim (maks. 5 tim), dan tetap bebas lintas cabang game untuk Pembina Sekolah/Kampus (maks. 3) atau Penasihat Komunitas.",
   },
   {
     pair: "Atlet <-> Komunitas / Sekolah / Kampus",
@@ -128,6 +131,18 @@ interface SearchTargetItem {
   verificationStatus: string;
 }
 
+interface OtherGameMatchHint {
+  count: number;
+  samples: Array<{
+    id: string;
+    displayName: string;
+    slug: string;
+    mainGameId: string | null;
+    mainGameName: string;
+    mainGameShort: string | null;
+  }>;
+}
+
 export function EcosystemHubClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -154,10 +169,12 @@ export function EcosystemHubClient() {
   const [selectedOption, setSelectedOption] = useState<ApplicableRelationOption | null>(null);
   const [targetQuery, setTargetQuery] = useState("");
   const [targetResults, setTargetResults] = useState<SearchTargetItem[]>([]);
+  const [otherGameMatches, setOtherGameMatches] = useState<OtherGameMatchHint | null>(null);
   const [searchingTargets, setSearchingTargets] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState<SearchTargetItem | null>(null);
   const [connectNotes, setConnectNotes] = useState("");
   const [submittingConnect, setSubmittingConnect] = useState(false);
+  const [addDivisionModalOpen, setAddDivisionModalOpen] = useState(false);
 
   const [managers, setManagers] = useState<ProfileManagerItem[]>([]);
   const [loadingManagers, setLoadingManagers] = useState(false);
@@ -260,9 +277,14 @@ export function EcosystemHubClient() {
       try {
         const params = new URLSearchParams({
           type: selectedOption.counterpartyEntityType,
+          source_type: activeProfile.entityType,
+          relation_type: selectedOption.relationType,
           exclude: activeProfile.id,
           q: targetQuery.trim(),
         });
+        if (selectedOption.gameMatchRequired) {
+          params.set("strict_game", "1");
+        }
         if (activeProfile.mainGameId) {
           params.set("preferred_game_id", activeProfile.mainGameId);
         }
@@ -273,10 +295,16 @@ export function EcosystemHubClient() {
         const json = await res.json();
         if (!cancelled) {
           setTargetResults(Array.isArray(json.targets) ? json.targets : []);
+          setOtherGameMatches(
+            json?.otherGameMatches && typeof json.otherGameMatches.count === "number"
+              ? json.otherGameMatches
+              : null
+          );
         }
       } catch (err: any) {
         if (!cancelled && err?.name !== "AbortError") {
           setTargetResults([]);
+          setOtherGameMatches(null);
         }
       } finally {
         if (!cancelled) {
@@ -481,6 +509,31 @@ export function EcosystemHubClient() {
 
   const currentList = listByTab[activeTab];
 
+  const activeClubTeamSource =
+    activeProfile.entityType === "team"
+      ? activeProfile
+      : managedProfiles.find((m) => m.entityType === "team") || null;
+
+  const activeClubGroupId = activeClubTeamSource
+    ? activeClubTeamSource.teamGroupId || activeClubTeamSource.id
+    : null;
+
+  const activeClubDivisions = activeClubTeamSource
+    ? managedProfiles
+        .filter(
+          (m) =>
+            m.entityType === "team" &&
+            (m.teamGroupId || m.id) === activeClubGroupId
+        )
+        .map((d) => ({
+          id: d.id,
+          mainGameId: d.mainGameId,
+          mainGameName: d.mainGameName,
+          mainGameShort: d.mainGameShort,
+          slug: d.slug,
+        }))
+    : [];
+
   return (
     <div className="w-full flex flex-col">
       {/* ================================================================= */}
@@ -566,18 +619,33 @@ export function EcosystemHubClient() {
                   Profil yang Anda Kelola ({managedProfiles.length})
                 </h2>
               </div>
-              <Link
-                href="/onboarding?mode=org"
-                className="text-xs font-bold text-[#D8A93A] hover:text-white inline-flex items-center gap-1 transition-colors"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Daftarkan Organisasi (Tim / Komunitas / Venue / Kampus / Sekolah / EO)</span>
-              </Link>
+              <div className="flex flex-wrap items-center gap-3">
+                {activeClubTeamSource && (
+                  <button
+                    type="button"
+                    onClick={() => setAddDivisionModalOpen(true)}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#1C1F29] hover:bg-[#252936] border border-[#D8A93A]/45 text-xs font-bold text-[#D8A93A] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>+ Tambah Divisi Game</span>
+                  </button>
+                )}
+                <Link
+                  href="/onboarding?mode=org"
+                  className="text-xs font-bold text-[#D8A93A] hover:text-white inline-flex items-center gap-1 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Daftarkan Organisasi (Tim / Komunitas / Venue / Kampus / Sekolah / EO)</span>
+                </Link>
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-2.5">
               {managedProfiles.map((mp) => {
                 const isSelected = mp.id === activeProfile.id;
+                const gameBadge =
+                  mp.mainGameShort ||
+                  (mp.entityType === "team" ? mp.divisionLabel || mp.mainGameName : null);
                 return (
                   <button
                     key={mp.id}
@@ -610,12 +678,26 @@ export function EcosystemHubClient() {
                         <span className="text-xs font-bold truncate max-w-[160px]">
                           {mp.displayName}
                         </span>
+                        {gameBadge && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded font-mono text-[9.5px] font-bold uppercase shrink-0 ${
+                              mp.entityType === "team"
+                                ? "bg-[#D91147]/20 border border-[#D91147]/50 text-[#FF8CA8]"
+                                : "bg-white/10 border border-white/15 text-[#F7F6F2]"
+                            }`}
+                          >
+                            {gameBadge}
+                          </span>
+                        )}
                         {mp.verificationStatus === "verified" && (
                           <ShieldCheck className="w-3.5 h-3.5 text-[#D8A93A] shrink-0" />
                         )}
                       </div>
                       <div className="text-[11px] font-mono text-[#A8ABB6]">
                         {ENTITY_LABELS[mp.entityType] || mp.entityType}
+                        {mp.entityType === "team" && mp.mainGameName
+                          ? ` / ${mp.mainGameName}`
+                          : ""}
                         {mp.managerRole === "manager" ? " / Co-Manager" : " / Pemilik"}
                       </div>
                     </div>
@@ -1048,10 +1130,15 @@ export function EcosystemHubClient() {
               >
                 Hubungkan Entitas Baru
               </h3>
-              <p className="text-xs text-[#A8ABB6] mb-5">
-                Mengirim atas nama{" "}
-                <strong className="text-[#F7F6F2]">{activeProfile.displayName}</strong> (
-                {ENTITY_LABELS[activeProfile.entityType] || activeProfile.entityType}).
+              <p className="text-xs text-[#A8ABB6] mb-5 flex flex-wrap items-center gap-1.5">
+                <span>Mengirim atas nama</span>
+                <strong className="text-[#F7F6F2]">{activeProfile.displayName}</strong>
+                <span>({ENTITY_LABELS[activeProfile.entityType] || activeProfile.entityType})</span>
+                {(activeProfile.mainGameShort || activeProfile.mainGameName) && (
+                  <span className="px-1.5 py-0.5 rounded bg-[#D91147]/20 border border-[#D91147]/50 font-mono text-[10px] font-bold text-[#FF8CA8] uppercase">
+                    {activeProfile.mainGameShort || activeProfile.mainGameName}
+                  </span>
+                )}
               </p>
 
               <form onSubmit={handleSubmitConnect} className="flex flex-col gap-4">
@@ -1090,12 +1177,19 @@ export function EcosystemHubClient() {
 
                 {selectedOption && (
                   <div>
-                    <label
-                      htmlFor="ecosystem-target-search"
-                      className="block text-xs font-bold text-[#F7F6F2] mb-1.5"
-                    >
-                      2. Cari {ENTITY_LABELS[selectedOption.counterpartyEntityType]} Tujuan
-                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <label
+                        htmlFor="ecosystem-target-search"
+                        className="block text-xs font-bold text-[#F7F6F2]"
+                      >
+                        2. Cari {ENTITY_LABELS[selectedOption.counterpartyEntityType]} Tujuan
+                      </label>
+                      {selectedOption.gameMatchRequired && (
+                        <span className="px-2 py-0.5 rounded bg-[#D8A93A]/15 border border-[#D8A93A]/45 font-mono text-[10px] font-bold text-[#D8A93A]">
+                          Wajib Satu Cabang: {activeProfile.mainGameName || activeProfile.mainGameShort || "Belum Diatur"}
+                        </span>
+                      )}
+                    </div>
                     <div className="relative">
                       <Search className="w-4 h-4 text-[#A8ABB6] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                       <input
@@ -1115,10 +1209,14 @@ export function EcosystemHubClient() {
                           <span>Mencari profil yang cocok...</span>
                         </div>
                       ) : targetResults.length === 0 ? (
-                        <div className="p-4 text-center text-xs text-[#A8ABB6]">
-                          {targetQuery.trim()
-                            ? `Belum ada ${ENTITY_LABELS[selectedOption.counterpartyEntityType]} yang cocok dengan kata kunci tersebut.`
-                            : `Belum ada ${ENTITY_LABELS[selectedOption.counterpartyEntityType]} terdaftar yang tersedia saat ini.`}
+                        <div className="p-4 text-center text-xs text-[#A8ABB6] flex flex-col gap-2">
+                          <span>
+                            {selectedOption.gameMatchRequired && !activeProfile.mainGameId
+                              ? "Atur cabang game utama pada menu Edit Profil terlebih dahulu sebelum terhubung ke roster tim."
+                              : targetQuery.trim()
+                              ? `Belum ada ${ENTITY_LABELS[selectedOption.counterpartyEntityType]} pada cabang ${activeProfile.mainGameName || "yang sama"} yang cocok dengan kata kunci tersebut.`
+                              : `Belum ada ${ENTITY_LABELS[selectedOption.counterpartyEntityType]} terdaftar yang cocok saat ini.`}
+                          </span>
                         </div>
                       ) : (
                         targetResults.map((t) => {
@@ -1206,6 +1304,50 @@ export function EcosystemHubClient() {
                         })
                       )}
                     </div>
+
+                    {selectedOption.gameMatchRequired &&
+                      otherGameMatches &&
+                      otherGameMatches.count > 0 &&
+                      otherGameMatches.samples[0] && (
+                        <div className="mt-2.5 p-3 rounded-lg bg-[#1D1910] border border-[#D8A93A]/40 text-xs text-[#F7F6F2] flex items-start gap-2.5">
+                          <Info className="w-4 h-4 text-[#D8A93A] shrink-0 mt-0.5" />
+                          <div className="leading-relaxed">
+                            {selectedOption.counterpartyEntityType === "team" ? (
+                              <>
+                                Ditemukan tim{" "}
+                                <strong className="text-[#D8A93A]">
+                                  &apos;{otherGameMatches.samples[0].displayName}&apos;
+                                </strong>{" "}
+                                di divisi{" "}
+                                <strong>{otherGameMatches.samples[0].mainGameName}</strong>
+                                {otherGameMatches.count > 1
+                                  ? ` (+${otherGameMatches.count - 1} divisi tim cabang lain)`
+                                  : ""}
+                                , namun cabang game profil Anda adalah{" "}
+                                <strong>{activeProfile.mainGameName || "lain"}</strong>. Koneksi
+                                roster wajib satu cabang game. Pemilik tim dapat membuka divisi{" "}
+                                {activeProfile.mainGameName || "cabang Anda"} melalui menu{" "}
+                                <strong>Tambah Divisi Game</strong>.
+                              </>
+                            ) : (
+                              <>
+                                Ditemukan {ENTITY_LABELS[selectedOption.counterpartyEntityType]}{" "}
+                                <strong className="text-[#D8A93A]">
+                                  &apos;{otherGameMatches.samples[0].displayName}&apos;
+                                </strong>{" "}
+                                di cabang{" "}
+                                <strong>{otherGameMatches.samples[0].mainGameName}</strong>
+                                {otherGameMatches.count > 1
+                                  ? ` (+${otherGameMatches.count - 1} profil cabang lain)`
+                                  : ""}
+                                , namun divisi tim ini adalah{" "}
+                                <strong>{activeProfile.mainGameName || "lain"}</strong>. Koneksi
+                                roster wajib satu cabang game.
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      )}
                   </div>
                 )}
 
@@ -1257,6 +1399,22 @@ export function EcosystemHubClient() {
             </div>
           </div>
         </div>
+      )}
+      {activeClubTeamSource && (
+        <AddTeamDivisionModal
+          isOpen={addDivisionModalOpen}
+          onClose={() => setAddDivisionModalOpen(false)}
+          sourceTeamProfileId={activeClubTeamSource.id}
+          teamDisplayName={activeClubTeamSource.displayName}
+          existingDivisions={activeClubDivisions}
+          onCreated={(created) => {
+            setToast({
+              type: "success",
+              text: `Divisi ${created.mainGameName} (${created.esportId}) berhasil diterbitkan dengan kartu dan rating independen.`,
+            });
+            loadEcosystem(created.id);
+          }}
+        />
       )}
     </div>
   );

@@ -1,6 +1,7 @@
 import sharp from "sharp";
 import { createClient, createAdminClient, createPublicServerClient } from "@/lib/supabase/server";
 import { validateImageMagicBytes, type AllowedImageFormat } from "@/lib/security/magic-bytes";
+import { isValidUuid } from "@/lib/security/hardening";
 import {
   RequestMediaUploadSignatureSchema,
   type RequestMediaUploadSignatureInput,
@@ -236,8 +237,17 @@ export async function createUploadSignature(
   accountId: string,
   client?: any
 ): Promise<MediaUploadSignatureResponse> {
-  // 1. Validasi Input melalui Zod Kontrak V1
+  // 1. Validasi Input melalui Zod Kontrak V1 & segmen path aman
   const validated = RequestMediaUploadSignatureSchema.parse(input);
+  if (
+    !isValidUuid(validated.targetProfileId) ||
+    !accountId ||
+    accountId.includes("..") ||
+    accountId.includes("/") ||
+    accountId.includes("\\")
+  ) {
+    throw new Error("Identitas profil atau akun tidak valid untuk penyimpanan media.");
+  }
 
   // 2. Validasi Kuota Profil
   const quotaCheck = await checkProfileStorageQuota(validated.targetProfileId, validated.fileSize, client);
@@ -331,6 +341,20 @@ export async function processAndUploadMedia(
   client?: any
 ): Promise<ProcessMediaUploadResult> {
   const { fileBuffer, purpose, profileId, accountId, oldPublicUrl, caption, sortOrder } = params;
+
+  // 0. Validasi segmen path anti-traversal
+  if (
+    (profileId !== "draft" && !isValidUuid(profileId)) ||
+    !accountId ||
+    accountId.includes("..") ||
+    accountId.includes("/") ||
+    accountId.includes("\\")
+  ) {
+    return {
+      success: false,
+      error: "Identitas profil atau akun tidak valid.",
+    };
+  }
 
   // 1. Validasi Batas Ukuran Awal
   if (fileBuffer.length > MAX_FILE_SIZE_BYTES) {
@@ -441,7 +465,10 @@ export async function processAndUploadMedia(
 
   // 7. Hapus Berkas Lama Jika Penggantian (Avatar / Cover) & Publikasikan MediaReplaced
   if (oldPublicUrl && (purpose === "avatar" || purpose === "cover")) {
-    await deleteOldMediaFile(usedBucket, oldPublicUrl, supabase);
+    await deleteOldMediaFile(usedBucket, oldPublicUrl, supabase, {
+      profileId: profileId !== "draft" ? profileId : undefined,
+      accountId,
+    });
 
     // Kirim Peristiwa Domain MediaReplaced via Outbox
     try {
@@ -493,13 +520,22 @@ export async function processAndUploadMedia(
 // 6. PENGHAPUSAN BERKAS LAMA & PEMBERSIH YATIM (ORPHAN CLEANER)
 // ==============================================================================
 
+export interface MediaDeleteScope {
+  profileId?: string;
+  accountId?: string;
+  allowSystemPurge?: boolean;
+}
+
 /**
  * Menghapus berkas fisik lama dari bucket Supabase Storage saat diganti.
+ * Wajib memverifikasi object path berada tepat di dalam prefix profileId/ atau accountId/
+ * untuk mencegah penghapusan lintas pengguna/profil.
  */
 export async function deleteOldMediaFile(
   bucket: string,
   fileUrlOrPath: string,
-  client?: any
+  client?: any,
+  scope?: MediaDeleteScope
 ): Promise<boolean> {
   if (!fileUrlOrPath) return false;
 
@@ -507,10 +543,57 @@ export async function deleteOldMediaFile(
     const supabase = client || (await createClient());
 
     // Ekstrak path relatif dalam bucket
-    let relativePath = fileUrlOrPath;
-    if (fileUrlOrPath.includes(`/${bucket}/`)) {
-      const parts = fileUrlOrPath.split(`/${bucket}/`);
-      relativePath = parts[1] ? decodeURIComponent(parts[1].split("?")[0]) : fileUrlOrPath;
+    let relativePath = fileUrlOrPath.trim();
+    if (relativePath.includes(`/${bucket}/`)) {
+      const parts = relativePath.split(`/${bucket}/`);
+      relativePath = parts[1] ? decodeURIComponent(parts[1].split("?")[0]) : "";
+    } else if (/^https?:\/\//i.test(relativePath)) {
+      // URL menunjuk ke bucket atau host berbeda -> tolak
+      return false;
+    }
+
+    relativePath = relativePath.replace(/^\/+/, "");
+    if (
+      !relativePath ||
+      relativePath.includes("..") ||
+      relativePath.includes("\\") ||
+      /[\u0000-\u001F\u007F]/.test(relativePath)
+    ) {
+      logger.warn("Menolak penghapusan path media tidak aman", { bucket, path: relativePath });
+      return false;
+    }
+
+    if (!scope?.allowSystemPurge) {
+      const allowedPrefixes: string[] = [];
+      const cleanAccount =
+        scope?.accountId && !scope.accountId.includes("..") && !scope.accountId.includes("/")
+          ? scope.accountId.trim()
+          : "";
+      const cleanProfile =
+        scope?.profileId && scope.profileId !== "draft" && isValidUuid(scope.profileId)
+          ? scope.profileId.trim()
+          : "";
+
+      if (cleanAccount && cleanProfile) {
+        allowedPrefixes.push(`${cleanAccount}/${cleanProfile}/`);
+      }
+      if (cleanProfile) {
+        allowedPrefixes.push(`${cleanProfile}/`);
+      }
+      if (cleanAccount) {
+        allowedPrefixes.push(`${cleanAccount}/`);
+      }
+
+      if (
+        allowedPrefixes.length === 0 ||
+        !allowedPrefixes.some((prefix) => relativePath.startsWith(prefix))
+      ) {
+        logger.warn("Menolak penghapusan berkas di luar cakupan prefix profil/akun", {
+          bucket,
+          path: relativePath,
+        });
+        return false;
+      }
     }
 
     const { error } = await supabase.storage.from(bucket).remove([relativePath]);
@@ -705,7 +788,9 @@ export async function purgeExpiredEvidence(
         for (const item of req.evidence_files) {
           const path = typeof item === "string" ? item : item?.path;
           if (path && !path.startsWith("purged:")) {
-            const success = await deleteOldMediaFile("evidence", path, supabase);
+            const success = await deleteOldMediaFile("evidence", path, supabase, {
+              allowSystemPurge: true,
+            });
             if (success) {
               purgedFiles++;
               freedBytes += (typeof item === "object" ? item?.size : 0) || 120 * 1024;
@@ -761,7 +846,9 @@ export async function handleMediaReplacedEvent(
 
   const { result } = await withIdempotency(idempotencyKey, async () => {
     const bucket = eventPayload.mediaType === "evidence" ? "evidence" : "avatars";
-    const cleaned = await deleteOldMediaFile(bucket, eventPayload.oldFileUrl!, client);
+    const cleaned = await deleteOldMediaFile(bucket, eventPayload.oldFileUrl!, client, {
+      profileId: eventPayload.profileId,
+    });
     logger.info("MediaReplaced event diproses", {
       profileId: eventPayload.profileId,
       oldFileUrl: eventPayload.oldFileUrl,
@@ -810,7 +897,10 @@ export async function handleProfileDeletedEvent(
     if (galleryAssets && galleryAssets.length > 0) {
       for (const asset of galleryAssets) {
         if (asset.path) {
-          await deleteOldMediaFile("gallery", asset.path, supabase);
+          await deleteOldMediaFile("gallery", asset.path, supabase, {
+            profileId: eventPayload.profileId,
+            accountId: eventPayload.accountId,
+          });
           totalDeleted++;
         }
       }

@@ -117,8 +117,11 @@ export function verifyServiceToken(
     const payload: ServiceTokenPayload = JSON.parse(base64UrlDecode(encodedPayload));
     const now = Math.floor(Date.now() / 1000);
 
-    // Periksa masa berlaku (expired)
-    if (payload.exp && payload.exp < now) {
+    // Wajib memiliki klaim masa berlaku (exp) numerik yang valid dan belum kedaluwarsa
+    if (typeof payload.exp !== "number" || !Number.isFinite(payload.exp)) {
+      return { valid: false, error: "Token layanan tidak memiliki klaim masa berlaku (exp) yang valid." };
+    }
+    if (payload.exp <= now) {
       return { valid: false, error: "Token layanan telah kedaluwarsa." };
     }
 
