@@ -57,16 +57,20 @@ export function validateRawImageFile(file: File): { ok: boolean; error?: string 
   const validTypes = [
     "image/jpeg",
     "image/jpg",
+    "image/pjpeg",
     "image/png",
+    "image/x-png",
     "image/webp",
     "image/heic",
     "image/heif",
   ];
 
-  const ext = file.name.slice(((file.name.lastIndexOf(".") - 1) >>> 0) + 1).toLowerCase();
+  const rawName = (file.name || "").trim();
+  const ext = rawName.includes(".") ? rawName.split(".").pop()!.toLowerCase() : "";
   const validExts = ["jpg", "jpeg", "png", "webp", "heic", "heif"];
 
-  const typeMatched = file.type ? validTypes.includes(file.type.toLowerCase()) : false;
+  const normalizedType = (file.type || "").toLowerCase().trim();
+  const typeMatched = normalizedType ? validTypes.includes(normalizedType) : false;
   const extMatched = validExts.includes(ext);
 
   if (!typeMatched && !extMatched) {
@@ -116,29 +120,41 @@ export async function cropAndCompressToWebP(
   quality = 0.78
 ): Promise<{ blob: Blob; dataUrl: string; width: number; height: number }> {
   // Hitung batas dimensi cerdas berdasarkan rasio & kegunaan
+  // Pastikan foto kartu minimal 512px (hingga maxDimension) agar tajam & tidak tampak kecil/buram
   let maxDimension = 640;
+  let minDimension = 640;
+  let targetSoftBytes = 150 * 1024; // ~150 KB untuk foto kartu/logo hemat Supabase Storage
   if (aspectRatio > 1.3) {
-    // Landscape cover / banner (16:9) -> max 1280px
+    // Landscape cover / banner (16:9) -> 960..1280px
     maxDimension = 1280;
+    minDimension = 960;
+    targetSoftBytes = 250 * 1024;
   } else if (Math.abs(aspectRatio - 1) < 0.05) {
-    // Square logo (1:1) -> max 512px
+    // Square logo (1:1) -> tepat 512x512px
     maxDimension = 512;
+    minDimension = 512;
+    targetSoftBytes = 150 * 1024;
   } else {
-    // Portrait avatar (4:5) -> max 640px (sangat tajam untuk kartu 300px namun file cuma ~40-60KB)
+    // Portrait avatar (4:5) -> tepat 512x640px
     maxDimension = 640;
+    minDimension = 640;
+    targetSoftBytes = 150 * 1024;
   }
+
+  const safeSourceW = Math.max(1, cropArea.sourceWidth || img.naturalWidth || maxDimension);
+  const safeSourceH = Math.max(1, cropArea.sourceHeight || img.naturalHeight || maxDimension);
 
   let targetWidth: number;
   let targetHeight: number;
 
   if (aspectRatio >= 1) {
     // Landscape atau Square (mis. 16:9 atau 1:1)
-    targetWidth = Math.min(maxDimension, cropArea.sourceWidth);
-    targetHeight = Math.round(targetWidth / aspectRatio);
+    targetWidth = Math.max(minDimension, Math.min(maxDimension, Math.round(safeSourceW)));
+    targetHeight = Math.max(1, Math.round(targetWidth / aspectRatio));
   } else {
-    // Portrait (mis. 4:5)
-    targetHeight = Math.min(maxDimension, cropArea.sourceHeight);
-    targetWidth = Math.round(targetHeight * aspectRatio);
+    // Portrait (mis. 4:5 -> 512x640px)
+    targetHeight = Math.max(minDimension, Math.min(maxDimension, Math.round(safeSourceH)));
+    targetWidth = Math.max(1, Math.round(targetHeight * aspectRatio));
   }
 
   const canvas = document.createElement("canvas");
@@ -167,15 +183,17 @@ export async function cropAndCompressToWebP(
     targetHeight
   );
 
-  // Konversi ke Blob WebP
+  // Konversi ke Blob WebP (fallback otomatis ke JPEG jika browser tidak mendukung export WebP)
+  let outMime = "image/webp";
+  let activeQuality = quality;
   let blob = await new Promise<Blob | null>((resolve) => {
-    canvas.toBlob(resolve, "image/webp", quality);
+    canvas.toBlob(resolve, "image/webp", activeQuality);
   });
 
-  // Fallback jika browser lawas tidak mendukung export webp
-  if (!blob) {
+  if (!blob || blob.type !== "image/webp") {
+    outMime = "image/jpeg";
     blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, "image/jpeg", quality);
+      canvas.toBlob(resolve, "image/jpeg", activeQuality);
     });
   }
 
@@ -183,18 +201,24 @@ export async function cropAndCompressToWebP(
     throw new Error("Gagal mengonversi gambar ke WebP.");
   }
 
-  // Jika hasil masih > 2 MB, kompresi ulang dengan kualitas 0.70
-  if (blob.size > MAX_OUTPUT_FILE_SIZE_BYTES) {
-    blob = await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(resolve, "image/webp", 0.7);
+  // Kompresi adaptif agar ukuran foto kartu tetap ringkas (<= ~150 KB untuk WebP kartu)
+  const fallbackQualities = [0.7, 0.6, 0.52];
+  for (const nextQ of fallbackQualities) {
+    if (blob.size <= targetSoftBytes) break;
+    const candidate = await new Promise<Blob | null>((resolve) => {
+      canvas.toBlob(resolve, outMime, nextQ);
     });
+    if (candidate && candidate.size < blob.size) {
+      blob = candidate;
+      activeQuality = nextQ;
+    }
   }
 
   if (!blob || blob.size > MAX_OUTPUT_FILE_SIZE_BYTES) {
     throw new Error("Hasil kompresi gambar melebihi batas 2 MB. Harap pilih gambar dengan resolusi lebih wajar.");
   }
 
-  const dataUrl = canvas.toDataURL("image/webp", quality);
+  const dataUrl = canvas.toDataURL(outMime, activeQuality);
 
   return {
     blob,
@@ -214,12 +238,16 @@ export async function compressImageFileForUpload(
   options?: {
     maxWidth?: number;
     maxHeight?: number;
+    minDimension?: number;
+    targetMaxBytes?: number;
     quality?: number;
     maxInputBytes?: number;
   }
 ): Promise<File> {
   const maxWidth = options?.maxWidth ?? 1280;
   const maxHeight = options?.maxHeight ?? 1280;
+  const minDimension = options?.minDimension ?? (maxWidth <= 800 ? 512 : 0);
+  const targetMaxBytes = options?.targetMaxBytes ?? (maxWidth <= 800 ? 150 * 1024 : 450 * 1024);
   const quality = options?.quality ?? 0.82;
   const maxInputBytes = options?.maxInputBytes ?? 12 * 1024 * 1024;
 
@@ -248,7 +276,14 @@ export async function compressImageFileForUpload(
       return file;
     }
 
-    const scale = Math.min(1, maxWidth / natW, maxHeight / natH);
+    const longestNat = Math.max(natW, natH);
+    const maxScale = Math.min(maxWidth / natW, maxHeight / natH);
+    let scale = Math.min(1, maxScale);
+    // Upscale tiny card avatars/logos cleanly to at least minDimension (512px) within maxWidth/maxHeight
+    if (minDimension > 0 && longestNat < minDimension) {
+      scale = Math.min(maxScale, minDimension / longestNat);
+    }
+
     const targetW = Math.max(1, Math.round(natW * scale));
     const targetH = Math.max(1, Math.round(natH * scale));
 
@@ -278,12 +313,16 @@ export async function compressImageFileForUpload(
 
     if (!blob) return file;
 
-    // Re-compress slightly if still > 900 KB
-    if (blob.size > 900 * 1024) {
+    // Adaptive compression to keep card photos <= ~150 KB and covers lean
+    const stepQualities = [0.72, 0.62, 0.52];
+    for (const q of stepQualities) {
+      if (blob.size <= targetMaxBytes) break;
       const smaller = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, outMime, 0.7)
+        canvas.toBlob(resolve, outMime, q)
       );
-      if (smaller) blob = smaller;
+      if (smaller && smaller.size < blob.size) {
+        blob = smaller;
+      }
     }
 
     const baseName = file.name.replace(/\.[^.]+$/, "") || "upload";

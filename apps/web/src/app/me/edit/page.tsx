@@ -10,6 +10,7 @@ import { getManagedProfilesForAccount } from "@/lib/services/managed-profiles";
 import { getUserEcosystem } from "@/lib/services/relations";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { REGIONS_DETAIL } from "@/data/regions";
+import { isValidSpecialCardType, type SpecialCardType } from "@esport-sumbar/domain";
 import {
   ProfileEditStudio,
   type ProfileEditStudioInitialData,
@@ -44,8 +45,14 @@ export default async function EditMyProfilePage({
     (sp.profile ? managed.find((p) => p.id === sp.profile) : null) || managed[0];
 
   const admin = createAdminClient();
-  const [fullRowRes, eco] = await Promise.all([
+  const [fullRowRes, ratingRes, eco] = await Promise.all([
     admin.from("profiles").select("*").eq("id", active.id).maybeSingle(),
+    (admin as any)
+      .from("profile_ratings")
+      .select("ovr, esbr_points, peak_ovr, matches_played, wins, losses, is_provisional, sub_stats_jsonb")
+      .eq("profile_id", active.id)
+      .maybeSingle()
+      .then((res: any) => res, () => ({ data: null })),
     getUserEcosystem(active.id).catch(() => ({
       incomingPending: [],
       outgoingPending: [],
@@ -55,16 +62,20 @@ export default async function EditMyProfilePage({
   ]);
 
   const row = fullRowRes.data as Record<string, any> | null;
+  const ratingRow = ratingRes?.data as Record<string, any> | null;
   const attrs = ((row?.attributes as Record<string, any>) || {});
   const socialJson =
     (row?.social_links_jsonb as Record<string, string>) ||
     (attrs.social_media as Record<string, string>) ||
     {};
 
-  const currentRegionCode =
-    String(attrs.region_code || "") ||
-    REGIONS_DETAIL.find((r) => r.id === (row?.region_id || active.regionId))?.code ||
-    "PDG";
+  const matchedRegion =
+    REGIONS_DETAIL.find((r) => r.code === String(attrs.region_code || "")) ||
+    REGIONS_DETAIL.find((r) => r.id === (row?.region_id || active.regionId)) ||
+    REGIONS_DETAIL[0];
+
+  const currentRegionCode = matchedRegion?.code || "PDG";
+  const currentRegionName = matchedRegion?.name || "Kota Padang";
 
   const currentGameName =
     String(attrs.game_division || attrs.primary_game || "") ||
@@ -77,6 +88,15 @@ export default async function EditMyProfilePage({
       ? approvalStatusRaw
       : "approved";
 
+  const rawSpecialType = row?.special_card_type ?? active.specialCardType ?? null;
+  const specialCardType: SpecialCardType | null = isValidSpecialCardType(rawSpecialType)
+    ? rawSpecialType
+    : null;
+  const specialCardLabel =
+    row?.special_card_label ?? active.specialCardLabel ?? null;
+  const specialCardGrantedAt =
+    row?.special_card_granted_at ?? active.specialCardGrantedAt ?? null;
+
   const initialProfile: ProfileEditStudioInitialData = {
     id: active.id,
     entityType: active.entityType,
@@ -88,9 +108,26 @@ export default async function EditMyProfilePage({
     tagline: String(attrs.tagline || ""),
     roleName: row?.role_name || "",
     regionCode: currentRegionCode,
+    regionName: currentRegionName,
     gameName: currentGameName,
     avatarUrl: row?.avatar_url || row?.avatar_path || active.avatarUrl || "",
     coverUrl: row?.cover_url || row?.cover_path || String(attrs.cover_url || ""),
+    rarityTier: String(row?.rarity_tier || active.rarityTier || "rookie"),
+    specialCardType,
+    specialCardLabel: specialCardLabel ? String(specialCardLabel) : null,
+    specialCardGrantedAt: specialCardGrantedAt ? String(specialCardGrantedAt) : null,
+    rating: ratingRow
+      ? {
+          ovr: Number(ratingRow.ovr) || 58,
+          esbrPoints: Number(ratingRow.esbr_points) || 1200,
+          peakOvr: Number(ratingRow.peak_ovr) || Number(ratingRow.ovr) || 58,
+          matchesPlayed: Number(ratingRow.matches_played) || 0,
+          wins: Number(ratingRow.wins) || 0,
+          losses: Number(ratingRow.losses) || 0,
+          isProvisional: Boolean(ratingRow.is_provisional),
+          subStats: (ratingRow.sub_stats_jsonb as Record<string, number>) || undefined,
+        }
+      : undefined,
     verificationStatus: row?.verification_status || active.verificationStatus,
     approvalStatus,
     approvalNotes: String(row?.approval_notes || ""),

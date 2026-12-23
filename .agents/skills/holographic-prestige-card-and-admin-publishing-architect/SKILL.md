@@ -30,7 +30,10 @@ Deliver collector-grade, unmistakable **5-tier Holographic Prestige Cards** excl
    - Ambient holographic sheen animation strictly honors `prefers-reduced-motion: reduce`.
    - Front & Back faces share identical bespoke outer geometry with a 100% rectangular interior safe frame and unclipped `#FFFFFF` quiet-zone QR code.
 4. **Recipient Notification & Instant Sync:**
-   - Every Admin card grant writes an `audit_logs` entry, inserts an in-app notification in `notifications_queue` pointing directly to `/me/card?profile=<id>`, and triggers cross-app cache revalidation.
+   - Every Admin card grant writes an `audit_logs` entry, inserts an in-app notification in `notifications_queue` pointing directly to `/me/card?profile=<id>`, and triggers cross-app cache revalidation across `/`, `/leaderboard`, `/explore`, `/gallery`, `/regions/[slug]`, and dynamic profile `[slug]` pages.
+5. **100% Cross-Surface Propagation & Uniform Photo Fill (V12 Upgrade):**
+   - `special_card_type`, `special_card_label`, and `special_card_granted_at` MUST be selected and mapped in EVERY public and admin read model (`ratings.ts` / `/leaderboard` podium & standings, `gallery`, `directory/*`, `public-profiles.ts`, `managed-profiles.ts` including Co-Managers, `relations.ts`, `social.ts`, `tournaments.ts`, `/verify/[id]`, `CommandPalette`, `/me/edit`, and Admin `/users` + `/verification`).
+   - Zone 2 portrait bay MUST maintain identical full-bleed `absolute inset-0 object-cover` framing across all 8 entities and across both standard and holographic cards (Special Card prestige ribbons must never compress Zone 2 height).
 
 ## 3. Admin Direct Official Event Creation & Publishing
 - Platform Admin can directly create, classify, upload posters for, and publish tournaments from `/tournaments` in `apps/admin`.

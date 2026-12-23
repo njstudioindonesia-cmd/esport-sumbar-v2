@@ -16,6 +16,7 @@ import {
 import { FLAGS } from "@/lib/config/flags";
 import { logger, createResiliencePolicy } from "@esport-sumbar/lib";
 import { EntityType, RarityTier, VerificationStatus } from "@/lib/supabase/database.types";
+import { isValidSpecialCardType, type SpecialCardType } from "@esport-sumbar/domain";
 
 export const directoryResiliencePolicy = createResiliencePolicy({
   name: "directory-service",
@@ -78,6 +79,11 @@ export async function searchDirectory(
             coverUrl: p.cover_url,
             bio: p.bio,
             rarityTier: p.rarity_tier as RarityTier,
+            specialCardType: isValidSpecialCardType(p.special_card_type)
+              ? (p.special_card_type as SpecialCardType)
+              : null,
+            specialCardLabel: p.special_card_label || null,
+            specialCardGrantedAt: p.special_card_granted_at || null,
             completenessScore: p.completeness_score,
             isDemo: p.is_demo,
             createdAt: p.created_at,
@@ -235,6 +241,11 @@ export async function getDirectoryProfileBySlug(
           coverUrl: p.cover_url,
           bio: p.bio,
           rarityTier: p.rarity_tier as RarityTier,
+          specialCardType: isValidSpecialCardType(p.special_card_type)
+            ? (p.special_card_type as SpecialCardType)
+            : null,
+          specialCardLabel: p.special_card_label || null,
+          specialCardGrantedAt: p.special_card_granted_at || null,
           completenessScore: p.completeness_score,
           isDemo: p.is_demo,
           createdAt: p.created_at,
@@ -319,10 +330,22 @@ export async function reconcileDirectoryReadModel(
   const supabase = client || createAdminClient();
 
   try {
-    // 1. Ambil seluruh profil aktif dari Database
-    const { data: dbProfiles, error } = await supabase
+    // 1. Ambil seluruh profil aktif dari Database (graceful fallback bila special_card_* belum dimigrasi)
+    let { data: dbProfiles, error } = await supabase
       .from("profiles")
-      .select("id, account_id, entity_type, display_name, slug, verification_status, is_published, verification_badge_no, updated_at");
+      .select(
+        "id, account_id, entity_type, display_name, slug, verification_status, is_published, verification_badge_no, special_card_type, special_card_label, special_card_granted_at, updated_at"
+      );
+
+    if (error && error.code === "42703") {
+      const retry = await supabase
+        .from("profiles")
+        .select(
+          "id, account_id, entity_type, display_name, slug, verification_status, is_published, verification_badge_no, updated_at"
+        );
+      dbProfiles = retry.data;
+      error = retry.error;
+    }
 
     if (!error && dbProfiles) {
       const dbIds = new Set(dbProfiles.map((p: any) => p.id));
@@ -330,6 +353,11 @@ export async function reconcileDirectoryReadModel(
       // A. Deteksi Missing & Stale
       for (const p of dbProfiles) {
         const proj = directoryProjections.get(p.id);
+        const nextSpecialType = isValidSpecialCardType(p.special_card_type)
+          ? (p.special_card_type as SpecialCardType)
+          : null;
+        const nextSpecialLabel = p.special_card_label || null;
+        const nextSpecialGrantedAt = p.special_card_granted_at || null;
         if (!proj) {
           missing.push(p.id);
           if (!dryRun) {
@@ -342,8 +370,11 @@ export async function reconcileDirectoryReadModel(
               regionId: "default",
               esportId: p.esport_id,
               verificationStatus: p.verification_status,
-              verifiedBadgeNo: p.verified_badge_no,
+              verifiedBadgeNo: p.verified_badge_no ?? p.verification_badge_no,
               verifiedAt: p.verified_at,
+              specialCardType: nextSpecialType,
+              specialCardLabel: nextSpecialLabel,
+              specialCardGrantedAt: nextSpecialGrantedAt,
             });
           }
         } else {
@@ -351,7 +382,9 @@ export async function reconcileDirectoryReadModel(
           if (
             proj.verificationStatus !== p.verification_status ||
             proj.displayName !== p.display_name ||
-            proj.isPublished !== p.is_published
+            proj.isPublished !== p.is_published ||
+            (proj.specialCardType ?? null) !== nextSpecialType ||
+            (proj.specialCardLabel ?? null) !== nextSpecialLabel
           ) {
             stale.push(p.id);
             if (!dryRun) {
@@ -359,6 +392,9 @@ export async function reconcileDirectoryReadModel(
               proj.displayName = p.display_name;
               proj.isPublished = p.is_published;
               proj.verifiedBadgeNo = p.verification_badge_no;
+              proj.specialCardType = nextSpecialType;
+              proj.specialCardLabel = nextSpecialLabel;
+              proj.specialCardGrantedAt = nextSpecialGrantedAt;
               proj.updatedAt = p.updated_at || new Date().toISOString();
             }
           }

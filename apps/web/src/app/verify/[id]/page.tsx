@@ -12,7 +12,9 @@ import {
   MapPin,
   Gamepad2,
   User,
+  Sparkles,
 } from "lucide-react";
+import { getSpecialCardMeta } from "@esport-sumbar/domain";
 import { getPublicProfileBySlug } from "@/lib/services/public-profiles";
 
 export const instant = false;
@@ -36,6 +38,9 @@ export default async function VerifyPage({ params }: VerifyPageProps) {
   const isVerified = profile?.verificationStatus === "verified";
   // NEVER fabricate a fake badge number when DB has none
   const badgeNo = isVerified ? profile?.verifiedBadgeNo || null : null;
+  const specialMeta = profile?.specialCardType
+    ? getSpecialCardMeta(profile.specialCardType)
+    : null;
 
   return (
     <div className="min-h-screen bg-[#05051A] text-[#F5F7FF] flex flex-col">
@@ -124,6 +129,49 @@ export default async function VerifyPage({ params }: VerifyPageProps) {
                 )}
               </div>
 
+              {specialMeta && (
+                <div
+                  className="p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  style={{
+                    borderColor: `${specialMeta.primaryAccent}70`,
+                    backgroundColor: `${specialMeta.primaryAccent}14`,
+                  }}
+                >
+                  <div className="flex items-start gap-3">
+                    <Sparkles
+                      className="w-5 h-5 shrink-0 mt-0.5"
+                      style={{ color: specialMeta.primaryAccent }}
+                      aria-hidden="true"
+                    />
+                    <div>
+                      <span
+                        className="font-mono text-[11px] font-extrabold uppercase tracking-wider block"
+                        style={{ color: specialMeta.primaryAccent }}
+                      >
+                        Edisi Kartu Khusus Hologram · Kasta #{specialMeta.kastaRank}
+                      </span>
+                      <div className="font-heading text-xl font-black uppercase text-white mt-0.5">
+                        {specialMeta.name}
+                      </div>
+                      <p className="text-xs text-[#C8CEEA] mt-0.5">
+                        {profile.specialCardLabel || specialMeta.defaultSubLabel} (Dianugerahkan
+                        Resmi oleh Admin ESPORT SUMBAR)
+                      </p>
+                    </div>
+                  </div>
+                  <span
+                    className="self-start sm:self-center px-2.5 py-1 rounded-md font-mono text-[10px] font-extrabold uppercase border shrink-0"
+                    style={{
+                      borderColor: `${specialMeta.primaryAccent}85`,
+                      color: specialMeta.primaryAccent,
+                      backgroundColor: "#0B0C10",
+                    }}
+                  >
+                    {specialMeta.shortLabel}
+                  </span>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                 <div className="p-4 rounded-xl bg-[#14143A] border border-[#242456] flex items-center gap-3">
                   <MapPin className="w-4 h-4 text-[#FF4D79] shrink-0" />
@@ -142,11 +190,23 @@ export default async function VerifyPage({ params }: VerifyPageProps) {
                   </div>
                 </div>
                 <div className="p-4 rounded-xl bg-[#14143A] border border-[#242456] flex items-center gap-3">
-                  <User className="w-4 h-4 text-[#C8CEEA] shrink-0" />
+                  {specialMeta ? (
+                    <Sparkles
+                      className="w-4 h-4 shrink-0"
+                      style={{ color: specialMeta.primaryAccent }}
+                    />
+                  ) : (
+                    <User className="w-4 h-4 text-[#C8CEEA] shrink-0" />
+                  )}
                   <div>
-                    <span className="font-mono text-[#8E97B4] block">Tier Kartu</span>
-                    <span className="text-white font-semibold text-sm uppercase">
-                      {profile.rarityTier || "Rookie"}
+                    <span className="font-mono text-[#8E97B4] block">
+                      {specialMeta ? "Edisi Kartu Khusus" : "Tier Kartu"}
+                    </span>
+                    <span
+                      className="font-semibold text-sm uppercase"
+                      style={{ color: specialMeta ? specialMeta.primaryAccent : "#FFFFFF" }}
+                    >
+                      {specialMeta ? specialMeta.name : profile.rarityTier || "Rookie"}
                     </span>
                   </div>
                 </div>

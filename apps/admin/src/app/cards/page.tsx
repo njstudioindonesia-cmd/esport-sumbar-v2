@@ -37,6 +37,19 @@ const LABEL_PRESETS = [
   "CHAMPION EDITION",
 ];
 
+const ENTITY_TYPE_LABELS: Record<string, string> = {
+  player: "Atlet",
+  coach: "Pelatih",
+  team: "Tim",
+  organizer: "EO",
+  community: "Komunitas",
+  venue: "Venue",
+  campus: "Kampus",
+  school: "Sekolah",
+};
+
+const OTHER_ENTITY_TYPES = new Set(["organizer", "community", "venue", "campus", "school"]);
+
 export default function AdminSpecialCardsVaultPage() {
   const [items, setItems] = useState<SpecialCardCandidateItem[]>([]);
   const [migrationRequired, setMigrationRequired] = useState(false);
@@ -44,8 +57,8 @@ export default function AdminSpecialCardsVaultPage() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Filters
-  const [tab, setTab] = useState<"player" | "coach" | "team" | "granted">("player");
+  // Filters (prioritize player/coach/team while allowing all 8 entity types)
+  const [tab, setTab] = useState<"player" | "coach" | "team" | "other" | "all" | "granted">("player");
   const [search, setSearch] = useState("");
 
   // Studio selection
@@ -96,7 +109,9 @@ export default function AdminSpecialCardsVaultPage() {
     return items.filter((item) => {
       if (tab === "granted") {
         if (!item.specialCardType) return false;
-      } else if (item.entityType !== tab) {
+      } else if (tab === "other") {
+        if (!OTHER_ENTITY_TYPES.has(item.entityType)) return false;
+      } else if (tab !== "all" && item.entityType !== tab) {
         return false;
       }
 
@@ -105,7 +120,8 @@ export default function AdminSpecialCardsVaultPage() {
         item.displayName.toLowerCase().includes(q) ||
         (item.ign || "").toLowerCase().includes(q) ||
         item.esportId.toLowerCase().includes(q) ||
-        item.regionName.toLowerCase().includes(q)
+        item.regionName.toLowerCase().includes(q) ||
+        item.entityType.toLowerCase().includes(q)
       );
     });
   }, [items, tab, search]);
@@ -294,6 +310,7 @@ export default function AdminSpecialCardsVaultPage() {
 
                   <SpecialHoloCardPreview
                     cardType={card.type}
+                    entityType={selectedProfile?.entityType || "player"}
                     displayName={selectedProfile?.displayName || card.name}
                     ign={selectedProfile?.ign || card.shortLabel}
                     ovr={selectedProfile?.ovr ?? 58}
@@ -333,6 +350,8 @@ export default function AdminSpecialCardsVaultPage() {
                   { id: "player" as const, label: "Atlet / Player" },
                   { id: "coach" as const, label: "Pelatih" },
                   { id: "team" as const, label: "Tim" },
+                  { id: "other" as const, label: "EO / Komunitas / Venue / Pendidikan" },
+                  { id: "all" as const, label: `Semua (${items.length})` },
                   { id: "granted" as const, label: `Pemegang Kartu (${grantedCount})` },
                 ].map((t) => (
                   <button
@@ -413,7 +432,8 @@ export default function AdminSpecialCardsVaultPage() {
                             )}
                           </div>
                           <div className="text-[11px] font-mono text-[#8B8F9C] truncate">
-                            {p.displayName} • {p.gameShort} • {p.regionName}
+                            {ENTITY_TYPE_LABELS[p.entityType] || p.entityType} • {p.displayName} •{" "}
+                            {p.gameShort} • {p.regionName}
                           </div>
                         </div>
                       </div>
@@ -482,6 +502,7 @@ export default function AdminSpecialCardsVaultPage() {
                 <div className="py-4 rounded-2xl bg-[#0B0C10] border border-white/[0.07] flex flex-col items-center justify-center gap-3">
                   <SpecialHoloCardPreview
                     cardType={chosenCardType}
+                    entityType={selectedProfile.entityType}
                     displayName={selectedProfile.displayName}
                     ign={selectedProfile.ign}
                     ovr={selectedProfile.ovr}

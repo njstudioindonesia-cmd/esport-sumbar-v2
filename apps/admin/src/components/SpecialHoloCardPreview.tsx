@@ -173,6 +173,7 @@ const PREVIEW_SPECS: Record<SpecialCardType, SpecialCardVisualSpec> = {
 
 export interface SpecialHoloCardPreviewProps {
   cardType: SpecialCardType;
+  entityType?: string;
   displayName: string;
   ign?: string | null;
   ovr: number;
@@ -188,6 +189,7 @@ export interface SpecialHoloCardPreviewProps {
 
 export function SpecialHoloCardPreview({
   cardType,
+  entityType = "player",
   displayName,
   ign,
   ovr,
@@ -208,6 +210,7 @@ export function SpecialHoloCardPreview({
   const heading = (ign || displayName || "PLAYER").toUpperCase();
   const ribbonText = (customLabel?.trim() || meta?.defaultSubLabel || spec.name).toUpperCase();
   const isMini = size === "mini";
+  const isPortraitEntity = entityType === "player" || entityType === "coach";
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -413,38 +416,42 @@ export function SpecialHoloCardPreview({
             </span>
           </div>
 
-          {/* Portrait + OVR Rail */}
+          {/* Portrait + OVR Rail (Locked 44% Stage Matching EsportCard 1-to-1) */}
           <div
-            className={`relative z-10 flex-1 flex items-stretch min-h-0 overflow-hidden ${
+            className={`relative z-10 h-[44%] shrink-0 flex items-stretch min-h-0 overflow-hidden ${
               isMini ? "pl-4 pr-2" : "pl-7 pr-3.5"
             }`}
             style={{ borderBottom: `1px solid ${spec.dividerColor}` }}
           >
-            <div className="flex-1 flex items-center justify-center overflow-hidden pr-1">
-              {avatarUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={avatarUrl}
-                  alt={heading}
-                  className="w-full h-full object-cover object-top"
-                  style={{
-                    WebkitMaskImage: "linear-gradient(to bottom, #000 72%, transparent 100%)",
-                    maskImage: "linear-gradient(to bottom, #000 72%, transparent 100%)",
-                  }}
-                />
-              ) : (
-                <div
-                  className={`rounded-full border flex items-center justify-center font-heading font-black text-white/80 ${
-                    isMini ? "w-12 h-12 text-lg" : "w-20 h-20 text-3xl"
-                  }`}
-                  style={{
-                    borderColor: spec.badgeBorder,
-                    background: spec.badgeBg,
-                  }}
-                >
-                  {heading.slice(0, 2)}
-                </div>
-              )}
+            <div className="flex-1 min-w-0 h-full py-1.5 pr-1.5 flex">
+              <div className="relative flex-1 min-w-0 h-full overflow-hidden rounded-[6px] bg-black/25 flex items-center justify-center">
+                {avatarUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={avatarUrl}
+                    alt={heading}
+                    className={`absolute inset-0 w-full h-full object-cover ${
+                      isPortraitEntity ? "object-top" : "object-center"
+                    }`}
+                    style={{
+                      WebkitMaskImage: "linear-gradient(to bottom, #000 74%, rgba(0,0,0,0.08) 100%)",
+                      maskImage: "linear-gradient(to bottom, #000 74%, rgba(0,0,0,0.08) 100%)",
+                    }}
+                  />
+                ) : (
+                  <div
+                    className={`rounded-full border flex items-center justify-center font-heading font-black text-white/80 ${
+                      isMini ? "w-12 h-12 text-lg" : "w-20 h-20 text-3xl"
+                    }`}
+                    style={{
+                      borderColor: spec.badgeBorder,
+                      background: spec.badgeBg,
+                    }}
+                  >
+                    {heading.slice(0, 2)}
+                  </div>
+                )}
+              </div>
             </div>
 
             <div
@@ -486,8 +493,8 @@ export function SpecialHoloCardPreview({
 
           {/* Nameplate + Prestige Label Ribbon */}
           <div
-            className={`relative z-10 text-center shrink-0 ${
-              isMini ? "px-3 py-1.5" : "pl-7 pr-4 py-2"
+            className={`relative z-10 flex-1 min-h-0 flex flex-col items-center justify-center text-center overflow-hidden ${
+              isMini ? "px-3 py-1" : "pl-7 pr-4 py-2"
             }`}
             style={{ borderBottom: `1px solid ${spec.dividerColor}` }}
           >

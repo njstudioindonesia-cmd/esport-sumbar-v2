@@ -23,7 +23,9 @@ import {
   Send,
   Building2,
   RefreshCw,
+  Sparkles,
 } from "lucide-react";
+import { getSpecialCardMeta } from "@esport-sumbar/domain";
 import type { ManagedProfileSummary } from "@/lib/services/managed-profiles";
 import type {
   ActiveRelationItem,
@@ -111,6 +113,8 @@ interface SearchTargetItem {
   avatarUrl: string | null;
   mainGameId: string | null;
   rarityTier: string;
+  specialCardType?: string | null;
+  specialCardLabel?: string | null;
   verificationStatus: string;
 }
 
@@ -684,6 +688,9 @@ export function EcosystemHubClient() {
                   const other = item.otherProfile;
                   const statusInfo = STATUS_LABELS[item.status] || STATUS_LABELS.ended;
                   const isBusy = busyId === item.id;
+                  const specialMeta = other.specialCardType
+                    ? getSpecialCardMeta(other.specialCardType)
+                    : null;
 
                   return (
                     <div
@@ -720,6 +727,20 @@ export function EcosystemHubClient() {
                             </Link>
                             {other.verificationStatus === "verified" && (
                               <ShieldCheck className="w-4 h-4 text-[#D8A93A] shrink-0" />
+                            )}
+                            {specialMeta && (
+                              <span
+                                title={other.specialCardLabel || specialMeta.name}
+                                className="inline-flex items-center gap-1 px-1.5 py-[1.5px] rounded font-mono text-[9.5px] font-extrabold uppercase border shrink-0"
+                                style={{
+                                  borderColor: `${specialMeta.primaryAccent}85`,
+                                  color: specialMeta.primaryAccent,
+                                  backgroundColor: `${specialMeta.primaryAccent}1A`,
+                                }}
+                              >
+                                <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                                <span>{specialMeta.shortLabel}</span>
+                              </span>
                             )}
                             <span
                               className={`px-2 py-0.5 rounded-sm border text-[10px] font-mono font-bold uppercase ${statusInfo.tone}`}
@@ -1058,6 +1079,9 @@ export function EcosystemHubClient() {
                       ) : (
                         targetResults.map((t) => {
                           const isPicked = selectedTarget?.id === t.id;
+                          const targetSpecialMeta = t.specialCardType
+                            ? getSpecialCardMeta(t.specialCardType)
+                            : null;
                           return (
                             <button
                               key={t.id}
@@ -1085,12 +1109,25 @@ export function EcosystemHubClient() {
                                   )}
                                 </div>
                                 <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5">
+                                  <div className="flex flex-wrap items-center gap-1.5">
                                     <span className="text-xs font-bold text-[#F7F6F2] truncate">
                                       {t.displayName}
                                     </span>
                                     {t.verificationStatus === "verified" && (
                                       <ShieldCheck className="w-3.5 h-3.5 text-[#D8A93A] shrink-0" />
+                                    )}
+                                    {targetSpecialMeta && (
+                                      <span
+                                        className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded font-mono text-[9px] font-extrabold uppercase border shrink-0"
+                                        style={{
+                                          borderColor: `${targetSpecialMeta.primaryAccent}85`,
+                                          color: targetSpecialMeta.primaryAccent,
+                                          backgroundColor: `${targetSpecialMeta.primaryAccent}1A`,
+                                        }}
+                                      >
+                                        <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                                        <span>{targetSpecialMeta.shortLabel}</span>
+                                      </span>
                                     )}
                                   </div>
                                   <span className="text-[11px] font-mono text-[#A8ABB6] block truncate">

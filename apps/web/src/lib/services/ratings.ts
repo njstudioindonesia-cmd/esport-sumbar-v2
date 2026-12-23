@@ -12,10 +12,12 @@ import {
   computePlayerOvrFromFourPillars,
   computePodiumBonusPoints,
   createInitialPlayerRatingState,
+  isValidSpecialCardType,
   normalizePlayerSubAttributes,
   resolveCardRarityFromOvr,
   type OptionalPlayerMatchStats,
   type PlayerRatingState,
+  type SpecialCardType,
   type TournamentTier,
 } from "@esport-sumbar/domain";
 
@@ -33,6 +35,9 @@ export interface LeaderboardEntry {
   regionCode: string;
   gameName: string;
   rarityTier: string;
+  specialCardType?: SpecialCardType | null;
+  specialCardLabel?: string | null;
+  specialCardGrantedAt?: string | null;
   verificationStatus: string;
   ovr: number;
   esbrPoints: number;
@@ -1188,12 +1193,16 @@ export async function getLiveRatingLeaderboard(options?: {
   const limit = Math.min(100, options?.limit || 50);
 
   try {
-    const runLeaderboardQuery = async (withApprovalFilter: boolean) => {
+    const runLeaderboardQuery = async (
+      withApprovalFilter: boolean,
+      withSpecialCols: boolean
+    ) => {
+      const cols = withSpecialCols
+        ? "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, rarity_tier, special_card_type, special_card_label, special_card_granted_at, verification_status, attributes"
+        : "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, rarity_tier, verification_status, attributes";
       let profileQuery = supabase
         .from("public_profiles")
-        .select(
-          "id, slug, esport_id, entity_type, display_name, ign, role_name, avatar_url, region_name, region_code, main_game_id, main_game_name, rarity_tier, verification_status, attributes"
-        )
+        .select(cols)
         .eq("entity_type", entityType)
         .eq("is_demo", false)
         .limit(limit * 2);
@@ -1210,13 +1219,21 @@ export async function getLiveRatingLeaderboard(options?: {
       return profileQuery;
     };
 
-    let { data: profiles, error: profErr } = await runLeaderboardQuery(true);
-    if (
-      profErr &&
-      (profErr.code === "42703" || String(profErr.message || "").includes("approval_status"))
-    ) {
-      const retry = await runLeaderboardQuery(false);
-      profiles = retry.data;
+    let { data: profiles, error: profErr } = await runLeaderboardQuery(true, true);
+    if (profErr && profErr.code === "42703") {
+      const errMsg = String(profErr.message || "").toLowerCase();
+      if (errMsg.includes("special_card")) {
+        const retryNoSpecial = await runLeaderboardQuery(true, false);
+        profiles = retryNoSpecial.data;
+        profErr = retryNoSpecial.error;
+      }
+      if (
+        profErr &&
+        (profErr.code === "42703" || String(profErr.message || "").includes("approval_status"))
+      ) {
+        const retryMinimal = await runLeaderboardQuery(false, false);
+        profiles = retryMinimal.data;
+      }
     }
     if (!profiles || profiles.length === 0) return [];
 
@@ -1276,6 +1293,13 @@ export async function getLiveRatingLeaderboard(options?: {
         regionCode: p.region_code || "SB",
         gameName: p.main_game_name || "Esport",
         rarityTier: isZeroMatchPlayer ? "rookie" : p.rarity_tier || "rookie",
+        specialCardType: isValidSpecialCardType(p.special_card_type)
+          ? (p.special_card_type as SpecialCardType)
+          : null,
+        specialCardLabel: p.special_card_label ? String(p.special_card_label) : null,
+        specialCardGrantedAt: p.special_card_granted_at
+          ? String(p.special_card_granted_at)
+          : null,
         verificationStatus: p.verification_status || "unverified",
         ovr,
         esbrPoints,

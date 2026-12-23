@@ -1,5 +1,6 @@
 import { createAdminClient, createPublicServerClient } from "@/lib/supabase/server";
 import type { EntityType } from "@/lib/supabase/database.types";
+import { isValidSpecialCardType, type SpecialCardType } from "@esport-sumbar/domain";
 
 export interface RelationRuleItem {
   id: string;
@@ -40,6 +41,8 @@ export interface NormalizedProfileSnippet {
   mainGameId: string | null;
   regionId: string;
   rarityTier: string;
+  specialCardType?: SpecialCardType | null;
+  specialCardLabel?: string | null;
   verificationStatus: string;
 }
 
@@ -61,6 +64,7 @@ export interface ActiveRelationItem {
 
 export function normalizeProfileSnippet(raw: any): NormalizedProfileSnippet | null {
   if (!raw || typeof raw !== "object") return null;
+  const rawSpecialType = raw.specialCardType ?? raw.special_card_type ?? null;
   return {
     id: raw.id,
     displayName: raw.displayName ?? raw.display_name ?? "Tanpa Nama",
@@ -72,6 +76,10 @@ export function normalizeProfileSnippet(raw: any): NormalizedProfileSnippet | nu
     mainGameId: raw.mainGameId ?? raw.main_game_id ?? null,
     regionId: raw.regionId ?? raw.region_id ?? "reg-pdg",
     rarityTier: raw.rarityTier ?? raw.rarity_tier ?? "rookie",
+    specialCardType: isValidSpecialCardType(rawSpecialType)
+      ? (rawSpecialType as SpecialCardType)
+      : null,
+    specialCardLabel: raw.specialCardLabel ?? raw.special_card_label ?? null,
     verificationStatus: raw.verificationStatus ?? raw.verification_status ?? "unverified",
   };
 }
@@ -274,30 +282,39 @@ export async function getRelationRules(): Promise<RelationRuleItem[]> {
 export async function getPublicProfileRelations(
   profileId: string
 ): Promise<Record<string, ActiveRelationItem[]>> {
-  const supabase = createPublicServerClient();
+  const supabase = createPublicServerClient() as any;
 
-  const [outgoingRes, incomingRes] = await Promise.all([
-    supabase
-      .from("entity_relations")
-      .select(`
-        id, relation_type, game_id, status, started_at, ended_at, created_at, metadata_jsonb,
-        target_profile:profiles!entity_relations_target_profile_id_fkey(
-          id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status
-        )
-      `)
-      .eq("source_profile_id", profileId)
-      .eq("status", "active"),
-    supabase
-      .from("entity_relations")
-      .select(`
-        id, relation_type, game_id, status, started_at, ended_at, created_at, metadata_jsonb,
-        source_profile:profiles!entity_relations_source_profile_id_fkey(
-          id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status
-        )
-      `)
-      .eq("target_profile_id", profileId)
-      .eq("status", "active"),
-  ]);
+  const runPair = async (withSpecialCols: boolean) => {
+    const profileCols = withSpecialCols
+      ? "id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, special_card_type, special_card_label, verification_status"
+      : "id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status";
+    return Promise.all([
+      supabase
+        .from("entity_relations")
+        .select(`
+          id, relation_type, game_id, status, started_at, ended_at, created_at, metadata_jsonb,
+          target_profile:profiles!entity_relations_target_profile_id_fkey(${profileCols})
+        `)
+        .eq("source_profile_id", profileId)
+        .eq("status", "active"),
+      supabase
+        .from("entity_relations")
+        .select(`
+          id, relation_type, game_id, status, started_at, ended_at, created_at, metadata_jsonb,
+          source_profile:profiles!entity_relations_source_profile_id_fkey(${profileCols})
+        `)
+        .eq("target_profile_id", profileId)
+        .eq("status", "active"),
+    ]);
+  };
+
+  let [outgoingRes, incomingRes] = await runPair(true);
+  if (
+    (outgoingRes.error && outgoingRes.error.code === "42703") ||
+    (incomingRes.error && incomingRes.error.code === "42703")
+  ) {
+    [outgoingRes, incomingRes] = await runPair(false);
+  }
 
   const grouped: Record<string, ActiveRelationItem[]> = {};
 
@@ -353,29 +370,38 @@ export async function getBulkActiveRelationsMap(
   if (!profileIds || profileIds.length === 0) return result;
 
   try {
-    const supabase = createPublicServerClient();
-    const [outRes, inRes] = await Promise.all([
-      supabase
-        .from("entity_relations")
-        .select(`
-          id, source_profile_id, target_profile_id, relation_type, game_id, status, started_at, ended_at, created_at,
-          target_profile:profiles!entity_relations_target_profile_id_fkey(
-            id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status
-          )
-        `)
-        .in("source_profile_id", profileIds)
-        .eq("status", "active"),
-      supabase
-        .from("entity_relations")
-        .select(`
-          id, source_profile_id, target_profile_id, relation_type, game_id, status, started_at, ended_at, created_at,
-          source_profile:profiles!entity_relations_source_profile_id_fkey(
-            id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status
-          )
-        `)
-        .in("target_profile_id", profileIds)
-        .eq("status", "active"),
-    ]);
+    const supabase = createPublicServerClient() as any;
+    const runBulk = async (withSpecialCols: boolean) => {
+      const profileCols = withSpecialCols
+        ? "id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, special_card_type, special_card_label, verification_status"
+        : "id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status";
+      return Promise.all([
+        supabase
+          .from("entity_relations")
+          .select(`
+            id, source_profile_id, target_profile_id, relation_type, game_id, status, started_at, ended_at, created_at,
+            target_profile:profiles!entity_relations_target_profile_id_fkey(${profileCols})
+          `)
+          .in("source_profile_id", profileIds)
+          .eq("status", "active"),
+        supabase
+          .from("entity_relations")
+          .select(`
+            id, source_profile_id, target_profile_id, relation_type, game_id, status, started_at, ended_at, created_at,
+            source_profile:profiles!entity_relations_source_profile_id_fkey(${profileCols})
+          `)
+          .in("target_profile_id", profileIds)
+          .eq("status", "active"),
+      ]);
+    };
+
+    let [outRes, inRes] = await runBulk(true);
+    if (
+      (outRes.error && outRes.error.code === "42703") ||
+      (inRes.error && inRes.error.code === "42703")
+    ) {
+      [outRes, inRes] = await runBulk(false);
+    }
 
     (outRes.data || []).forEach((row: any) => {
       const other = normalizeProfileSnippet(row.target_profile);
@@ -423,22 +449,30 @@ export async function getBulkActiveRelationsMap(
  * Mengambil seluruh relasi untuk profil yang dikelola pengguna (mendukung Request & Invite dua arah).
  */
 export async function getUserEcosystem(profileId: string) {
-  const admin = createAdminClient();
+  const admin = createAdminClient() as any;
 
-  const { data: allRelations, error } = await admin
-    .from("entity_relations")
-    .select(`
-      id, relation_type, game_id, status, started_at, ended_at, created_at,
-      source_profile_id, target_profile_id, rejection_reason, metadata_jsonb,
-      source_profile:profiles!entity_relations_source_profile_id_fkey(
-        id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status
-      ),
-      target_profile:profiles!entity_relations_target_profile_id_fkey(
-        id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status
-      )
-    `)
-    .or(`source_profile_id.eq.${profileId},target_profile_id.eq.${profileId}`)
-    .order("created_at", { ascending: false });
+  const runEcoQuery = async (withSpecialCols: boolean) => {
+    const profileCols = withSpecialCols
+      ? "id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, special_card_type, special_card_label, verification_status"
+      : "id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status";
+    return admin
+      .from("entity_relations")
+      .select(`
+        id, relation_type, game_id, status, started_at, ended_at, created_at,
+        source_profile_id, target_profile_id, rejection_reason, metadata_jsonb,
+        source_profile:profiles!entity_relations_source_profile_id_fkey(${profileCols}),
+        target_profile:profiles!entity_relations_target_profile_id_fkey(${profileCols})
+      `)
+      .or(`source_profile_id.eq.${profileId},target_profile_id.eq.${profileId}`)
+      .order("created_at", { ascending: false });
+  };
+
+  let { data: allRelations, error } = await runEcoQuery(true);
+  if (error && error.code === "42703") {
+    const retry = await runEcoQuery(false);
+    allRelations = retry.data;
+    error = retry.error;
+  }
 
   if (error || !allRelations) {
     return {

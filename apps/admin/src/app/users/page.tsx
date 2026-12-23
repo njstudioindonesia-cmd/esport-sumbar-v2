@@ -16,6 +16,7 @@ import {
   Unlock,
   MailCheck,
   ShieldAlert,
+  Sparkles,
 } from "lucide-react";
 import { DataTable, StatusBadge, Button, Input, Select, Dialog } from "@esport-sumbar/ui";
 import {
@@ -27,7 +28,7 @@ import {
   type AdminUserItem,
   type BanDurationPreset,
 } from "@/app/actions/users";
-import { formatIsoToJakartaDisplay } from "@esport-sumbar/domain";
+import { formatIsoToJakartaDisplay, getSpecialCardMeta } from "@esport-sumbar/domain";
 import { invalidateAdminCache } from "@/lib/cache/client-cache";
 
 const USERS_PER_PAGE = 25;
@@ -247,32 +248,55 @@ export default function AdminUsersPage() {
     {
       key: "displayName",
       header: "Nama Pengguna",
-      render: (item: AdminUserItem) => (
-        <div className="flex items-center gap-2.5">
-          {item.avatarUrl ? (
-            /* eslint-disable-next-line @next/next/no-img-element */
-            <img
-              src={item.avatarUrl}
-              alt=""
-              loading="lazy"
-              className="w-8 h-8 rounded-lg object-cover border border-white/10"
-            />
-          ) : (
-            <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center font-bold text-xs text-white">
-              {item.displayName.charAt(0).toUpperCase()}
-            </div>
-          )}
-          <div className="flex flex-col min-w-0">
-            <span className="font-bold text-xs text-white truncate">{item.displayName}</span>
-            <span className="text-[11px] text-white/50 truncate">{item.email}</span>
-            {viewMode === "blocked" && item.bannedReason && (
-              <span className="text-[10px] text-amber-300/90 truncate max-w-[240px] mt-0.5">
-                Alasan: {item.bannedReason}
-              </span>
+      render: (item: AdminUserItem) => {
+        const specialMeta = item.specialCardType
+          ? getSpecialCardMeta(item.specialCardType)
+          : null;
+        return (
+          <div className="flex items-center gap-2.5">
+            {item.avatarUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={item.avatarUrl}
+                alt=""
+                loading="lazy"
+                className="w-8 h-8 rounded-lg object-cover border border-white/10"
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center font-bold text-xs text-white">
+                {item.displayName.charAt(0).toUpperCase()}
+              </div>
             )}
+            <div className="flex flex-col min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="font-bold text-xs text-white truncate">{item.displayName}</span>
+                {specialMeta && (
+                  <span
+                    title={item.specialCardLabel || specialMeta.name}
+                    className="inline-flex items-center gap-0.5 px-1.5 py-[1px] rounded font-mono text-[9px] font-extrabold uppercase border shrink-0"
+                    style={{
+                      borderColor: `${specialMeta.primaryAccent}85`,
+                      color: specialMeta.primaryAccent,
+                      backgroundColor: `${specialMeta.primaryAccent}1A`,
+                    }}
+                  >
+                    <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      #{specialMeta.kastaRank} {specialMeta.shortLabel}
+                    </span>
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] text-white/50 truncate">{item.email}</span>
+              {viewMode === "blocked" && item.bannedReason && (
+                <span className="text-[10px] text-amber-300/90 truncate max-w-[240px] mt-0.5">
+                  Alasan: {item.bannedReason}
+                </span>
+              )}
+            </div>
           </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       key: "branch",

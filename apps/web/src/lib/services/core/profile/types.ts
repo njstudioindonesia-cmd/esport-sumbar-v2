@@ -31,6 +31,9 @@ export interface ProfileRecord {
   verificationStatus: string;
   verifiedBadgeNo: string | null;
   rarityTier: string;
+  specialCardType?: string | null;
+  specialCardLabel?: string | null;
+  specialCardGrantedAt?: string | null;
   completenessScore: number;
   createdAt: string;
   updatedAt: string;

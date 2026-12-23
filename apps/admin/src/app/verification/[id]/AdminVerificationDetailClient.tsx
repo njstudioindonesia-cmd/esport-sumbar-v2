@@ -18,11 +18,25 @@ import {
   MapPin,
   ExternalLink,
   Lock,
+  Sparkles,
+  FileCheck2,
+  Building2,
+  Phone,
+  Mail,
+  Home,
+  Globe,
+  UserCheck,
 } from "lucide-react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import { Footer, QuietSurface, StatusBadge } from "@esport-sumbar/ui";
+import { SpecialHoloCardPreview } from "@/components/SpecialHoloCardPreview";
+import { getSpecialCardMeta, type SpecialCardType } from "@esport-sumbar/domain";
 import { copy } from "@esport-sumbar/lib";
-import { getVerificationDetailAction, transitionVerificationAction } from "@/app/actions/verification";
+import {
+  getVerificationDetailAction,
+  transitionVerificationAction,
+  type AdminProfilePrivateSummary,
+} from "@/app/actions/verification";
 
 interface VerificationDetail {
   id: string;
@@ -34,9 +48,18 @@ interface VerificationDetail {
   type: string;
   game: string;
   region: string;
+  regionCode?: string;
   status: string;
   submittedAtIso: string;
   notes: string;
+  bio?: string | null;
+  avatarUrl?: string | null;
+  specialCardType?: SpecialCardType | null;
+  specialCardLabel?: string | null;
+  approvalStatus?: string | null;
+  termsAcceptedAt?: string | null;
+  termsVersion?: string | null;
+  profilePrivate?: AdminProfilePrivateSummary | null;
   documents: {
     type: string;
     title: string;
@@ -45,6 +68,30 @@ interface VerificationDetail {
     unavailableReason?: string;
   }[];
   attributes: Record<string, any>;
+}
+
+function formatWibDate(iso?: string | null): string {
+  if (!iso) return "Belum tercatat";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Belum tercatat";
+  return `${d.toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })} WIB`;
+}
+
+function getSafePortfolioHref(raw?: string | null): string | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed || /^(javascript|data|vbscript):/i.test(trimmed)) return null;
+  if (/^https:\/\//i.test(trimmed)) return trimmed;
+  if (/^http:\/\//i.test(trimmed)) return `https://${trimmed.slice(7)}`;
+  if (/^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/\S*)?$/.test(trimmed)) return `https://${trimmed}`;
+  return null;
 }
 
 export function AdminVerificationDetailClient({
@@ -178,13 +225,24 @@ export function AdminVerificationDetailClient({
             {/* Profil & Berkas (2 Kolom) */}
             <div className="lg:col-span-2 space-y-6">
               <QuietSurface radius="2xl" elevation="raised" className="p-6">
-                <div className="flex items-start justify-between mb-4">
+                <div className="flex items-start justify-between gap-4 mb-4">
                   <div>
-                    <h1 className="text-xl font-bold text-white mb-1 flex items-center gap-2">
-                      {item.name}
-                      <span className="text-xs font-mono text-pink-400 font-normal">
-                        ({item.ign})
-                      </span>
+                    <h1 className="text-xl font-bold text-white mb-1 flex items-center gap-2 flex-wrap">
+                      <span>{item.name}</span>
+                      {item.ign && item.ign !== "-" && (
+                        <span className="text-xs font-mono text-pink-400 font-normal">
+                          ({item.ign})
+                        </span>
+                      )}
+                      {item.specialCardType && (
+                        <span className="px-2 py-0.5 rounded bg-[#D8A93A]/20 border border-[#D8A93A]/45 text-[#FDE68A] font-mono text-[10px] font-bold uppercase inline-flex items-center gap-1">
+                          <Sparkles className="w-3 h-3" />
+                          <span>
+                            {getSpecialCardMeta(item.specialCardType)?.name ||
+                              item.specialCardType}
+                          </span>
+                        </span>
+                      )}
                     </h1>
                     <p className="text-xs text-slate-400 font-mono">{item.esportId}</p>
                   </div>
@@ -223,8 +281,205 @@ export function AdminVerificationDetailClient({
                       })}
                     </span>
                   </div>
+                  {item.approvalStatus && (
+                    <div>
+                      <span className="text-slate-500 block mb-1">Status Approval Org</span>
+                      <span className="font-mono font-bold uppercase text-amber-300">
+                        {item.approvalStatus}
+                      </span>
+                    </div>
+                  )}
+                  {item.termsAcceptedAt && (
+                    <div>
+                      <span className="text-slate-500 block mb-1">Bukti S&amp;K</span>
+                      <span className="text-emerald-300 font-mono">
+                        {item.termsVersion || "resmi"} · {formatWibDate(item.termsAcceptedAt)}
+                      </span>
+                    </div>
+                  )}
                 </div>
+
+                {item.specialCardType && (
+                  <div className="mt-5 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-center gap-5">
+                    <SpecialHoloCardPreview
+                      cardType={item.specialCardType}
+                      displayName={item.name}
+                      ign={item.ign !== "-" ? item.ign : null}
+                      ovr={72}
+                      roleName={item.type.toUpperCase()}
+                      gameShort={(item.game || "ESP").slice(0, 6).toUpperCase()}
+                      regionCode={item.regionCode || "SB"}
+                      esportId={item.esportId}
+                      avatarUrl={item.avatarUrl || null}
+                      isVerified={item.status === "verified"}
+                      customLabel={item.specialCardLabel || null}
+                      size="mini"
+                    />
+                    <div className="text-xs text-slate-300 space-y-1.5">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-[#D8A93A] font-bold block">
+                        Kartu Khusus Hologram Aktif
+                      </span>
+                      <p className="font-bold text-white text-sm">
+                        {getSpecialCardMeta(item.specialCardType)?.name || item.specialCardType}
+                      </p>
+                      {item.specialCardLabel && (
+                        <p className="text-slate-400">
+                          Label Khusus: <strong className="text-white">{item.specialCardLabel}</strong>
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
               </QuietSurface>
+
+              {/* Atribut Organisasi / EO & Bukti Kredensial */}
+              {(item.type === "organizer" ||
+                item.type === "community" ||
+                item.type === "venue" ||
+                item.type === "campus" ||
+                item.type === "school") && (
+                <QuietSurface radius="2xl" elevation="raised" className="p-6 space-y-4">
+                  <h2 className="text-sm font-semibold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+                    <Building2 className="w-4 h-4 text-[#D8A93A]" />
+                    <span>Kredensial Organisasi / Event Organizer</span>
+                  </h2>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                    {item.attributes?.organization_type && (
+                      <div>
+                        <span className="text-slate-500 block mb-0.5">Status Legalitas / Jenis EO</span>
+                        <span className="text-white font-semibold">
+                          {item.attributes.organization_type}
+                        </span>
+                      </div>
+                    )}
+                    {item.attributes?.founded_year && (
+                      <div>
+                        <span className="text-slate-500 block mb-0.5">Tahun Berdiri</span>
+                        <span className="text-white font-mono font-semibold">
+                          {item.attributes.founded_year}
+                        </span>
+                      </div>
+                    )}
+                    {item.attributes?.coverage_area && (
+                      <div>
+                        <span className="text-slate-500 block mb-0.5">Cakupan Wilayah</span>
+                        <span className="text-white font-semibold">
+                          {item.attributes.coverage_area}
+                        </span>
+                      </div>
+                    )}
+                    {item.attributes?.portfolio_url && (
+                      <div>
+                        <span className="text-slate-500 block mb-0.5">Portofolio / Medsos Resmi</span>
+                        {(() => {
+                          const href = getSafePortfolioHref(item.attributes.portfolio_url);
+                          return href ? (
+                            <a
+                              href={href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-sky-400 hover:text-sky-300 font-mono underline break-all"
+                            >
+                              <Globe className="w-3.5 h-3.5 shrink-0" />
+                              <span>{item.attributes.portfolio_url}</span>
+                              <ExternalLink className="w-3 h-3 shrink-0" />
+                            </a>
+                          ) : (
+                            <span className="font-mono text-white">
+                              {item.attributes.portfolio_url}
+                            </span>
+                          );
+                        })()}
+                      </div>
+                    )}
+                  </div>
+
+                  {item.attributes?.experience_summary && (
+                    <div className="pt-3 border-t border-white/10 text-xs">
+                      <span className="text-slate-400 block mb-1 font-mono uppercase text-[10px]">
+                        Rekam Jejak / Rencana Event
+                      </span>
+                      <p className="text-slate-200 leading-relaxed whitespace-pre-line">
+                        {item.attributes.experience_summary}
+                      </p>
+                    </div>
+                  )}
+
+                  {item.termsAcceptedAt && (
+                    <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-center gap-2">
+                      <FileCheck2 className="w-4 h-4 shrink-0" />
+                      <span>
+                        Persetujuan S&amp;K versi{" "}
+                        <strong className="font-mono">{item.termsVersion || "resmi"}</strong>{" "}
+                        tercatat pada {formatWibDate(item.termsAcceptedAt)}.
+                      </span>
+                    </div>
+                  )}
+                </QuietSurface>
+              )}
+
+              {/* Data Privat Penanggung Jawab (PIC - UU PDP) */}
+              {item.profilePrivate &&
+                (item.profilePrivate.managerName ||
+                  item.profilePrivate.whatsappE164 ||
+                  item.profilePrivate.managerWhatsapp ||
+                  item.profilePrivate.contactEmail ||
+                  item.profilePrivate.addressStreet) && (
+                  <QuietSurface
+                    radius="2xl"
+                    elevation="raised"
+                    className="p-6 border border-[#D8A93A]/30 space-y-4"
+                  >
+                    <h2 className="text-sm font-semibold uppercase tracking-wider text-[#FDE68A] flex items-center gap-2">
+                      <Lock className="w-4 h-4 text-[#D8A93A]" />
+                      <span>Data Privat Penanggung Jawab (Khusus Admin Verifikator)</span>
+                    </h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                      <div className="flex items-start gap-2">
+                        <UserCheck className="w-4 h-4 text-[#D8A93A] shrink-0 mt-0.5" />
+                        <div>
+                          <span className="text-slate-500 block">Nama PIC &amp; Jabatan</span>
+                          <span className="text-white font-semibold">
+                            {item.profilePrivate.managerName || "-"}
+                            {item.profilePrivate.managerRole
+                              ? ` (${item.profilePrivate.managerRole})`
+                              : ""}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <Phone className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                        <div>
+                          <span className="text-slate-500 block">WhatsApp Resmi</span>
+                          <span className="text-emerald-300 font-mono font-bold">
+                            {item.profilePrivate.whatsappE164 ||
+                              item.profilePrivate.managerWhatsapp ||
+                              "-"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <Mail className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                        <div>
+                          <span className="text-slate-500 block">Email Resmi</span>
+                          <span className="text-white font-mono break-all">
+                            {item.profilePrivate.contactEmail || "-"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-start gap-2">
+                        <Home className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                        <div>
+                          <span className="text-slate-500 block">Alamat Sekretariat</span>
+                          <span className="text-slate-200 leading-relaxed">
+                            {item.profilePrivate.addressStreet || "-"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </QuietSurface>
+                )}
 
               {/* Berkas Bukti Digital */}
               <QuietSurface radius="2xl" elevation="raised" className="p-6">
@@ -298,7 +553,7 @@ export function AdminVerificationDetailClient({
                         <button
                           type="button"
                           onClick={() => setDecision("verified")}
-                          className={`p-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                          className={`p-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                             decision === "verified"
                               ? "bg-emerald-500/20 border-emerald-500 text-emerald-300"
                               : "bg-slate-800/50 border-white/5 text-slate-400 hover:border-white/10"
@@ -310,7 +565,7 @@ export function AdminVerificationDetailClient({
                         <button
                           type="button"
                           onClick={() => setDecision("revision_requested")}
-                          className={`p-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                          className={`p-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                             decision === "revision_requested"
                               ? "bg-amber-500/20 border-amber-500 text-amber-300"
                               : "bg-slate-800/50 border-white/5 text-slate-400 hover:border-white/10"
@@ -322,7 +577,7 @@ export function AdminVerificationDetailClient({
                         <button
                           type="button"
                           onClick={() => setDecision("rejected")}
-                          className={`p-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                          className={`p-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                             decision === "rejected"
                               ? "bg-rose-500/20 border-rose-500 text-rose-300"
                               : "bg-slate-800/50 border-white/5 text-slate-400 hover:border-white/10"
@@ -334,7 +589,7 @@ export function AdminVerificationDetailClient({
                         <button
                           type="button"
                           onClick={() => setDecision("suspended")}
-                          className={`p-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all ${
+                          className={`p-2.5 rounded-xl text-xs font-semibold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                             decision === "suspended"
                               ? "bg-purple-500/20 border-purple-500 text-purple-300"
                               : "bg-slate-800/50 border-white/5 text-slate-400 hover:border-white/10"
@@ -390,7 +645,7 @@ export function AdminVerificationDetailClient({
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-lg shadow-pink-600/20"
+                      className="w-full py-2.5 rounded-xl bg-pink-600 hover:bg-pink-500 text-white font-medium text-xs flex items-center justify-center gap-2 transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-lg shadow-pink-600/20"
                     >
                       {isSubmitting ? (
                         <>

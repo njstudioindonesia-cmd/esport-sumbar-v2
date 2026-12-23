@@ -13,7 +13,13 @@ import {
   RotateCcw,
   BookOpen,
   ArrowRight,
+  Sparkles,
 } from "lucide-react";
+import {
+  getSpecialCardMeta,
+  isValidSpecialCardType,
+  type SpecialCardType,
+} from "@esport-sumbar/domain";
 import type { LeaderboardEntry } from "@/lib/services/ratings";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { REGIONS_DETAIL } from "@/data/regions";
@@ -77,40 +83,55 @@ export function LeaderboardClient({
   const top3 = filtered.slice(0, 3);
   const podiumEntries = top3.length >= 3 ? [top3[1], top3[0], top3[2]] : top3;
 
-  const entryToCardProps = (entry: LeaderboardEntry) => ({
-    type: entry.entityType as CardEntityType,
-    rarity: (entry.rarityTier as CardRarity) || "rookie",
-    verification: mapVerificationToCard(entry.verificationStatus),
-    data: {
-      slug: entry.slug,
-      esportId: entry.esportId,
-      displayName: entry.displayName,
-      teamName: entry.entityType === "team" ? entry.displayName : undefined,
-      ign: entry.ign || undefined,
-      role: entry.roleName || undefined,
-      avatarUrl: entry.avatarUrl || undefined,
-      logoUrl:
-        entry.entityType === "team" || entry.entityType === "organizer"
-          ? entry.avatarUrl || undefined
-          : undefined,
-      game: entry.gameName,
-      region: { name: entry.regionName, code: entry.regionCode },
-      team: entry.teamAffiliation,
-      communityAffiliation: entry.communityAffiliation,
-      rating: {
-        ovr: entry.ovr,
-        esbrPoints: entry.esbrPoints,
-        peakOvr: entry.peakOvr,
-        matchesPlayed: entry.matchesPlayed,
-        wins: entry.wins,
-        losses: entry.losses,
-        mvpCount: entry.mvpCount,
-        podiumCount: entry.podiumCount,
-        isProvisional: entry.isProvisional,
-        subStats: entry.subStats,
+  const entryToCardProps = (entry: LeaderboardEntry) => {
+    const validSpecialType = isValidSpecialCardType(entry.specialCardType)
+      ? (entry.specialCardType as SpecialCardType)
+      : null;
+    const specialMeta = validSpecialType ? getSpecialCardMeta(validSpecialType) : null;
+
+    return {
+      type: entry.entityType as CardEntityType,
+      rarity: (entry.rarityTier as CardRarity) || "rookie",
+      verification: mapVerificationToCard(entry.verificationStatus),
+      data: {
+        slug: entry.slug,
+        esportId: entry.esportId,
+        displayName: entry.displayName,
+        teamName: entry.entityType === "team" ? entry.displayName : undefined,
+        ign: entry.ign || undefined,
+        role: entry.roleName || undefined,
+        avatarUrl: entry.avatarUrl || undefined,
+        logoUrl:
+          entry.entityType === "team" || entry.entityType === "organizer"
+            ? entry.avatarUrl || undefined
+            : undefined,
+        game: entry.gameName,
+        region: { name: entry.regionName, code: entry.regionCode },
+        team: entry.teamAffiliation,
+        communityAffiliation: entry.communityAffiliation,
+        rating: {
+          ovr: entry.ovr,
+          esbrPoints: entry.esbrPoints,
+          peakOvr: entry.peakOvr,
+          matchesPlayed: entry.matchesPlayed,
+          wins: entry.wins,
+          losses: entry.losses,
+          mvpCount: entry.mvpCount,
+          podiumCount: entry.podiumCount,
+          isProvisional: entry.isProvisional,
+          subStats: entry.subStats,
+        },
+        specialCard:
+          validSpecialType && specialMeta
+            ? {
+                type: validSpecialType,
+                label: entry.specialCardLabel || specialMeta.defaultSubLabel,
+                grantedAt: entry.specialCardGrantedAt || null,
+              }
+            : undefined,
       },
-    },
-  });
+    };
+  };
 
   const entityTabs = [
     { id: "player" as const, label: "Atlet", count: players.length },
@@ -360,8 +381,10 @@ export function LeaderboardClient({
                     return (
                       <div
                         key={entry.profileId}
-                        className={`w-[248px] sm:w-[276px] flex flex-col items-center gap-4 ${
-                          isFirst ? "md:-translate-y-4" : ""
+                        className={`flex flex-col items-center gap-4 ${
+                          isFirst
+                            ? "w-[292px] max-w-full md:-translate-y-4"
+                            : "w-[248px] max-w-full"
                         }`}
                       >
                         {/* Clean Hairline Podium Rank Header (Zero Nested Box) */}
@@ -448,6 +471,10 @@ export function LeaderboardClient({
                           ? "text-[#FF6B63]"
                           : "text-[#8B8F9C]";
 
+                      const specialMeta = item.specialCardType
+                        ? getSpecialCardMeta(item.specialCardType)
+                        : null;
+
                       return (
                         <tr
                           key={item.profileId}
@@ -474,7 +501,7 @@ export function LeaderboardClient({
                               href={`/${item.entityType}/${item.slug}`}
                               className="group inline-flex flex-col min-w-0"
                             >
-                              <span className="flex items-center gap-1.5">
+                              <span className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-heading text-lg font-extrabold uppercase text-[#F7F6F2] group-hover:text-[#D8A93A] truncate transition-colors">
                                   {item.ign || item.displayName}
                                 </span>
@@ -484,14 +511,31 @@ export function LeaderboardClient({
                                     aria-label="Terverifikasi Emas"
                                   />
                                 )}
+                                {specialMeta && (
+                                  <span
+                                    title={item.specialCardLabel || specialMeta.name}
+                                    className="inline-flex items-center gap-1 px-1.5 py-[1.5px] rounded font-mono text-[9px] font-extrabold uppercase tracking-wider border shrink-0"
+                                    style={{
+                                      borderColor: `${specialMeta.primaryAccent}85`,
+                                      color: specialMeta.primaryAccent,
+                                      backgroundColor: `${specialMeta.primaryAccent}1A`,
+                                    }}
+                                  >
+                                    <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                                    <span>{specialMeta.shortLabel}</span>
+                                  </span>
+                                )}
                                 {item.isProvisional && (
                                   <span className="font-mono text-[10px] font-bold uppercase text-[#A8ABB6]">
-                                    [PRO]
+                                    [PROV]
                                   </span>
                                 )}
                               </span>
                               <span className="text-[11px] font-mono text-[#8B8F9C]">
-                                {item.esportId} / {item.rarityTier.toUpperCase()}
+                                {item.esportId} /{" "}
+                                {specialMeta
+                                  ? specialMeta.name.toUpperCase()
+                                  : item.rarityTier.toUpperCase()}
                               </span>
                             </Link>
                           </td>

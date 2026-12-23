@@ -122,7 +122,7 @@ export async function getManagedProfilesForAccount(
     byId.set(row.id, mapProfileRow(row, "owner"));
   });
 
-  // 2. Profil organisasi yang dikelola melalui tabel profile_managers (graceful fallback bila belum dimigrasi)
+  // 2. Profil organisasi yang dikelola melalui tabel profile_managers (termasuk special_card_* V10 dengan fallback aman)
   try {
     let mgrRes = await (admin as any)
       .from("profile_managers")
@@ -130,11 +130,25 @@ export async function getManagedProfilesForAccount(
         `
         role,
         profile:profiles!profile_managers_profile_id_fkey(
-          id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status, approval_status, approved_at, approval_notes
+          id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, special_card_type, special_card_label, special_card_granted_at, completeness_score, verification_status, approval_status, approved_at, approval_notes
         )
       `
       )
       .eq("account_id", accountId);
+
+    if (mgrRes.error && mgrRes.error.code === "42703") {
+      mgrRes = await (admin as any)
+        .from("profile_managers")
+        .select(
+          `
+          role,
+          profile:profiles!profile_managers_profile_id_fkey(
+            id, account_id, entity_type, display_name, ign, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, completeness_score, verification_status, approval_status, approved_at, approval_notes
+          )
+        `
+        )
+        .eq("account_id", accountId);
+    }
 
     if (
       mgrRes.error &&

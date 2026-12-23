@@ -2,33 +2,12 @@
 
 import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { motion, useReducedMotion } from "framer-motion";
-import { Search, ChevronRight, ArrowRight, MapPin } from "lucide-react";
-import { REGIONS_DETAIL, RegionDetail } from "@/data/regions";
+import { Search, ChevronRight, MapPin, ShieldCheck } from "lucide-react";
+import { REGIONS_DETAIL } from "@/data/regions";
 import { RevealBlock } from "@/components/motion/EditorialMotion";
-
-const REGION_COORDINATES: Record<string, { x: number; y: number }> = {
-  PAS: { x: 320, y: 80 },
-  PSB: { x: 230, y: 120 },
-  AGM: { x: 300, y: 160 },
-  BKT: { x: 345, y: 165 },
-  LPK: { x: 420, y: 150 },
-  PYK: { x: 400, y: 175 },
-  PPJ: { x: 330, y: 205 },
-  TND: { x: 375, y: 215 },
-  PRM: { x: 260, y: 230 },
-  PDP: { x: 285, y: 245 },
-  PDG: { x: 305, y: 295 },
-  SWL: { x: 440, y: 240 },
-  SLK: { x: 380, y: 275 },
-  KSL: { x: 400, y: 310 },
-  SJJ: { x: 470, y: 280 },
-  DHM: { x: 530, y: 350 },
-  SLS: { x: 430, y: 380 },
-  PSS: { x: 350, y: 440 },
-  MTW: { x: 120, y: 360 },
-};
+import { SumbarInteractiveMap } from "@/components/regions/SumbarInteractiveMap";
+import type { RegionMapStat } from "@/lib/services/stats";
 
 const FILTER_TABS = [
   { id: "all" as const, label: "Semua (19)" },
@@ -36,23 +15,31 @@ const FILTER_TABS = [
   { id: "kabupaten" as const, label: "12 Kabupaten" },
 ];
 
-export function DesktopRegionsView() {
-  const router = useRouter();
+interface DesktopRegionsViewProps {
+  initialMapStats?: Record<string, RegionMapStat>;
+}
+
+export function DesktopRegionsView({ initialMapStats }: DesktopRegionsViewProps) {
   const prefersReduced = useReducedMotion();
   const [filterType, setFilterType] = useState<"all" | "kota" | "kabupaten">("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [activeRegion, setActiveRegion] = useState<RegionDetail>(
-    REGIONS_DETAIL.find((r) => r.code === "PDG") || REGIONS_DETAIL[0]
+  const [liveMapStats, setLiveMapStats] = useState<Record<string, RegionMapStat>>(
+    initialMapStats || {}
   );
-  const [liveMapStats, setLiveMapStats] = useState<Record<string, any>>({});
 
   useEffect(() => {
+    if (initialMapStats && Object.keys(initialMapStats).length > 0) {
+      setLiveMapStats(initialMapStats);
+      return;
+    }
+
+    let cancelled = false;
     async function loadStats() {
       try {
         const res = await fetch("/api/stats");
-        if (res.ok) {
+        if (res.ok && !cancelled) {
           const json = await res.json();
-          if (json.mapStats) {
+          if (json?.mapStats) {
             setLiveMapStats(json.mapStats);
           }
         }
@@ -61,7 +48,10 @@ export function DesktopRegionsView() {
       }
     }
     loadStats();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [initialMapStats]);
 
   const filteredRegions = useMemo(() => {
     return REGIONS_DETAIL.filter((region) => {
@@ -74,12 +64,9 @@ export function DesktopRegionsView() {
     });
   }, [filterType, searchQuery]);
 
-  const activeVerifiedCount =
-    liveMapStats[activeRegion.code]?.verified ?? activeRegion.verifiedCount ?? 0;
-
   return (
     <div className="w-full flex flex-col">
-      {/* Band 1: Arena Obsidian Masthead + Interactive Schematic Map Stage */}
+      {/* Band 1: Arena Obsidian Masthead + Authentic 19-Region Interactive Choropleth Map */}
       <section className="bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-10 sm:py-14">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <nav
@@ -94,7 +81,7 @@ export function DesktopRegionsView() {
           </nav>
 
           {/* Header Strip */}
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 border-b border-white/12">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 mb-8 border-b border-white/12">
             <div>
               <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
                 <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
@@ -117,190 +104,15 @@ export function DesktopRegionsView() {
             </div>
           </div>
 
-          {/* 12-Column Editorial Map + Active Region Inspector (Zero Nested Boxes) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 pt-8 items-center">
-            {/* Left 7 Cols: Interactive SVG Schematic Map */}
-            <div className="lg:col-span-7 flex flex-col">
-              <div className="flex items-center justify-between text-[11px] font-mono uppercase tracking-wider text-[#8B8F9C] mb-3">
-                <span>Peta Interaktif Sebaran</span>
-                <span className="text-[#D8A93A]">Klik titik wilayah untuk membuka direktori</span>
-              </div>
-
-              <div className="w-full py-2 border-y border-white/10">
-                <svg
-                  viewBox="0 0 620 500"
-                  className="w-full h-auto max-h-[420px]"
-                  role="img"
-                  aria-label="Peta skematik 19 Kota dan Kabupaten Sumatera Barat"
-                >
-                  {/* Connecting Geographic Corridors */}
-                  <g
-                    stroke="rgba(247,246,242,0.14)"
-                    strokeWidth="1.2"
-                    strokeDasharray="3 4"
-                  >
-                    <line x1="320" y1="80" x2="230" y2="120" />
-                    <line x1="320" y1="80" x2="300" y2="160" />
-                    <line x1="300" y1="160" x2="345" y2="165" />
-                    <line x1="345" y1="165" x2="400" y2="175" />
-                    <line x1="400" y1="175" x2="420" y2="150" />
-                    <line x1="345" y1="165" x2="330" y2="205" />
-                    <line x1="330" y1="205" x2="375" y2="215" />
-                    <line x1="300" y1="160" x2="285" y2="245" />
-                    <line x1="285" y1="245" x2="260" y2="230" />
-                    <line x1="285" y1="245" x2="305" y2="295" />
-                    <line x1="375" y1="215" x2="380" y2="275" />
-                    <line x1="380" y1="275" x2="440" y2="240" />
-                    <line x1="440" y1="240" x2="470" y2="280" />
-                    <line x1="380" y1="275" x2="400" y2="310" />
-                    <line x1="470" y1="280" x2="530" y2="350" />
-                    <line x1="400" y1="310" x2="430" y2="380" />
-                    <line x1="305" y1="295" x2="350" y2="440" />
-                    <line
-                      x1="305"
-                      y1="295"
-                      x2="120"
-                      y2="360"
-                      stroke="#D8A93A"
-                      strokeWidth="1"
-                      strokeDasharray="4 4"
-                      opacity="0.45"
-                    />
-                  </g>
-
-                  {REGIONS_DETAIL.map((region) => {
-                    const coords = REGION_COORDINATES[region.code] || { x: 300, y: 250 };
-                    const isSelected = activeRegion.code === region.code;
-                    const isCity = region.type === "kota";
-
-                    return (
-                      <g
-                        key={region.code}
-                        className="cursor-pointer"
-                        onClick={() => router.push(`/regions/${region.slug}`)}
-                        onMouseEnter={() => setActiveRegion(region)}
-                      >
-                        {(isSelected || region.isPilot) && (
-                          <circle
-                            cx={coords.x}
-                            cy={coords.y}
-                            r={isSelected ? 20 : 14}
-                            fill="none"
-                            stroke={isSelected ? "#D91147" : "#D8A93A"}
-                            strokeWidth={isSelected ? "1.8" : "1"}
-                            opacity={isSelected ? 0.9 : 0.45}
-                          />
-                        )}
-
-                        <circle
-                          cx={coords.x}
-                          cy={coords.y}
-                          r={isCity ? 9 : 7}
-                          fill={
-                            isSelected
-                              ? "#D91147"
-                              : region.isPilot
-                              ? "#D8A93A"
-                              : "#2BB673"
-                          }
-                          stroke="#0B0C10"
-                          strokeWidth="2.5"
-                        />
-
-                        <text
-                          x={coords.x}
-                          y={coords.y - 13}
-                          textAnchor="middle"
-                          className={`font-mono font-bold transition-colors ${
-                            isSelected
-                              ? "fill-[#F7F6F2] text-[11px]"
-                              : "fill-[#A8ABB6] text-[9px]"
-                          }`}
-                        >
-                          {region.code}
-                        </text>
-                      </g>
-                    );
-                  })}
-                </svg>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-6 pt-3 text-[11px] font-mono text-[#A8ABB6]">
-                <span className="inline-flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#2BB673]" />
-                  <span>Wilayah Aktif</span>
-                </span>
-                <span className="inline-flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#D8A93A]" />
-                  <span>Wilayah Pilot</span>
-                </span>
-                <span className="inline-flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#D91147]" />
-                  <span>Sedang Dipilih</span>
-                </span>
-              </div>
-            </div>
-
-            {/* Right 5 Cols: Open Architectural Region Inspector */}
-            <div className="lg:col-span-5 lg:border-l lg:border-white/12 lg:pl-10 flex flex-col gap-6">
-              <div>
-                <div className="flex items-center gap-3 text-xs font-mono uppercase tracking-widest mb-2">
-                  <span className="text-[#D8A93A] font-bold">{activeRegion.code}</span>
-                  <span className="text-[#8B8F9C]">/</span>
-                  <span className="text-[#A8ABB6]">
-                    {activeRegion.type === "kota" ? "Kota Otonom" : "Kabupaten"}
-                  </span>
-                  {activeRegion.isPilot && (
-                    <>
-                      <span className="text-[#8B8F9C]">/</span>
-                      <span className="text-[#FF4D79] font-bold">Pilot</span>
-                    </>
-                  )}
-                </div>
-
-                <h2 className="font-heading text-4xl sm:text-5xl font-black uppercase text-[#F7F6F2] leading-[0.95]">
-                  {activeRegion.name}
-                </h2>
-                <p className="text-sm text-[#A8ABB6] mt-3 leading-relaxed">
-                  Direktori publik atlet, pelatih, tim, event organizer, komunitas, venue, kampus,
-                  dan sekolah yang berdomisili di {activeRegion.name}.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-2 divide-x divide-white/12 border-y border-white/12 py-4">
-                <div className="pr-5">
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#8B8F9C] block">
-                    Terverifikasi
-                  </span>
-                  <span className="font-heading text-4xl font-black text-[#D8A93A] tabular-nums">
-                    {activeVerifiedCount}
-                  </span>
-                </div>
-                <div className="pl-5">
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-[#8B8F9C] block">
-                    Kode ESPORT ID
-                  </span>
-                  <span className="font-mono text-xl font-bold text-[#F7F6F2] mt-1.5 block">
-                    ESB-{activeRegion.code}
-                  </span>
-                </div>
-              </div>
-
-              <div>
-                <Link
-                  href={`/regions/${activeRegion.slug}`}
-                  className="btn-v5-primary text-xs uppercase tracking-wider"
-                >
-                  <span>Buka Direktori {activeRegion.name}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
-              </div>
-            </div>
-          </div>
+          {/* Authentic 19-Region West Sumatra Choropleth Map + 8-Entity Live Inspector */}
+          <SumbarInteractiveMap
+            initialMapStats={liveMapStats}
+            title="PETA PERSEBARAN EKOSISTEM SUMATERA BARAT"
+          />
         </div>
       </section>
 
-      {/* Band 2: Warm Editorial Stone Hairline Index of All 19 Regions */}
+      {/* Band 2: Warm Editorial Stone Hairline Index of All 19 Regions with Live 8-Entity Metrics */}
       <section className="bg-[#F3F0E8] text-[#111216] py-12 sm:py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <RevealBlock>
@@ -351,25 +163,42 @@ export function DesktopRegionsView() {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari nama atau kode wilayah..."
                   aria-label="Cari wilayah"
-                  className="w-full min-h-[42px] bg-transparent border-b border-[#111216]/25 focus:border-[#B80D3B] pl-7 pr-2 text-sm text-[#111216] placeholder:text-[#4E5260]/70 outline-none transition-colors"
+                  className="w-full min-h-[44px] bg-transparent border-b border-[#111216]/25 focus:border-[#B80D3B] pl-7 pr-2 text-sm text-[#111216] placeholder:text-[#4E5260]/70 outline-none transition-colors"
                 />
               </div>
             </div>
 
-            {/* Clean 2-Column Editorial Hairline Directory */}
+            {/* Clean Full-Width Editorial Hairline Table/List for All 19 Regions */}
             {filteredRegions.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 border-t border-[#111216]/14">
+              <div className="border-t border-[#111216]/14 divide-y divide-[#111216]/14">
+                {/* Desktop Column Header */}
+                <div className="hidden lg:grid lg:grid-cols-12 gap-4 py-3 text-[11px] font-mono font-bold uppercase tracking-wider text-[#4E5260]">
+                  <div className="col-span-4">Wilayah</div>
+                  <div className="col-span-1 text-right">Total</div>
+                  <div className="col-span-1 text-right">Atlet</div>
+                  <div className="col-span-1 text-right">Tim</div>
+                  <div className="col-span-2 text-right">Komunitas</div>
+                  <div className="col-span-1 text-right">Venue</div>
+                  <div className="col-span-2 text-right">Terverifikasi</div>
+                </div>
+
                 {filteredRegions.map((region) => {
-                  const verifiedCount =
-                    liveMapStats[region.code]?.verified ?? region.verifiedCount ?? 0;
+                  const stat = liveMapStats[region.code];
+                  const totalEntities = stat?.totalEntities ?? 0;
+                  const players = stat?.players ?? 0;
+                  const teams = stat?.teams ?? 0;
+                  const communities = stat?.communities ?? 0;
+                  const venues = stat?.venues ?? 0;
+                  const verifiedCount = stat?.verified ?? region.verifiedCount ?? 0;
+
                   return (
                     <Link
                       key={region.code}
                       href={`/regions/${region.slug}`}
-                      onMouseEnter={() => setActiveRegion(region)}
-                      className="group py-4 border-b border-[#111216]/14 flex items-center justify-between gap-4 hover:bg-[#111216]/[0.025] px-2 -mx-2 transition-colors"
+                      className="group py-4 px-2 -mx-2 hover:bg-[#111216]/[0.03] transition-colors grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-4 items-center"
                     >
-                      <div className="flex items-baseline gap-4 min-w-0">
+                      {/* Region Name & Code */}
+                      <div className="lg:col-span-4 flex items-baseline gap-3.5 min-w-0">
                         <span className="font-mono text-xs font-bold text-[#8A6208] w-10 shrink-0">
                           {region.code}
                         </span>
@@ -384,11 +213,57 @@ export function DesktopRegionsView() {
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-3 shrink-0">
-                        <span className="text-xs font-mono text-[#4E5260] tabular-nums">
-                          <strong className="text-[#111216]">{verifiedCount}</strong> Terverifikasi
-                        </span>
-                        <ChevronRight className="w-4 h-4 text-[#4E5260] group-hover:text-[#B80D3B] group-hover:translate-x-0.5 transition-all" />
+                      {/* Desktop Numeric Columns */}
+                      <div className="hidden lg:block lg:col-span-1 text-right font-heading text-lg font-black text-[#111216] tabular-nums">
+                        {totalEntities}
+                      </div>
+                      <div className="hidden lg:block lg:col-span-1 text-right font-mono text-xs font-bold text-[#4E5260] tabular-nums">
+                        {players}
+                      </div>
+                      <div className="hidden lg:block lg:col-span-1 text-right font-mono text-xs font-bold text-[#4E5260] tabular-nums">
+                        {teams}
+                      </div>
+                      <div className="hidden lg:block lg:col-span-2 text-right font-mono text-xs font-bold text-[#4E5260] tabular-nums">
+                        {communities}
+                      </div>
+                      <div className="hidden lg:block lg:col-span-1 text-right font-mono text-xs font-bold text-[#4E5260] tabular-nums">
+                        {venues}
+                      </div>
+                      <div className="hidden lg:flex lg:col-span-2 items-center justify-end gap-2 font-mono text-xs font-bold text-[#8A6208] tabular-nums">
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>{verifiedCount}</span>
+                        <ChevronRight
+                          className="w-4 h-4 text-[#4E5260] group-hover:text-[#B80D3B] group-hover:translate-x-0.5 transition-all ml-1"
+                          aria-hidden="true"
+                        />
+                      </div>
+
+                      {/* Mobile Compact Metrics Row */}
+                      <div className="flex lg:hidden flex-wrap items-center justify-between gap-2 pl-[54px] text-xs font-mono text-[#4E5260]">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
+                          <span>
+                            <strong className="text-[#111216]">{totalEntities}</strong> Entitas
+                          </span>
+                          <span>
+                            <strong className="text-[#111216]">{players}</strong> Atlet
+                          </span>
+                          <span>
+                            <strong className="text-[#111216]">{teams}</strong> Tim
+                          </span>
+                          <span>
+                            <strong className="text-[#111216]">{communities}</strong> Komunitas
+                          </span>
+                          <span>
+                            <strong className="text-[#111216]">{venues}</strong> Venue
+                          </span>
+                          <span className="text-[#8A6208] font-bold">
+                            {verifiedCount} Verified
+                          </span>
+                        </div>
+                        <ChevronRight
+                          className="w-4 h-4 text-[#4E5260] group-hover:text-[#B80D3B] shrink-0"
+                          aria-hidden="true"
+                        />
                       </div>
                     </Link>
                   );

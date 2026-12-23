@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { verifyRevalidationSignature, RevalidationPayload } from "@esport-sumbar/domain";
 import { invalidateContentTags, clearContentCache } from "@/lib/services/content/cache";
+import { directoryCache } from "@/lib/services/directory/cache";
 
 export async function POST(request: NextRequest) {
   try {
@@ -39,7 +40,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Eksekusi revalidasi tag & path di Next.js + in-memory content cache
+    // Eksekusi revalidasi tag & path di Next.js + in-memory content & directory cache
     const revalidated: string[] = [];
     for (const tag of payload.tags) {
       if (typeof tag === "string" && tag.trim().length > 0) {
@@ -56,10 +57,18 @@ export async function POST(request: NextRequest) {
           revalidatePath("/leaderboard");
           revalidatePath("/explore");
           revalidatePath("/news");
-        } else if (cleanTag === "profiles" || cleanTag === "directory" || cleanTag === "verification") {
+        } else if (
+          cleanTag === "profiles" ||
+          cleanTag === "cards" ||
+          cleanTag === "leaderboard" ||
+          cleanTag === "directory" ||
+          cleanTag === "verification"
+        ) {
           revalidatePath("/");
-          revalidatePath("/explore");
           revalidatePath("/leaderboard");
+          revalidatePath("/explore");
+          revalidatePath("/gallery");
+          revalidatePath("/regions");
           revalidatePath("/players");
           revalidatePath("/teams");
           revalidatePath("/coaches");
@@ -72,6 +81,16 @@ export async function POST(request: NextRequest) {
           revalidatePath("/me/organizer");
           revalidatePath("/me/organizer/tournaments/new");
           revalidatePath("/me/venue");
+          revalidatePath("/regions/[slug]", "page");
+          revalidatePath("/player/[slug]", "page");
+          revalidatePath("/team/[slug]", "page");
+          revalidatePath("/coach/[slug]", "page");
+          revalidatePath("/organizer/[slug]", "page");
+          revalidatePath("/community/[slug]", "page");
+          revalidatePath("/venue/[slug]", "page");
+          revalidatePath("/campus/[slug]", "page");
+          revalidatePath("/school/[slug]", "page");
+          directoryCache.invalidateAll();
         } else if (cleanTag === "tournaments") {
           revalidatePath("/");
           revalidatePath("/tournaments");

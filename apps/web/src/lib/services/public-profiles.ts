@@ -78,6 +78,8 @@ export interface UnifiedProfileDetail {
       slug: string;
       entityType: EntityType;
       rarityTier: RarityTier;
+      specialCardType?: SpecialCardType | null;
+      specialCardLabel?: string | null;
       verificationStatus: VerificationStatus;
     };
   }[];
@@ -210,6 +212,8 @@ export async function getPublicProfileBySlug(
           slug: item.otherProfile.slug,
           entityType: item.otherProfile.entityType as EntityType,
           rarityTier: (item.otherProfile.rarityTier as RarityTier) || "rookie",
+          specialCardType: item.otherProfile.specialCardType ?? null,
+          specialCardLabel: item.otherProfile.specialCardLabel ?? null,
           verificationStatus: (item.otherProfile.verificationStatus as VerificationStatus) || "unverified",
         },
       }));
@@ -388,6 +392,9 @@ export async function getPublicProfilesList(
           verifiedBadgeNo: p.verifiedBadgeNo,
           verifiedAt: p.verifiedAt,
           rarityTier: p.rarityTier,
+          specialCardType: p.specialCardType ?? null,
+          specialCardLabel: p.specialCardLabel ?? null,
+          specialCardGrantedAt: p.specialCardGrantedAt ?? null,
           completenessScore: p.completenessScore,
           isDemo: p.isDemo,
           createdAt: p.createdAt,
@@ -551,6 +558,8 @@ export async function getPublicProfilesList(
                 slug: item.otherProfile.slug,
                 entityType: item.otherProfile.entityType as EntityType,
                 rarityTier: (item.otherProfile.rarityTier as RarityTier) || "rookie",
+                specialCardType: item.otherProfile.specialCardType ?? null,
+                specialCardLabel: item.otherProfile.specialCardLabel ?? null,
                 verificationStatus: (item.otherProfile.verificationStatus as VerificationStatus) || "unverified",
               },
             })),
@@ -613,20 +622,28 @@ export async function getPublicProfilesByEntity(
 }
 
 /**
- * Mengambil profil publik pengguna berdasarkan accountId
+ * Mengambil profil publik utama pengguna berdasarkan accountId.
+ * Mendukung akun multi-profil (mis. Atlet + Tim/EO) dengan memprioritaskan profil personal (player/coach).
  */
 export async function getPublicProfileByAccountId(
   accountId: string
 ): Promise<UnifiedProfileDetail | null> {
   try {
     const supabase = createPublicServerClient();
-    const { data: p, error } = await supabase
+    const { data: rows, error } = await supabase
       .from("public_profiles")
       .select("*")
       .eq("account_id", accountId)
-      .maybeSingle();
+      .order("created_at", { ascending: true })
+      .limit(5);
 
-    if (error || !p) return null;
+    if (error || !rows || rows.length === 0) return null;
+
+    const p =
+      rows.find((r: any) => r.entity_type === "player" || r.entity_type === "coach") ||
+      rows[0];
+
+    if (!p) return null;
 
     return {
       id: p.id,

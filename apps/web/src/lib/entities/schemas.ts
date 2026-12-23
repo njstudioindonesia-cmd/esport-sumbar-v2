@@ -287,3 +287,79 @@ export const schoolAttributesSchema = z.object({
     })
     .optional(),
 });
+
+// ==============================================================================
+// 10. SKEMA EVENT ORGANIZER (ORGANIZER) - V12 ANTI-FRAUD GOVERNANCE
+// ==============================================================================
+export const ORGANIZER_TYPES = [
+  "Event Organizer Independen",
+  "Komunitas Esport",
+  "UKM / Organisasi Kampus",
+  "Instansi / Pemerintah / Sekolah",
+  "Badan Usaha (CV / PT)",
+] as const;
+
+export const ORGANIZER_COVERAGE_AREAS = [
+  "Lokal Kab/Kota",
+  "Se-Sumatera Barat",
+  "Sumatera / Regional",
+  "Nasional",
+] as const;
+
+export const ORGANIZER_MANAGER_ROLES = [
+  "Founder / Pemilik",
+  "Ketua Panitia",
+  "Project Manager",
+  "Admin Operasional",
+  "Perwakilan Instansi",
+] as const;
+
+export const organizerAttributesSchema = z.object({
+  organization_type: z.enum(ORGANIZER_TYPES, {
+    message: "Pilih status legalitas atau jenis Event Organizer yang valid.",
+  }),
+  founded_year: z
+    .number({ message: "Tahun berdiri wajib berupa angka." })
+    .int("Tahun berdiri wajib berupa bilangan bulat.")
+    .min(1990, { message: "Tahun berdiri minimal 1990." })
+    .max(new Date().getFullYear(), {
+      message: `Tahun berdiri maksimal ${new Date().getFullYear()}.`,
+    }),
+  coverage_area: z.enum(ORGANIZER_COVERAGE_AREAS, {
+    message: "Pilih cakupan wilayah penyelenggaraan event yang valid.",
+  }),
+  focus_game: sanitizedString(2, 60, "Divisi game utama wajib dipilih."),
+  manager_name: sanitizedString(
+    3,
+    120,
+    "Nama lengkap penanggung jawab (PIC) wajib diisi minimal 3 karakter."
+  ),
+  manager_role: sanitizedString(
+    2,
+    80,
+    "Jabatan penanggung jawab (PIC) wajib diisi minimal 2 karakter."
+  ),
+  portfolio_url: sanitizedString(
+    4,
+    255,
+    "Tautan portofolio atau media sosial resmi EO wajib diisi."
+  ).refine(
+    (val) => {
+      const trimmed = val.trim();
+      if (/^@[a-zA-Z0-9._-]{2,60}$/.test(trimmed)) return true;
+      if (/^(https?:\/\/)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/\S*)?$/.test(trimmed)) {
+        return !/^javascript:/i.test(trimmed) && !/^data:/i.test(trimmed);
+      }
+      return false;
+    },
+    {
+      message:
+        "Masukkan tautan URL valid (mis. https://instagram.com/eo_anda) atau akun media sosial (@eo_anda).",
+    }
+  ),
+  experience_summary: sanitizedString(
+    20,
+    600,
+    "Ringkasan rekam jejak atau rencana penyelenggaraan turnamen wajib diisi minimal 20 karakter."
+  ),
+});

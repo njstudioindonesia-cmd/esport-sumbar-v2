@@ -2,8 +2,14 @@
 
 import { createClient, createAdminClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
 import type { EntityType, RarityTier } from "@/lib/supabase/database.types";
-import { calculateCompletenessScore, calculateRarityTier } from "@/lib/entities";
+import {
+  calculateCompletenessScore,
+  calculateRarityTier,
+  e164PhoneSchema,
+  organizerAttributesSchema,
+} from "@/lib/entities";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { REGIONS } from "@esport-sumbar/contracts";
 import {
@@ -37,6 +43,7 @@ export interface CreateProfileInput {
   coverUrl?: string;
   birthDate?: string;
   termsAccepted?: boolean;
+  eoClausesAccepted?: boolean;
   guardianConsent?: {
     guardianName: string;
     guardianContact: string;
@@ -65,6 +72,9 @@ const SENSITIVE_PII_KEYS = new Set([
   "phone",
   "contact_email",
   "official_whatsapp",
+  "official_contact",
+  "official_email",
+  "secretariat_address",
   "advisor_whatsapp",
   "team_email",
   "business_email",
@@ -164,11 +174,98 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
   }
 
   const needsApproval = requiresAdminApproval(input.entityType);
+  const isOrganizer = input.entityType === "organizer";
+
+  if (isOrganizer && (input.termsAccepted !== true || input.eoClausesAccepted !== true)) {
+    return {
+      success: false,
+      error:
+        "Anda wajib membaca dan mencentang seluruh 3 pernyataan persetujuan 6 pasal Syarat & Ketentuan Resmi Event Organizer ESPORT SUMBAR.",
+    };
+  }
+
   if (needsApproval && input.termsAccepted !== true) {
     return {
       success: false,
       error:
         "Anda wajib membaca dan menyetujui Syarat & Ketentuan Organisasi, Instansi, EO, atau Venue sebelum mendaftar.",
+    };
+  }
+
+  // Validasi Ketat Anti-Fraud Khusus Event Organizer (Sisi Server)
+  let validatedEoPrivate: {
+    whatsappE164: string;
+    contactEmail: string;
+    secretariatAddress: string;
+    managerName: string;
+    managerRole: string;
+  } | null = null;
+  let validatedEoPublicAttrs: Record<string, unknown> | null = null;
+
+  if (isOrganizer) {
+    if (cleanDisplayName.length < 3) {
+      return { success: false, error: "Nama Event Organizer wajib diisi minimal 3 karakter." };
+    }
+
+    const rawEoMeta = input.metadata || {};
+    const eoPublicCheck = organizerAttributesSchema.safeParse({
+      organization_type: rawEoMeta.organization_type,
+      founded_year: Number(rawEoMeta.founded_year),
+      coverage_area: rawEoMeta.coverage_area,
+      focus_game: rawEoMeta.focus_game,
+      manager_name: rawEoMeta.manager_name,
+      manager_role: rawEoMeta.manager_role,
+      portfolio_url: rawEoMeta.portfolio_url,
+      experience_summary: rawEoMeta.experience_summary,
+    });
+
+    if (!eoPublicCheck.success) {
+      const firstIssue = eoPublicCheck.error.issues[0];
+      return {
+        success: false,
+        error: firstIssue?.message || "Data identitas Event Organizer belum lengkap atau tidak valid.",
+      };
+    }
+
+    const waCheck = e164PhoneSchema.safeParse(String(rawEoMeta.official_contact || ""));
+    if (!waCheck.success) {
+      return {
+        success: false,
+        error:
+          "Nomor WhatsApp aktif panitia resmi tidak valid (gunakan format 08... atau +628...).",
+      };
+    }
+
+    const emailCheck = z
+      .string()
+      .trim()
+      .email("Alamat email resmi EO atau panitia tidak valid.")
+      .safeParse(String(rawEoMeta.official_email || ""));
+    if (!emailCheck.success) {
+      return {
+        success: false,
+        error: "Alamat email resmi EO atau panitia wajib diisi dengan format email yang valid.",
+      };
+    }
+
+    const cleanAddress = String(rawEoMeta.secretariat_address || "")
+      .replace(/<[^>]*>?/gm, "")
+      .trim();
+    if (cleanAddress.length < 10 || cleanAddress.length > 255) {
+      return {
+        success: false,
+        error:
+          "Alamat sekretariat atau basis operasional wajib diisi antara 10 hingga 255 karakter.",
+      };
+    }
+
+    validatedEoPublicAttrs = eoPublicCheck.data;
+    validatedEoPrivate = {
+      whatsappE164: waCheck.data,
+      contactEmail: emailCheck.data.toLowerCase(),
+      secretariatAddress: cleanAddress,
+      managerName: eoPublicCheck.data.manager_name,
+      managerRole: eoPublicCheck.data.manager_role,
     };
   }
 
@@ -337,9 +434,33 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
 
     // 4. Resolusi Game Utama yang Akurat
     let resolvedMainGameId = input.mainGameId || null;
-    const rawMeta = { ...(input.metadata || {}) };
+    const rawMeta = {
+      ...(input.metadata || {}),
+      ...(validatedEoPublicAttrs || {}),
+    };
 
-    if (
+    if (isOrganizer) {
+      const focusGameVal = String(rawMeta.focus_game || "multi").trim();
+      if (!focusGameVal || focusGameVal.toLowerCase() === "multi") {
+        resolvedMainGameId = null;
+        delete rawMeta.game_id;
+      } else {
+        const matchedEoGame = OFFICIAL_GAMES.find(
+          (g) =>
+            g.id === focusGameVal ||
+            g.slug === focusGameVal ||
+            g.name.toLowerCase() === focusGameVal.toLowerCase() ||
+            g.shortName.toLowerCase() === focusGameVal.toLowerCase()
+        );
+        if (matchedEoGame) {
+          resolvedMainGameId = matchedEoGame.id;
+          rawMeta.game_id = matchedEoGame.id;
+          rawMeta.focus_game = matchedEoGame.id;
+        } else {
+          resolvedMainGameId = null;
+        }
+      }
+    } else if (
       !resolvedMainGameId ||
       resolvedMainGameId === "game-hok" ||
       input.entityType === "team" ||
@@ -452,6 +573,11 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       ? "pending_approval"
       : "approved";
     const nowIso = new Date().toISOString();
+    const termsVersion = isOrganizer
+      ? "v12-eo-strict-2026"
+      : needsApproval
+      ? "v6-org-2026"
+      : "v1.0-2026";
 
     const baseInsertPayload: Record<string, any> = {
       account_id: accountId,
@@ -487,7 +613,7 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
       cover_url: safeCoverUrl,
       approval_status: approvalStatus,
       terms_accepted_at: nowIso,
-      terms_version: needsApproval ? "v6-org-2026" : "v1.0-2026",
+      terms_version: termsVersion,
     };
 
     let { data: profileRecord, error: profileError } = await (supabase.from("profiles") as any)
@@ -502,12 +628,29 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
         String(profileError.message || "").includes("approval_status") ||
         String(profileError.message || "").includes("cover_url"))
     ) {
-      const retry = await (supabase.from("profiles") as any)
-        .insert(baseInsertPayload)
+      // Pertahankan approval_status, terms_accepted_at, dan terms_version bila kolom tersedia (hilangkan hanya cover_url terlebih dahulu)
+      const fallbackWithTerms: Record<string, any> = {
+        ...baseInsertPayload,
+        approval_status: approvalStatus,
+        terms_accepted_at: nowIso,
+        terms_version: termsVersion,
+      };
+      const retryWithTerms = await (supabase.from("profiles") as any)
+        .insert(fallbackWithTerms)
         .select("id, esport_id, slug")
         .single();
-      profileRecord = retry.data;
-      profileError = retry.error;
+
+      if (!retryWithTerms.error) {
+        profileRecord = retryWithTerms.data;
+        profileError = null;
+      } else {
+        const retryBare = await (supabase.from("profiles") as any)
+          .insert(baseInsertPayload)
+          .select("id, esport_id, slug")
+          .single();
+        profileRecord = retryBare.data;
+        profileError = retryBare.error;
+      }
     }
 
     if (profileError) {
@@ -544,6 +687,8 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
           account_id: accountId,
           full_name: (rawMeta.full_name as string) || cleanDisplayName,
           whatsapp_e164:
+            validatedEoPrivate?.whatsappE164 ||
+            (rawMeta.official_contact as string) ||
             (rawMeta.whatsapp as string) ||
             (rawMeta.whatsapp_e164 as string) ||
             (rawMeta.official_whatsapp as string) ||
@@ -551,6 +696,8 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
             (rawMeta.phone as string) ||
             null,
           contact_email:
+            validatedEoPrivate?.contactEmail ||
+            (rawMeta.official_email as string) ||
             (rawMeta.email as string) ||
             (rawMeta.contact_email as string) ||
             (rawMeta.team_email as string) ||
@@ -558,7 +705,12 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
             null,
           birth_date: input.birthDate || null,
           gender: (rawMeta.gender as any) || null,
-          address_street: (rawMeta.address_street as string) || (rawMeta.address as string) || null,
+          address_street:
+            validatedEoPrivate?.secretariatAddress ||
+            (rawMeta.secretariat_address as string) ||
+            (rawMeta.address_street as string) ||
+            (rawMeta.address as string) ||
+            null,
           kecamatan: (rawMeta.kecamatan as string) || null,
           nagari_kelurahan: (rawMeta.nagari_kelurahan as string) || null,
           game_account_id: (rawMeta.game_account_id as string) || null,
@@ -567,9 +719,15 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
           guardian_whatsapp: input.guardianConsent?.guardianContact || null,
           guardian_relationship: input.guardianConsent?.guardianRelationship || null,
           rate_note: (rawMeta.rate_note as string) || null,
-          manager_name: (rawMeta.manager_name as string) || null,
-          manager_role: (rawMeta.manager_role as string) || null,
-          manager_whatsapp: (rawMeta.manager_whatsapp as string) || null,
+          manager_name:
+            validatedEoPrivate?.managerName || (rawMeta.manager_name as string) || null,
+          manager_role:
+            validatedEoPrivate?.managerRole || (rawMeta.manager_role as string) || null,
+          manager_whatsapp:
+            validatedEoPrivate?.whatsappE164 ||
+            (rawMeta.manager_whatsapp as string) ||
+            (rawMeta.official_contact as string) ||
+            null,
         },
         { onConflict: "profile_id" }
       );
@@ -579,18 +737,49 @@ export async function createProfileAction(input: CreateProfileInput): Promise<Pr
 
     // 7. Catat persetujuan syarat & ketentuan ke tabel consents
     try {
-      await supabase.from("consents").insert([
-        {
-          account_id: accountId,
-          type: "terms_of_service",
-          version: needsApproval ? "v6-org-2026" : "v1.0-2026",
-        },
-        {
-          account_id: accountId,
-          type: "privacy_policy",
-          version: "v1.0-2026",
-        },
-      ]);
+      if (isOrganizer) {
+        const { error: eoConsentErr } = await (supabase.from("consents") as any).insert([
+          {
+            account_id: accountId,
+            type: "eo_terms_of_service",
+            version: termsVersion,
+          },
+          {
+            account_id: accountId,
+            type: "privacy_policy",
+            version: "v1.0-2026",
+          },
+        ]);
+
+        if (eoConsentErr) {
+          // Fallback anggun bila constraint enum consents pada migrasi V12 belum dijalankan
+          await supabase.from("consents").insert([
+            {
+              account_id: accountId,
+              type: "terms_of_service",
+              version: termsVersion,
+            },
+            {
+              account_id: accountId,
+              type: "privacy_policy",
+              version: "v1.0-2026",
+            },
+          ]);
+        }
+      } else {
+        await supabase.from("consents").insert([
+          {
+            account_id: accountId,
+            type: "terms_of_service",
+            version: termsVersion,
+          },
+          {
+            account_id: accountId,
+            type: "privacy_policy",
+            version: "v1.0-2026",
+          },
+        ]);
+      }
     } catch {
       // Ignored if table not ready
     }
@@ -1040,13 +1229,20 @@ export async function updateProfileAction(
           account_id: existing.account_id,
           full_name: (rawMeta.full_name as string) || cleanDisplayName,
           whatsapp_e164:
+            (rawMeta.official_contact as string) ||
             (rawMeta.whatsapp as string) ||
             (rawMeta.whatsapp_e164 as string) ||
             (rawMeta.phone as string) ||
             null,
           contact_email:
-            (rawMeta.email as string) || (rawMeta.contact_email as string) || null,
-          address_street: (rawMeta.address_street as string) || null,
+            (rawMeta.official_email as string) ||
+            (rawMeta.email as string) ||
+            (rawMeta.contact_email as string) ||
+            null,
+          address_street:
+            (rawMeta.secretariat_address as string) ||
+            (rawMeta.address_street as string) ||
+            null,
           kecamatan: (rawMeta.kecamatan as string) || null,
           nagari_kelurahan: (rawMeta.nagari_kelurahan as string) || null,
           game_account_id: (rawMeta.game_account_id as string) || null,
@@ -1054,7 +1250,10 @@ export async function updateProfileAction(
           rate_note: (rawMeta.rate_note as string) || null,
           manager_name: (rawMeta.manager_name as string) || null,
           manager_role: (rawMeta.manager_role as string) || null,
-          manager_whatsapp: (rawMeta.manager_whatsapp as string) || null,
+          manager_whatsapp:
+            (rawMeta.manager_whatsapp as string) ||
+            (rawMeta.official_contact as string) ||
+            null,
         },
         { onConflict: "profile_id" }
       );

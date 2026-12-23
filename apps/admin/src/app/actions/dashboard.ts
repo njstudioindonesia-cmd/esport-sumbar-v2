@@ -2,6 +2,7 @@
 
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
+import { isValidSpecialCardType } from "@esport-sumbar/domain";
 
 const ORG_APPROVAL_TYPES = ["organizer", "venue", "community", "school", "campus"];
 
@@ -48,6 +49,8 @@ export interface DashboardMetrics {
     region: string;
     status: string;
     approvalStatus?: string;
+    specialCardType?: string | null;
+    specialCardLabel?: string | null;
     submittedDate: string;
     avatarUrl?: string;
   }>;
@@ -187,12 +190,27 @@ export async function getDashboardMetricsAction(): Promise<{
       admin
         .from("profiles")
         .select(
-          "id, esport_id, display_name, ign, entity_type, verification_status, approval_status, avatar_url, created_at, regions(name, code), games(name)"
+          "id, esport_id, display_name, ign, entity_type, verification_status, approval_status, special_card_type, special_card_label, avatar_url, created_at, regions(name, code), games(name)"
         )
         .neq("verification_status", "verified")
         .order("created_at", { ascending: false })
         .limit(10)
-        .then((res: any) => res, () => ({ data: [] })),
+        .then(
+          async (res: any) => {
+            if (res.error && res.error.code === "42703") {
+              return admin
+                .from("profiles")
+                .select(
+                  "id, esport_id, display_name, ign, entity_type, verification_status, approval_status, avatar_url, created_at, regions(name, code), games(name)"
+                )
+                .neq("verification_status", "verified")
+                .order("created_at", { ascending: false })
+                .limit(10);
+            }
+            return res;
+          },
+          () => ({ data: [] })
+        ),
       admin
         .from("verification_requests")
         .select("id", { count: "exact", head: true })
@@ -291,6 +309,10 @@ export async function getDashboardMetricsAction(): Promise<{
       region: (p.regions && typeof p.regions === "object" ? p.regions.name : null) || "Sumatera Barat",
       status: p.verification_status || "unverified",
       approvalStatus: p.approval_status || "approved",
+      specialCardType: isValidSpecialCardType(p.special_card_type)
+        ? String(p.special_card_type)
+        : null,
+      specialCardLabel: p.special_card_label ? String(p.special_card_label) : null,
       submittedDate: p.created_at || new Date().toISOString(),
       avatarUrl: p.avatar_url || undefined,
     }));

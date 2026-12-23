@@ -79,6 +79,7 @@ export function VerificationDrawer({
         [
           {
             name: evidenceName.trim() || uploadRes.name || selectedFile.name,
+            path: uploadRes.path,
             url: uploadRes.path,
             size: uploadRes.size || `${Math.max(1, Math.round(selectedFile.size / 1024))} KB`,
           },

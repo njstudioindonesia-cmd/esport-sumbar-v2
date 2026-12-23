@@ -177,5 +177,6 @@ export const FLAGS = {
     "venue",
     "campus",
     "school",
+    "organizer",
   ] as const,
 };

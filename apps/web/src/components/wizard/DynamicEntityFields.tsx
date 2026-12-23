@@ -1403,17 +1403,20 @@ export function DynamicEntityFields({
       )}
 
       {/* ==================================================================== */}
-      {/* 8. ATRIBUT EVENT ORGANIZER (EO)                                      */}
+      {/* 8. ATRIBUT EVENT ORGANIZER (EO) - ANTI-FRAUD STRICT V12              */}
       {/* ==================================================================== */}
       {entityType === "organizer" && (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
-                <label className={labelCls}>Jenis Event Organizer</label>
+                <label htmlFor="eo-organization-type" className={labelCls}>
+                  Status Legalitas / Jenis EO
+                </label>
                 <FieldBadge required={true} visibility="PB" isLight={isLight} />
               </div>
               <select
+                id="eo-organization-type"
                 value={attributes.organization_type || "Event Organizer Independen"}
                 onChange={(e) => onChange("organization_type", e.target.value)}
                 className={selectCls}
@@ -1421,32 +1424,73 @@ export function DynamicEntityFields({
                 <option value="Event Organizer Independen" className={optionCls}>
                   Event Organizer Independen
                 </option>
-                <option value="EO Komunitas / Daerah" className={optionCls}>
-                  EO Komunitas / Daerah
+                <option value="Komunitas Esport" className={optionCls}>
+                  Komunitas Esport
                 </option>
-                <option value="EO Kampus / BEM / UKM" className={optionCls}>
-                  EO Kampus / BEM / UKM
+                <option value="UKM / Organisasi Kampus" className={optionCls}>
+                  UKM / Organisasi Kampus
                 </option>
-                <option value="EO Venue / Arena Esport" className={optionCls}>
-                  EO Venue / Arena Esport
+                <option value="Instansi / Pemerintah / Sekolah" className={optionCls}>
+                  Instansi / Pemerintah / Sekolah
                 </option>
-                <option value="Agensi / Brand Turnamen" className={optionCls}>
-                  Agensi / Brand Turnamen
+                <option value="Badan Usaha (CV / PT)" className={optionCls}>
+                  Badan Usaha (CV / PT)
                 </option>
               </select>
             </div>
 
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
-                <label className={labelCls}>Fokus Game Utama</label>
-                <FieldBadge required={false} visibility="PB" isLight={isLight} />
+                <label htmlFor="eo-coverage-area" className={labelCls}>
+                  Cakupan Wilayah Event
+                </label>
+                <FieldBadge required={true} visibility="PB" isLight={isLight} />
               </div>
               <select
-                value={attributes.focus_game || ""}
-                onChange={(e) => onChange("focus_game", e.target.value)}
+                id="eo-coverage-area"
+                value={attributes.coverage_area || "Se-Sumatera Barat"}
+                onChange={(e) => onChange("coverage_area", e.target.value)}
                 className={selectCls}
               >
-                <option value="" className={optionCls}>
+                <option value="Lokal Kab/Kota" className={optionCls}>
+                  Lokal Kab/Kota
+                </option>
+                <option value="Se-Sumatera Barat" className={optionCls}>
+                  Se-Sumatera Barat
+                </option>
+                <option value="Sumatera / Regional" className={optionCls}>
+                  Sumatera / Regional
+                </option>
+                <option value="Nasional" className={optionCls}>
+                  Nasional
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label htmlFor="eo-focus-game" className={labelCls}>
+                  Divisi Game Utama
+                </label>
+                <FieldBadge required={true} visibility="PB" isLight={isLight} />
+              </div>
+              <select
+                id="eo-focus-game"
+                value={attributes.focus_game || "multi"}
+                onChange={(e) => {
+                  const nextFocus = e.target.value;
+                  onChange("focus_game", nextFocus);
+                  if (nextFocus && nextFocus !== "multi") {
+                    onChange("game_id", nextFocus);
+                  } else {
+                    onChange("game_id", "");
+                  }
+                }}
+                className={selectCls}
+              >
+                <option value="multi" className={optionCls}>
                   Multi-Game (Semua Cabang)
                 </option>
                 {OFFICIAL_GAMES.map((g) => (
@@ -1456,56 +1500,186 @@ export function DynamicEntityFields({
                 ))}
               </select>
             </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label htmlFor="eo-manager-role" className={labelCls}>
+                  Jabatan Penanggung Jawab
+                </label>
+                <FieldBadge required={true} visibility="PB" isLight={isLight} />
+              </div>
+              <select
+                id="eo-manager-role"
+                value={attributes.manager_role || "Founder / Pemilik"}
+                onChange={(e) => onChange("manager_role", e.target.value)}
+                className={selectCls}
+              >
+                <option value="Founder / Pemilik" className={optionCls}>
+                  Founder / Pemilik
+                </option>
+                <option value="Ketua Panitia" className={optionCls}>
+                  Ketua Panitia
+                </option>
+                <option value="Project Manager" className={optionCls}>
+                  Project Manager
+                </option>
+                <option value="Admin Operasional" className={optionCls}>
+                  Admin Operasional
+                </option>
+                <option value="Perwakilan Instansi" className={optionCls}>
+                  Perwakilan Instansi
+                </option>
+              </select>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
-                <label className={labelCls}>Nama Penanggung Jawab EO</label>
+                <label htmlFor="eo-manager-name" className={labelCls}>
+                  Nama Lengkap Penanggung Jawab (PIC)
+                </label>
                 <FieldBadge required={true} visibility="PB" isLight={isLight} />
               </div>
               <input
+                id="eo-manager-name"
                 type="text"
                 value={attributes.manager_name || ""}
                 onChange={(e) => onChange("manager_name", e.target.value)}
-                placeholder="mis. Riko Pratama (Project Lead)"
-                maxLength={80}
+                placeholder="mis. Riko Pratama (minimal 3 karakter)"
+                maxLength={120}
                 className={inputCls}
               />
             </div>
 
             <div>
               <div className="flex items-center justify-between gap-2 mb-1.5">
-                <label className={labelCls}>WhatsApp Panitia Resmi</label>
+                <label htmlFor="eo-official-contact" className={labelCls}>
+                  WhatsApp Aktif Panitia Resmi
+                </label>
                 <FieldBadge required={true} visibility="P" isLight={isLight} />
               </div>
               <input
-                type="text"
+                id="eo-official-contact"
+                type="tel"
                 value={attributes.official_contact || ""}
                 onChange={(e) => onChange("official_contact", e.target.value)}
-                placeholder="0812xxxxxxxx"
+                placeholder="0812xxxxxxxx atau +62812xxxxxxxx"
                 maxLength={20}
+                className={`${inputCls} font-mono`}
+              />
+              <p className={`text-[10px] mt-1 ${isLight ? "text-[#4E5260]" : "text-[#8B8F9C]"}`}>
+                Format 08... atau +62... Disimpan privat di basis data PIC untuk verifikasi Admin.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label htmlFor="eo-official-email" className={labelCls}>
+                  Email Resmi EO / Panitia
+                </label>
+                <FieldBadge required={true} visibility="P" isLight={isLight} />
+              </div>
+              <input
+                id="eo-official-email"
+                type="email"
+                value={attributes.official_email || ""}
+                onChange={(e) => onChange("official_email", e.target.value)}
+                placeholder="mis. panitia@eo-sumbar.id"
+                maxLength={120}
+                className={inputCls}
+              />
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <label htmlFor="eo-portfolio-url" className={labelCls}>
+                  Tautan Portofolio / Media Sosial Resmi EO
+                </label>
+                <FieldBadge required={true} visibility="PB" isLight={isLight} />
+              </div>
+              <input
+                id="eo-portfolio-url"
+                type="text"
+                value={attributes.portfolio_url || ""}
+                onChange={(e) => onChange("portfolio_url", e.target.value)}
+                placeholder="https://instagram.com/eo_anda atau @eo_anda"
+                maxLength={255}
                 className={`${inputCls} font-mono`}
               />
             </div>
           </div>
 
-          <div
-            className={
-              isLight
-                ? "p-3.5 border-l-4 border-[#116B42] bg-[#FAF9F5] flex items-start gap-2.5 text-xs text-[#4E5260]"
-                : "p-3.5 border-l-4 border-[#2BB673] bg-[#13151C] flex items-start gap-2.5 text-xs text-[#A8ABB6]"
-            }
-          >
-            <Info
-              className={`w-4 h-4 shrink-0 mt-0.5 ${isLight ? "text-[#116B42]" : "text-[#34D399]"}`}
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label htmlFor="eo-secretariat-address" className={labelCls}>
+                Alamat Sekretariat / Basis Operasional
+              </label>
+              <FieldBadge required={true} visibility="P" isLight={isLight} />
+            </div>
+            <input
+              id="eo-secretariat-address"
+              type="text"
+              value={attributes.secretariat_address || ""}
+              onChange={(e) => onChange("secretariat_address", e.target.value)}
+              placeholder="Jl. Khatib Sulaiman No. 12, Padang Utara (minimal 10 karakter)"
+              maxLength={255}
+              className={inputCls}
+            />
+            <p className={`text-[10px] mt-1 ${isLight ? "text-[#4E5260]" : "text-[#8B8F9C]"}`}>
+              Hanya terlihat oleh Admin ESPORT SUMBAR untuk verifikasi domisili operasional EO.
+            </p>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <label htmlFor="eo-experience-summary" className={labelCls}>
+                Rekam Jejak / Rencana Penyelenggaraan Event
+              </label>
+              <div className="flex items-center gap-2">
+                <span
+                  className={`text-[10px] font-mono ${
+                    (attributes.experience_summary || "").trim().length >= 20
+                      ? isLight
+                        ? "text-[#116B42] font-bold"
+                        : "text-[#34D399] font-bold"
+                      : isLight
+                      ? "text-[#B80D3B]"
+                      : "text-[#FF6B8B]"
+                  }`}
+                >
+                  {(attributes.experience_summary || "").trim().length}/20+ karakter
+                </span>
+                <FieldBadge required={true} visibility="PB" isLight={isLight} />
+              </div>
+            </div>
+            <textarea
+              id="eo-experience-summary"
+              value={attributes.experience_summary || ""}
+              onChange={(e) => onChange("experience_summary", e.target.value.slice(0, 600))}
+              placeholder="Tuliskan pengalaman turnamen sebelumnya (nama event, jumlah tim, tahun) atau rencana turnamen yang akan diselenggarakan di Sumatera Barat (minimal 20 karakter)..."
+              rows={3}
+              maxLength={600}
+              className={
+                isLight
+                  ? "w-full bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#D91147] rounded-lg p-3 text-xs text-[#111216] placeholder:text-[#666A78] outline-none resize-none transition-colors"
+                  : "w-full bg-[#13151C] border border-white/14 focus:border-[#D91147] rounded-lg p-3 text-xs text-[#F7F6F2] placeholder:text-[#8B8F9C] outline-none resize-none transition-colors"
+              }
+            />
+          </div>
+
+          <div className={infoCalloutCls}>
+            <ShieldAlert
+              className={`w-4 h-4 shrink-0 mt-0.5 ${isLight ? "text-[#8A6208]" : "text-[#D8A93A]"}`}
             />
             <span className="text-[11px] leading-relaxed">
               <strong className={isLight ? "text-[#111216]" : "text-[#F7F6F2]"}>
-                Hak Penyelenggara Turnamen:
+                Tata Kelola Anti-Penipuan Event Organizer:
               </strong>{" "}
-              Setelah kartu EO terbit, Anda langsung bisa membuat turnamen terbuka. Ajukan
-              Verifikasi Emas EO agar turnamen Anda dihitung ke Sistem Rating OVR Resmi.
+              Pengajuan Event Organizer wajib melalui peninjauan dan persetujuan Admin ESPORT SUMBAR
+              terlebih dahulu sebelum dapat menerbitkan turnamen resmi maupun terbuka.
             </span>
           </div>
         </>

@@ -1,11 +1,13 @@
 import { createAdminClient, createPublicServerClient } from "@/lib/supabase/server";
 import { getProfileManagerRole } from "@/lib/services/managed-profiles";
-import type {
-  SeriesFormat,
-  TournamentEntryType,
-  TournamentFormat,
-  TournamentMode,
-  TournamentTier,
+import {
+  isValidSpecialCardType,
+  type SeriesFormat,
+  type SpecialCardType,
+  type TournamentEntryType,
+  type TournamentFormat,
+  type TournamentMode,
+  type TournamentTier,
 } from "@esport-sumbar/domain";
 
 export interface CustomRegistrationField {
@@ -72,6 +74,8 @@ export interface TournamentSummary {
     displayName: string;
     avatarUrl: string | null;
     verificationStatus: string;
+    specialCardType?: SpecialCardType | null;
+    specialCardLabel?: string | null;
   };
 }
 
@@ -84,6 +88,8 @@ export interface TournamentRegistrationView {
   participantAvatar: string | null;
   participantOvr: number;
   participantVerification: string;
+  participantSpecialCardType?: SpecialCardType | null;
+  participantSpecialCardLabel?: string | null;
   entryType: string;
   rosterPlayers: Array<{
     id: string;
@@ -91,6 +97,8 @@ export interface TournamentRegistrationView {
     ign: string | null;
     slug: string;
     ovr: number;
+    specialCardType?: SpecialCardType | null;
+    specialCardLabel?: string | null;
   }>;
   coachProfileId: string | null;
   customAnswers: Record<string, string>;
@@ -194,6 +202,10 @@ function mapTournamentRow(
       displayName: org?.display_name || "Event Organizer",
       avatarUrl: org?.avatar_url || null,
       verificationStatus: org?.verification_status || "unverified",
+      specialCardType: isValidSpecialCardType(org?.special_card_type)
+        ? (org.special_card_type as SpecialCardType)
+        : null,
+      specialCardLabel: org?.special_card_label ? String(org.special_card_label) : null,
     },
   };
 }
@@ -239,8 +251,19 @@ export async function listPublicTournaments(filters?: {
         supabase.from("regions").select("id, name, code"),
         supabase
           .from("public_profiles")
-          .select("id, slug, display_name, avatar_url, verification_status")
-          .in("id", orgIds),
+          .select(
+            "id, slug, display_name, avatar_url, verification_status, special_card_type, special_card_label"
+          )
+          .in("id", orgIds)
+          .then(async (res: any) => {
+            if (res.error && res.error.code === "42703") {
+              return supabase
+                .from("public_profiles")
+                .select("id, slug, display_name, avatar_url, verification_status")
+                .in("id", orgIds);
+            }
+            return res;
+          }),
         supabase
           .from("tournament_registrations")
           .select("tournament_id, status")
@@ -288,8 +311,19 @@ export async function getTournamentDetail(
         supabase.from("regions").select("id, name, code"),
         supabase
           .from("public_profiles")
-          .select("id, slug, display_name, avatar_url, verification_status, account_id")
-          .eq("id", row.organizer_profile_id),
+          .select(
+            "id, slug, display_name, avatar_url, verification_status, special_card_type, special_card_label, account_id"
+          )
+          .eq("id", row.organizer_profile_id)
+          .then(async (res: any) => {
+            if (res.error && res.error.code === "42703") {
+              return supabase
+                .from("public_profiles")
+                .select("id, slug, display_name, avatar_url, verification_status, account_id")
+                .eq("id", row.organizer_profile_id);
+            }
+            return res;
+          }),
         supabase
           .from("tournament_registrations")
           .select("*")
@@ -329,8 +363,19 @@ export async function getTournamentDetail(
       const [{ data: profs }, { data: rats }] = await Promise.all([
         supabase
           .from("public_profiles")
-          .select("id, slug, display_name, ign, entity_type, avatar_url, verification_status")
-          .in("id", idArr),
+          .select(
+            "id, slug, display_name, ign, entity_type, avatar_url, verification_status, special_card_type, special_card_label"
+          )
+          .in("id", idArr)
+          .then(async (res: any) => {
+            if (res.error && res.error.code === "42703") {
+              return supabase
+                .from("public_profiles")
+                .select("id, slug, display_name, ign, entity_type, avatar_url, verification_status")
+                .in("id", idArr);
+            }
+            return res;
+          }),
         supabase.from("profile_ratings").select("profile_id, ovr").in("profile_id", idArr),
       ]);
       for (const p of profs || []) profileMap.set(p.id, p);
@@ -349,6 +394,10 @@ export async function getTournamentDetail(
         participantAvatar: p?.avatar_url || null,
         participantOvr: ratingMap.get(r.participant_profile_id) || 58,
         participantVerification: p?.verification_status || "unverified",
+        participantSpecialCardType: isValidSpecialCardType(p?.special_card_type)
+          ? (p.special_card_type as SpecialCardType)
+          : null,
+        participantSpecialCardLabel: p?.special_card_label ? String(p.special_card_label) : null,
         entryType: r.entry_type,
         rosterPlayers: rosterIds.map((pid) => {
           const rp = profileMap.get(pid);
@@ -358,6 +407,10 @@ export async function getTournamentDetail(
             ign: rp?.ign || null,
             slug: rp?.slug || "",
             ovr: ratingMap.get(pid) || 58,
+            specialCardType: isValidSpecialCardType(rp?.special_card_type)
+              ? (rp.special_card_type as SpecialCardType)
+              : null,
+            specialCardLabel: rp?.special_card_label ? String(rp.special_card_label) : null,
           };
         }),
         coachProfileId: r.coach_profile_id || null,

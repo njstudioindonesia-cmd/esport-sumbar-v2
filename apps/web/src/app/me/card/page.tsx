@@ -15,7 +15,9 @@ import {
   Clock,
   AlertTriangle,
   Monitor,
+  Sparkles,
 } from "lucide-react";
+import { getSpecialCardMeta } from "@esport-sumbar/domain";
 import { createClient } from "@/lib/supabase/server";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
@@ -122,6 +124,9 @@ export default async function MyCardPage({
       };
 
   const cardItem = mapProfileToCardVariantItem(mergedProfileForCard);
+  const activeSpecialMeta = cardItem.data.specialCard?.type
+    ? getSpecialCardMeta(cardItem.data.specialCard.type)
+    : null;
   const isVerified = active.verificationStatus === "verified";
   const hasRelations = eco.active.length > 0;
   const verCopy =
@@ -336,8 +341,23 @@ export default async function MyCardPage({
                       Tier Material
                     </dt>
                     <dd className="text-xs sm:text-sm font-heading font-black uppercase text-[#F7F6F2] mt-1">
-                      {cardItem.rarity}
+                      {activeSpecialMeta ? (
+                        <span
+                          className="inline-flex items-center gap-1"
+                          style={{ color: activeSpecialMeta.primaryAccent }}
+                        >
+                          <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                          <span>{activeSpecialMeta.name.toUpperCase()}</span>
+                        </span>
+                      ) : (
+                        cardItem.rarity
+                      )}
                     </dd>
+                    {activeSpecialMeta && (
+                      <span className="text-[10px] font-mono text-[#A8ABB6] uppercase block truncate mt-0.5">
+                        {cardItem.data.specialCard?.label || activeSpecialMeta.defaultSubLabel}
+                      </span>
+                    )}
                   </div>
                   <div className="py-2 sm:py-0 sm:px-4">
                     <dt className="text-[10px] font-mono uppercase tracking-wider text-[#A8ABB6]">

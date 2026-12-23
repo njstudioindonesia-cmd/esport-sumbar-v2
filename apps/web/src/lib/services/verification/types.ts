@@ -19,6 +19,7 @@ export type SlaStatus = "on_track" | "warning" | "breached";
 export interface VerificationEvidenceItem {
   id?: string;
   name: string;
+  path?: string;
   url: string;
   size?: string;
   type?: string;

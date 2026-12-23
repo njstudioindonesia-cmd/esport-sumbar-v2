@@ -16,7 +16,7 @@ import {
 export interface SpecialCardCandidateItem {
   id: string;
   accountId: string;
-  entityType: "player" | "coach" | "team";
+  entityType: string;
   esportId: string;
   slug: string;
   displayName: string;
@@ -56,10 +56,9 @@ export async function listSpecialCardCandidatesAction(): Promise<{
       .select(
         "id, account_id, entity_type, esport_id, slug, display_name, ign, role_name, avatar_url, verification_status, rarity_tier, special_card_type, special_card_label, special_card_granted_at, regions(name, code), games(name, short_name)"
       )
-      .in("entity_type", ["player", "coach", "team"])
       .eq("is_demo", false)
       .order("created_at", { ascending: false })
-      .limit(200);
+      .limit(300);
 
     if (
       profRes.error &&
@@ -72,10 +71,9 @@ export async function listSpecialCardCandidatesAction(): Promise<{
         .select(
           "id, account_id, entity_type, esport_id, slug, display_name, ign, role_name, avatar_url, verification_status, rarity_tier, regions(name, code), games(name, short_name)"
         )
-        .in("entity_type", ["player", "coach", "team"])
         .eq("is_demo", false)
         .order("created_at", { ascending: false })
-        .limit(200);
+        .limit(300);
     }
 
     if (profRes.error) {
@@ -120,7 +118,7 @@ export async function listSpecialCardCandidatesAction(): Promise<{
       return {
         id: r.id,
         accountId: r.account_id,
-        entityType: r.entity_type as "player" | "coach" | "team",
+        entityType: String(r.entity_type || "player"),
         esportId: r.esport_id || "ESB-SB-00000",
         slug: r.slug || "",
         displayName: r.display_name || "Profil",

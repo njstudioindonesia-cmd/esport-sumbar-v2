@@ -30,6 +30,20 @@ import { compressImageFileForUpload } from "@/lib/media/client-image";
 import { OFFICIAL_GAMES } from "@/data/games";
 import { REGIONS_DETAIL } from "@/data/regions";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
+import { EsportCard } from "@/components/card/EsportCard";
+import { ImageCropperModal } from "@/components/wizard/ImageCropperModal";
+import {
+  mapVerificationToCard,
+  type CardEntityType,
+  type CardRarity,
+  type UnifiedCardData,
+} from "@/types/card";
+import {
+  ESBR_CONSTANTS,
+  getSpecialCardMeta,
+  isValidSpecialCardType,
+  type SpecialCardType,
+} from "@esport-sumbar/domain";
 import type { ManagedProfileSummary } from "@/lib/services/managed-profiles";
 import type { EntityType } from "@/lib/supabase/database.types";
 
@@ -55,9 +69,24 @@ export interface ProfileEditStudioInitialData {
   tagline: string;
   roleName: string;
   regionCode: string;
+  regionName?: string;
   gameName: string;
   avatarUrl: string;
   coverUrl: string;
+  rarityTier?: string;
+  specialCardType?: SpecialCardType | null;
+  specialCardLabel?: string | null;
+  specialCardGrantedAt?: string | null;
+  rating?: {
+    ovr: number;
+    esbrPoints: number;
+    peakOvr?: number;
+    matchesPlayed?: number;
+    wins?: number;
+    losses?: number;
+    isProvisional?: boolean;
+    subStats?: Record<string, number>;
+  };
   verificationStatus: string;
   approvalStatus: "approved" | "pending_approval" | "rejected";
   approvalNotes: string;
@@ -107,6 +136,7 @@ export function ProfileEditStudio({
 
   // Media Upload & Save Feedback States
   const [uploadingKind, setUploadingKind] = useState<"avatar" | "cover" | null>(null);
+  const [avatarCropperOpen, setAvatarCropperOpen] = useState(false);
   const [mediaNotice, setMediaNotice] = useState<{
     type: "success" | "error";
     text: string;
@@ -118,10 +148,44 @@ export function ProfileEditStudio({
   } | null>(null);
 
   const coverInputRef = useRef<HTMLInputElement>(null);
-  const avatarInputRef = useRef<HTMLInputElement>(null);
 
   const selectedRegion =
     REGIONS_DETAIL.find((r) => r.code === regionCode) || REGIONS_DETAIL[0];
+
+  const handleCroppedAvatarSuccess = async (uploadedUrl: string) => {
+    setAvatarUrl(uploadedUrl);
+    setUploadingKind("avatar");
+    setMediaNotice(null);
+    try {
+      // Persist cropped avatar immediately without touching displayName/ign so verified seals never reset
+      const res = await updateProfileAction(initialProfile.id, {
+        displayName: initialProfile.displayName,
+        ign: isPersonal ? initialProfile.ign || undefined : undefined,
+        avatarUrl: uploadedUrl,
+      });
+      if (!res.success) {
+        setMediaNotice({
+          type: "error",
+          text:
+            res.error ||
+            "Foto berhasil diunggah, klik Simpan Perubahan Profil untuk menyinkronkannya.",
+        });
+      } else {
+        setMediaNotice({
+          type: "success",
+          text: "Foto profil / logo (4:5) berhasil dipotong, dikompresi WebP, dan langsung aktif di kartu Anda.",
+        });
+        router.refresh();
+      }
+    } catch {
+      setMediaNotice({
+        type: "error",
+        text: "Foto terunggah tetapi gagal menyimpan ke profil. Silakan klik Simpan Perubahan Profil.",
+      });
+    } finally {
+      setUploadingKind(null);
+    }
+  };
 
   const handleMediaFileChange = async (
     kind: "avatar" | "cover",
@@ -306,6 +370,59 @@ export function ProfileEditStudio({
     (v) => v.trim().length > 0
   ).length;
 
+  const validSpecialType: SpecialCardType | null = isValidSpecialCardType(
+    initialProfile.specialCardType
+  )
+    ? initialProfile.specialCardType
+    : null;
+  const activeSpecialMeta = validSpecialType ? getSpecialCardMeta(validSpecialType) : null;
+  const cardRarity: CardRarity =
+    initialProfile.rarityTier === "legend" ||
+    initialProfile.rarityTier === "elite" ||
+    initialProfile.rarityTier === "contender"
+      ? initialProfile.rarityTier
+      : "rookie";
+
+  const liveCardData: UnifiedCardData = {
+    slug: initialProfile.slug,
+    esportId: initialProfile.esportId,
+    displayName: displayName.trim() || initialProfile.displayName,
+    teamName:
+      initialProfile.entityType === "team"
+        ? displayName.trim() || initialProfile.displayName
+        : undefined,
+    teamTag: teamTag.trim() || undefined,
+    ign: isPersonal ? ign.trim() || undefined : undefined,
+    role: isPersonal ? roleName.trim() || undefined : undefined,
+    avatarUrl: avatarUrl || undefined,
+    logoUrl:
+      initialProfile.entityType === "team" || initialProfile.entityType === "organizer"
+        ? avatarUrl || undefined
+        : undefined,
+    game: initialProfile.entityType === "venue" ? "GAMING ARENA" : gameName || "Esport",
+    region: {
+      name: selectedRegion?.name || initialProfile.regionName || "Sumatera Barat",
+      code: selectedRegion?.code || regionCode || "SB",
+    },
+    organizer:
+      initialProfile.entityType === "organizer"
+        ? { organizationType: organizationType || "Event Organizer" }
+        : undefined,
+    rating: initialProfile.rating || {
+      ovr: ESBR_CONSTANTS.PROVISIONAL_BASELINE_OVR,
+      esbrPoints: ESBR_CONSTANTS.INITIAL_POINTS,
+      isProvisional: true,
+    },
+    specialCard:
+      validSpecialType && activeSpecialMeta
+        ? {
+            type: validSpecialType,
+            label: initialProfile.specialCardLabel || activeSpecialMeta.defaultSubLabel,
+            grantedAt: initialProfile.specialCardGrantedAt || null,
+          }
+        : undefined,
+  };
+
   return (
     <div className="flex-1 flex flex-col">
       {/* ================================================================= */}
@@ -458,172 +575,217 @@ export function ProfileEditStudio({
             </div>
           )}
 
-          {/* LIVE CINEMATIC HERO PREVIEW STAGE (16:5 WIDESCREEN) */}
-          <div className="relative rounded-xl overflow-hidden border border-white/14 bg-[#14161D]">
-            {/* Full-Bleed Live Cover Canvas */}
-            <div className="relative w-full aspect-[16/7] sm:aspect-[16/5] min-h-[220px] bg-[#0E1016] overflow-hidden">
-              {coverUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={coverUrl}
-                  alt={`Sampul ${displayName || initialProfile.displayName}`}
-                  className="absolute inset-0 w-full h-full object-cover object-center"
-                />
-              ) : (
+          {/* LIVE CINEMATIC HERO PREVIEW + LIVE ESPORT CARD STAGE */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="lg:col-span-8 relative rounded-xl overflow-hidden border border-white/14 bg-[#14161D] flex flex-col">
+              {/* Full-Bleed Live Cover Canvas */}
+              <div className="relative flex-1 w-full aspect-[16/8] sm:aspect-[16/7] min-h-[240px] bg-[#0E1016] overflow-hidden">
+                {coverUrl ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    src={coverUrl}
+                    alt={`Sampul ${displayName || initialProfile.displayName}`}
+                    className="absolute inset-0 w-full h-full object-cover object-center"
+                  />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-gradient-to-br from-[#1C1F29] via-[#11131A] to-[#0B0C10]"
+                  />
+                )}
+
+                {/* Multi-Stop Editorial Dark Scrim for Guaranteed WCAG AAA Text Contrast */}
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-br from-[#1C1F29] via-[#11131A] to-[#0B0C10]"
+                  className="absolute inset-0 bg-gradient-to-t from-[#0B0C10] via-[#0B0C10]/70 to-[#0B0C10]/35"
                 />
-              )}
 
-              {/* Multi-Stop Editorial Dark Scrim for Guaranteed WCAG AAA Text Contrast */}
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 bg-gradient-to-t from-[#0B0C10] via-[#0B0C10]/70 to-[#0B0C10]/35"
-              />
-
-              {/* Top-Right Cover Upload Controls */}
-              <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => coverInputRef.current?.click()}
-                  disabled={uploadingKind !== null}
-                  className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#0B0C10]/85 hover:bg-[#D91147] border border-white/20 text-xs font-bold text-[#F7F6F2] inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {uploadingKind === "cover" ? (
-                    <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <ImagePlus className="w-4 h-4" aria-hidden="true" />
-                  )}
-                  <span>
-                    {uploadingKind === "cover"
-                      ? "Mengunggah Sampul..."
-                      : coverUrl
-                      ? "Ganti Foto Sampul (Maks 4 MB)"
-                      : "Unggah Foto Sampul (Maks 4 MB)"}
-                  </span>
-                </button>
-
-                {coverUrl && (
+                {/* Top-Right Cover Upload Controls */}
+                <div className="absolute top-3 right-3 sm:top-4 sm:right-4 z-10 flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={handleRemoveCover}
-                    disabled={isSaving || uploadingKind !== null}
-                    aria-label="Hapus foto sampul"
-                    className="min-h-[40px] px-3 py-2 rounded-lg bg-[#0B0C10]/85 hover:bg-[#D92D20] border border-white/20 text-xs font-semibold text-[#F7F6F2] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                    onClick={() => coverInputRef.current?.click()}
+                    disabled={uploadingKind !== null}
+                    className="min-h-[40px] px-3.5 py-2 rounded-lg bg-[#0B0C10]/85 hover:bg-[#D91147] border border-white/20 text-xs font-bold text-[#F7F6F2] inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Hapus</span>
+                    {uploadingKind === "cover" ? (
+                      <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <ImagePlus className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    <span>
+                      {uploadingKind === "cover"
+                        ? "Mengunggah Sampul..."
+                        : coverUrl
+                        ? "Ganti Foto Sampul (Maks 4 MB)"
+                        : "Unggah Foto Sampul (Maks 4 MB)"}
+                    </span>
                   </button>
+
+                  {coverUrl && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveCover}
+                      disabled={isSaving || uploadingKind !== null}
+                      aria-label="Hapus foto sampul"
+                      className="min-h-[40px] px-3 py-2 rounded-lg bg-[#0B0C10]/85 hover:bg-[#D92D20] border border-white/20 text-xs font-semibold text-[#F7F6F2] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="hidden sm:inline">Hapus</span>
+                    </button>
+                  )}
+                </div>
+
+                {/* Live Preview Label */}
+                <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-10">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#0B0C10]/80 border border-white/15 font-mono text-[10px] font-bold uppercase tracking-widest text-[#D8A93A]">
+                    <Sparkles className="w-3 h-3" aria-hidden="true" />
+                    <span>Pratinjau Hero Live</span>
+                  </span>
+                </div>
+
+                {/* Live Overlay Identity Preview */}
+                <div className="absolute inset-x-0 bottom-0 z-10 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+                  <div className="flex items-end gap-4 min-w-0">
+                    {/* Live Avatar / Logo Frame */}
+                    <div className="relative shrink-0">
+                      <div className="w-20 h-24 sm:w-22 sm:h-26 rounded-xl overflow-hidden border-2 border-[#D8A93A]/70 bg-[#0B0C10]">
+                        {avatarUrl ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={avatarUrl}
+                            alt={displayName || "Avatar"}
+                            className={`w-full h-full object-cover ${
+                              isPersonal ? "object-top" : "object-center"
+                            }`}
+                          />
+                        ) : (
+                          <InitialsAvatar
+                            name={displayName || initialProfile.displayName}
+                            entityType={initialProfile.entityType}
+                            size="full"
+                          />
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAvatarCropperOpen(true)}
+                        disabled={uploadingKind !== null}
+                        aria-label="Potong dan unggah foto profil atau logo"
+                        className="absolute -bottom-2 -right-2 w-9 h-9 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white flex items-center justify-center border-2 border-[#0B0C10] transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {uploadingKind === "avatar" ? (
+                          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                        ) : (
+                          <Camera className="w-4 h-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+
+                    {/* Live Text Stack */}
+                    <div className="min-w-0 pb-0.5">
+                      <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#D8A93A]">
+                        <span>{initialProfile.esportId}</span>
+                        <span className="text-white/30">/</span>
+                        <span>{selectedRegion.name}</span>
+                        {initialProfile.entityType !== "venue" && gameName && (
+                          <>
+                            <span className="text-white/30">/</span>
+                            <span className="text-[#F7F6F2]">{gameName}</span>
+                          </>
+                        )}
+                      </div>
+                      <h2 className="font-heading text-2xl sm:text-4xl font-black uppercase text-[#F7F6F2] leading-none mt-1 truncate">
+                        {displayName || "Nama Profil Anda"}
+                      </h2>
+                      {(tagline || ign || roleName) && (
+                        <p className="text-xs sm:text-sm text-[#E5E7EB] mt-1 line-clamp-1">
+                          {tagline ||
+                            [ign ? `@${ign}` : "", roleName].filter(Boolean).join(" / ")}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Explicit Avatar Upload Button (Routes Through Unified 4:5 Cropper) */}
+                  <button
+                    type="button"
+                    onClick={() => setAvatarCropperOpen(true)}
+                    disabled={uploadingKind !== null}
+                    className="shrink-0 min-h-[40px] px-3.5 py-2 rounded-lg bg-[#14161D] hover:bg-white hover:text-[#0B0C10] border border-white/20 text-xs font-bold text-[#F7F6F2] inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {uploadingKind === "avatar" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Camera className="w-3.5 h-3.5" aria-hidden="true" />
+                    )}
+                    <span>
+                      {uploadingKind === "avatar"
+                        ? "Menyimpan Foto..."
+                        : "Potong & Unggah Foto Kartu (4:5)"}
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Hidden Native File Input for Cover Photo */}
+              <input
+                ref={coverInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="hidden"
+                onChange={(e) => handleMediaFileChange("cover", e)}
+              />
+            </div>
+
+            {/* Right 4 Cols: Live Real-Time EsportCard Preview (Including Holographic Special Editions) */}
+            <div className="lg:col-span-4 rounded-xl border border-white/14 bg-[#14161D] p-5 flex flex-col items-center justify-center gap-3">
+              <div className="w-full flex items-center justify-between gap-2 pb-2 border-b border-white/10">
+                <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-[#D8A93A]">
+                  Pratinjau Kartu Live
+                </span>
+                {activeSpecialMeta ? (
+                  <span
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[9.5px] font-extrabold uppercase border"
+                    style={{
+                      borderColor: `${activeSpecialMeta.primaryAccent}80`,
+                      color: activeSpecialMeta.primaryAccent,
+                      backgroundColor: `${activeSpecialMeta.primaryAccent}1A`,
+                    }}
+                  >
+                    <Sparkles className="w-2.5 h-2.5" aria-hidden="true" />
+                    <span>{activeSpecialMeta.shortLabel}</span>
+                  </span>
+                ) : (
+                  <span className="font-mono text-[10px] uppercase text-[#A8ABB6]">
+                    {cardRarity}
+                  </span>
                 )}
               </div>
 
-              {/* Live Preview Label */}
-              <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-10">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-[#0B0C10]/80 border border-white/15 font-mono text-[10px] font-bold uppercase tracking-widest text-[#D8A93A]">
-                  <Sparkles className="w-3 h-3" aria-hidden="true" />
-                  <span>Pratinjau Hero Live</span>
-                </span>
-              </div>
+              <EsportCard
+                type={initialProfile.entityType as CardEntityType}
+                rarity={cardRarity}
+                verification={mapVerificationToCard(initialProfile.verificationStatus)}
+                data={liveCardData}
+                size="sm"
+                interactive={true}
+              />
 
-              {/* Live Overlay Identity Preview */}
-              <div className="absolute inset-x-0 bottom-0 z-10 p-4 sm:p-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div className="flex items-end gap-4 min-w-0">
-                  {/* Live Avatar / Logo Frame */}
-                  <div className="relative shrink-0">
-                    <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden border-2 border-[#D8A93A]/70 bg-[#0B0C10]">
-                      {avatarUrl ? (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
-                          src={avatarUrl}
-                          alt={displayName || "Avatar"}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <InitialsAvatar
-                          name={displayName || initialProfile.displayName}
-                          entityType={initialProfile.entityType}
-                          size="full"
-                        />
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => avatarInputRef.current?.click()}
-                      disabled={uploadingKind !== null}
-                      aria-label="Unggah foto profil atau logo"
-                      className="absolute -bottom-2 -right-2 w-9 h-9 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white flex items-center justify-center border-2 border-[#0B0C10] transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      {uploadingKind === "avatar" ? (
-                        <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      ) : (
-                        <Camera className="w-4 h-4" aria-hidden="true" />
-                      )}
-                    </button>
-                  </div>
-
-                  {/* Live Text Stack */}
-                  <div className="min-w-0 pb-0.5">
-                    <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono text-[#D8A93A]">
-                      <span>{initialProfile.esportId}</span>
-                      <span className="text-white/30">/</span>
-                      <span>{selectedRegion.name}</span>
-                      {initialProfile.entityType !== "venue" && gameName && (
-                        <>
-                          <span className="text-white/30">/</span>
-                          <span className="text-[#F7F6F2]">{gameName}</span>
-                        </>
-                      )}
-                    </div>
-                    <h2 className="font-heading text-2xl sm:text-4xl font-black uppercase text-[#F7F6F2] leading-none mt-1 truncate">
-                      {displayName || "Nama Profil Anda"}
-                    </h2>
-                    {(tagline || ign || roleName) && (
-                      <p className="text-xs sm:text-sm text-[#E5E7EB] mt-1 line-clamp-1">
-                        {tagline ||
-                          [ign ? `@${ign}` : "", roleName].filter(Boolean).join(" / ")}
-                      </p>
-                    )}
-                  </div>
-                </div>
-
-                {/* Explicit Avatar Upload Button */}
-                <button
-                  type="button"
-                  onClick={() => avatarInputRef.current?.click()}
-                  disabled={uploadingKind !== null}
-                  className="shrink-0 min-h-[40px] px-3.5 py-2 rounded-lg bg-[#14161D] hover:bg-white hover:text-[#0B0C10] border border-white/20 text-xs font-bold text-[#F7F6F2] inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {uploadingKind === "avatar" ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Camera className="w-3.5 h-3.5" aria-hidden="true" />
-                  )}
-                  <span>
-                    {uploadingKind === "avatar"
-                      ? "Mengunggah..."
-                      : "Unggah Foto Profil / Logo (Maks 2 MB)"}
-                  </span>
-                </button>
-              </div>
+              <p className="text-[11px] font-mono text-[#A8ABB6] text-center leading-relaxed">
+                Foto dipotong rasio 4:5 agar terisi penuh merata di seluruh kartu.
+              </p>
             </div>
-
-            {/* Hidden Native File Inputs */}
-            <input
-              ref={coverInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={(e) => handleMediaFileChange("cover", e)}
-            />
-            <input
-              ref={avatarInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={(e) => handleMediaFileChange("avatar", e)}
-            />
           </div>
+
+          {/* Unified 4:5 Portrait/Card Cropper Modal */}
+          <ImageCropperModal
+            isOpen={avatarCropperOpen}
+            onClose={() => setAvatarCropperOpen(false)}
+            aspectRatioType="avatar"
+            entityName={displayName || initialProfile.displayName}
+            onUploadSuccess={handleCroppedAvatarSuccess}
+          />
 
           {/* Media Upload Feedback Banner */}
           {mediaNotice && (

@@ -16,8 +16,9 @@ import {
   Settings,
   ExternalLink,
   ArrowLeft,
+  Sparkles,
 } from "lucide-react";
-import { TOURNAMENT_TIER_CONFIG } from "@esport-sumbar/domain";
+import { getSpecialCardMeta, TOURNAMENT_TIER_CONFIG } from "@esport-sumbar/domain";
 import type { TournamentDetail } from "@/lib/services/tournaments";
 import type { ManagedProfileSummary } from "@/lib/services/managed-profiles";
 import { registerForTournamentAction } from "@/app/actions/tournaments";
@@ -228,6 +229,26 @@ export function TournamentDetailView({
                     {tournament.organizer.displayName}
                   </strong>
                 </span>
+                {(() => {
+                  const orgSpecial = tournament.organizer.specialCardType
+                    ? getSpecialCardMeta(tournament.organizer.specialCardType)
+                    : null;
+                  if (!orgSpecial) return null;
+                  return (
+                    <span
+                      title={tournament.organizer.specialCardLabel || orgSpecial.name}
+                      className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded font-mono text-[9.5px] font-extrabold uppercase border"
+                      style={{
+                        borderColor: `${orgSpecial.primaryAccent}85`,
+                        color: orgSpecial.primaryAccent,
+                        backgroundColor: `${orgSpecial.primaryAccent}1A`,
+                      }}
+                    >
+                      <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                      <span>{orgSpecial.shortLabel}</span>
+                    </span>
+                  );
+                })()}
               </Link>
 
               <span className="inline-flex items-center gap-1.5">
@@ -512,58 +533,98 @@ export function TournamentDetailView({
                   </p>
                 ) : (
                   <div className="divide-y divide-[#111216]/14 border-b border-[#111216]/16">
-                    {tournament.registrations.map((reg, idx) => (
-                      <div
-                        key={reg.id}
-                        className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#111216]/[0.025] px-2 -mx-2 transition-colors"
-                      >
-                        <div className="flex items-baseline gap-4 min-w-0">
-                          <span className="font-mono text-xs font-bold text-[#B80D3B] tabular-nums w-8 shrink-0">
-                            {String(idx + 1).padStart(2, "0")}/
-                          </span>
-                          <div className="min-w-0">
-                            <Link
-                              href={`/${reg.participantEntityType}/${reg.participantSlug}`}
-                              className="font-heading text-xl font-black uppercase text-[#111216] hover:text-[#B80D3B] truncate block transition-colors"
-                            >
-                              {reg.participantName}
-                            </Link>
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-[#4E5260] mt-0.5">
-                              <span className="font-bold text-[#8A6208]">
-                                OVR {reg.participantOvr}
-                              </span>
-                              {reg.rosterPlayers.length > 0 && reg.entryType !== "solo" && (
-                                <span>
-                                  Roster:{" "}
-                                  {reg.rosterPlayers
-                                    .map((rp) => rp.ign || rp.displayName)
-                                    .join(", ")}
+                    {tournament.registrations.map((reg, idx) => {
+                      const partSpecial = reg.participantSpecialCardType
+                        ? getSpecialCardMeta(reg.participantSpecialCardType)
+                        : null;
+
+                      return (
+                        <div
+                          key={reg.id}
+                          className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-[#111216]/[0.025] px-2 -mx-2 transition-colors"
+                        >
+                          <div className="flex items-baseline gap-4 min-w-0">
+                            <span className="font-mono text-xs font-bold text-[#B80D3B] tabular-nums w-8 shrink-0">
+                              {String(idx + 1).padStart(2, "0")}/
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <Link
+                                  href={`/${reg.participantEntityType}/${reg.participantSlug}`}
+                                  className="font-heading text-xl font-black uppercase text-[#111216] hover:text-[#B80D3B] truncate transition-colors"
+                                >
+                                  {reg.participantName}
+                                </Link>
+                                {partSpecial && (
+                                  <span
+                                    title={reg.participantSpecialCardLabel || partSpecial.name}
+                                    className="inline-flex items-center gap-1 px-1.5 py-[1.5px] rounded bg-[#0B0C10] font-mono text-[9px] font-extrabold uppercase tracking-wider shrink-0"
+                                    style={{
+                                      color: partSpecial.primaryAccent,
+                                      border: `1px solid ${partSpecial.primaryAccent}85`,
+                                    }}
+                                  >
+                                    <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                                    <span>{partSpecial.shortLabel}</span>
+                                  </span>
+                                )}
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-[#4E5260] mt-0.5">
+                                <span className="font-bold text-[#8A6208]">
+                                  OVR {reg.participantOvr}
                                 </span>
-                              )}
+                                {reg.rosterPlayers.length > 0 && reg.entryType !== "solo" && (
+                                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                                    <span>Roster:</span>
+                                    {reg.rosterPlayers.map((rp, rpIdx) => {
+                                      const rpMeta = rp.specialCardType
+                                        ? getSpecialCardMeta(rp.specialCardType)
+                                        : null;
+                                      return (
+                                        <span
+                                          key={rp.id}
+                                          className="inline-flex items-center gap-1"
+                                        >
+                                          <span>{rp.ign || rp.displayName}</span>
+                                          {rpMeta && (
+                                            <span
+                                              className="px-1 py-[0.5px] rounded bg-[#0B0C10] text-[8.5px] font-bold uppercase"
+                                              style={{ color: rpMeta.primaryAccent }}
+                                            >
+                                              {rpMeta.shortLabel}
+                                            </span>
+                                          )}
+                                          {rpIdx < reg.rosterPlayers.length - 1 ? "," : ""}
+                                        </span>
+                                      );
+                                    })}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
-                        </div>
 
-                        <div className="flex items-center gap-3 shrink-0 pl-12 sm:pl-0">
-                          {reg.finalPlacement && (
-                            <span className="font-mono text-xs font-bold uppercase text-[#8A6208]">
-                              Juara #{reg.finalPlacement}
+                          <div className="flex items-center gap-3 shrink-0 pl-12 sm:pl-0">
+                            {reg.finalPlacement && (
+                              <span className="font-mono text-xs font-bold uppercase text-[#8A6208]">
+                                Juara #{reg.finalPlacement}
+                              </span>
+                            )}
+                            <span
+                              className={`font-mono text-[11px] uppercase font-bold ${
+                                reg.status === "checked_in" || reg.status === "approved"
+                                  ? "text-[#0E5E3B]"
+                                  : reg.status === "rejected"
+                                  ? "text-[#B80D3B]"
+                                  : "text-[#9A3412]"
+                              }`}
+                            >
+                              {reg.status}
                             </span>
-                          )}
-                          <span
-                            className={`font-mono text-[11px] uppercase font-bold ${
-                              reg.status === "checked_in" || reg.status === "approved"
-                                ? "text-[#0E5E3B]"
-                                : reg.status === "rejected"
-                                ? "text-[#B80D3B]"
-                                : "text-[#9A3412]"
-                            }`}
-                          >
-                            {reg.status}
-                          </span>
+                          </div>
                         </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

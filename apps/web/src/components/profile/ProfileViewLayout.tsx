@@ -21,7 +21,9 @@ import {
   Share2,
   Clock,
   ExternalLink,
+  Sparkles,
 } from "lucide-react";
+import { getSpecialCardMeta } from "@esport-sumbar/domain";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import type { ActiveRelationItem } from "@/lib/services/relations";
 import type { EntityType } from "@/lib/supabase/database.types";
@@ -477,6 +479,7 @@ function EditorialRelationRow({
 }) {
   const other = item.otherProfile;
   const url = getRelationProfileUrl(other);
+  const specialMeta = other.specialCardType ? getSpecialCardMeta(other.specialCardType) : null;
 
   return (
     <Link
@@ -498,12 +501,25 @@ function EditorialRelationRow({
         </div>
 
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span className="font-heading text-lg font-black uppercase text-[#111216] group-hover:text-[#B80D3B] transition-colors truncate">
               {other.displayName}
             </span>
             {other.verificationStatus === "verified" && (
               <ShieldCheck className="w-4 h-4 text-[#8A6208] shrink-0" aria-hidden="true" />
+            )}
+            {specialMeta && (
+              <span
+                title={other.specialCardLabel || specialMeta.name}
+                className="inline-flex items-center gap-1 px-1.5 py-[1.5px] rounded bg-[#0B0C10] font-mono text-[9px] font-extrabold uppercase tracking-wider shrink-0"
+                style={{
+                  color: specialMeta.primaryAccent,
+                  border: `1px solid ${specialMeta.primaryAccent}85`,
+                }}
+              >
+                <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                <span>{specialMeta.shortLabel}</span>
+              </span>
             )}
           </div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-mono text-[#4E5260]">

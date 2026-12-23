@@ -14,6 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import type { ProfileSocialSnapshot, SocialPersonItem } from "@/types/social";
+import { getSpecialCardMeta } from "@esport-sumbar/domain";
 import { InitialsAvatar } from "@/components/ui/InitialsAvatar";
 
 const ENTITY_LABELS: Record<string, string> = {
@@ -153,6 +154,7 @@ export function PlayerSocialActionButtons({
 function SocialPersonRow({ person }: { person: SocialPersonItem }) {
   const href = getPersonHref(person);
   const label = ENTITY_LABELS[person.entityType] || person.entityType;
+  const specialMeta = person.specialCardType ? getSpecialCardMeta(person.specialCardType) : null;
   const content = (
     <div className="py-3.5 px-2 -mx-2 flex items-center justify-between gap-3 hover:bg-[#111216]/[0.035] transition-colors">
       <div className="flex items-center gap-3 min-w-0">
@@ -182,6 +184,19 @@ function SocialPersonRow({ person }: { person: SocialPersonItem }) {
             </span>
             {person.verificationStatus === "verified" && (
               <ShieldCheck className="w-4 h-4 text-[#8A6208] shrink-0" aria-hidden="true" />
+            )}
+            {specialMeta && (
+              <span
+                title={person.specialCardLabel || specialMeta.name}
+                className="inline-flex items-center gap-1 px-1.5 py-[1.5px] rounded bg-[#0B0C10] font-mono text-[9px] font-extrabold uppercase tracking-wider shrink-0"
+                style={{
+                  color: specialMeta.primaryAccent,
+                  border: `1px solid ${specialMeta.primaryAccent}85`,
+                }}
+              >
+                <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                <span>{specialMeta.shortLabel}</span>
+              </span>
             )}
             {person.isMutual && (
               <span className="px-1.5 py-0.5 rounded-sm bg-[#2BB673]/15 border border-[#2BB673]/40 font-mono text-[9px] font-bold uppercase text-[#146C43]">

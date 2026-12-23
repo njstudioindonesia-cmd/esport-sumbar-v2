@@ -4,7 +4,12 @@ import crypto from "crypto";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
-import { recordAuditLog, triggerTagRevalidation } from "@esport-sumbar/domain";
+import {
+  recordAuditLog,
+  triggerTagRevalidation,
+  isValidSpecialCardType,
+  type SpecialCardType,
+} from "@esport-sumbar/domain";
 import { isValidUuid, sanitizeSafeUrl } from "@/lib/security/hardening";
 
 export interface VerificationReviewInput {
@@ -33,6 +38,15 @@ export interface SignedEvidenceDocument {
   unavailableReason?: string;
 }
 
+export interface AdminProfilePrivateSummary {
+  managerName: string | null;
+  managerRole: string | null;
+  whatsappE164: string | null;
+  managerWhatsapp: string | null;
+  contactEmail: string | null;
+  addressStreet: string | null;
+}
+
 export interface PendingOrganizationItem {
   id: string;
   accountId: string;
@@ -45,6 +59,12 @@ export interface PendingOrganizationItem {
   bio: string;
   avatarUrl: string | null;
   email: string;
+  attributes: Record<string, any>;
+  socialLinks: Record<string, string>;
+  verificationStatus: string;
+  specialCardType: SpecialCardType | null;
+  specialCardLabel: string | null;
+  privateContact: AdminProfilePrivateSummary | null;
   approvalStatus: "pending_approval" | "approved" | "rejected";
   approvalNotes: string | null;
   approvedAt: string | null;
@@ -414,57 +434,113 @@ export async function getPendingOrganizationsAdminAction(): Promise<{
     }
 
     const adminDb = createAdminClient();
-    const { data: orgProfiles, error } = await (adminDb as any)
+    let orgRes = await (adminDb as any)
       .from("profiles")
       .select(
-        "id, account_id, display_name, esport_id, entity_type, bio, avatar_url, avatar_path, approval_status, approval_notes, approved_at, terms_accepted_at, terms_version, created_at, regions(name, code), games(name)"
+        "id, account_id, display_name, esport_id, entity_type, bio, avatar_url, avatar_path, attributes, social_links_jsonb, verification_status, special_card_type, special_card_label, approval_status, approval_notes, approved_at, terms_accepted_at, terms_version, created_at, regions(name, code), games(name)"
       )
       .in("entity_type", [...ORG_ENTITY_TYPES])
       .order("created_at", { ascending: false })
       .limit(200);
 
-    if (error) {
-      return { success: false, items: [], pendingCount: 0, error: error.message };
+    if (
+      orgRes.error &&
+      (orgRes.error.code === "42703" ||
+        orgRes.error.code === "PGRST204" ||
+        String(orgRes.error.message || "").includes("special_card_type") ||
+        String(orgRes.error.message || "").includes("social_links_jsonb"))
+    ) {
+      orgRes = await (adminDb as any)
+        .from("profiles")
+        .select(
+          "id, account_id, display_name, esport_id, entity_type, bio, avatar_url, avatar_path, attributes, verification_status, approval_status, approval_notes, approved_at, terms_accepted_at, terms_version, created_at, regions(name, code), games(name)"
+        )
+        .in("entity_type", [...ORG_ENTITY_TYPES])
+        .order("created_at", { ascending: false })
+        .limit(200);
     }
 
-    const rows: any[] = Array.isArray(orgProfiles) ? orgProfiles : [];
+    if (orgRes.error) {
+      return { success: false, items: [], pendingCount: 0, error: orgRes.error.message };
+    }
+
+    const rows: any[] = Array.isArray(orgRes.data) ? orgRes.data : [];
     const accountIds = Array.from(
       new Set(rows.map((r) => r.account_id).filter((v): v is string => typeof v === "string"))
     );
+    const profileIds = Array.from(
+      new Set(rows.map((r) => r.id).filter((v): v is string => typeof v === "string"))
+    );
 
     const emailMap = new Map<string, string>();
-    if (accountIds.length > 0) {
-      const { data: accounts } = await adminDb
-        .from("accounts")
-        .select("id, email")
-        .in("id", accountIds);
-      (accounts || []).forEach((a: any) => {
-        if (a?.id) emailMap.set(a.id, a.email || "-");
-      });
-    }
+    const privateMap = new Map<string, AdminProfilePrivateSummary>();
 
-    const items: PendingOrganizationItem[] = rows.map((p: any) => ({
-      id: p.id,
-      accountId: p.account_id,
-      displayName: p.display_name || "Organisasi Tanpa Nama",
-      esportId: p.esport_id || "-",
-      entityType: p.entity_type,
-      region: p.regions?.name || "Sumatera Barat",
-      regionCode: p.regions?.code || "SB",
-      game: p.games?.name || "Multi-Game",
-      bio: p.bio || "",
-      avatarUrl: sanitizeSafeUrl(p.avatar_url || p.avatar_path, { requireHttps: true }),
-      email: emailMap.get(p.account_id) || "-",
-      approvalStatus:
-        p.approval_status === "pending_approval" || p.approval_status === "rejected"
-          ? p.approval_status
-          : "approved",
-      approvalNotes: p.approval_notes || null,
-      approvedAt: p.approved_at || null,
-      termsAcceptedAt: p.terms_accepted_at || null,
-      termsVersion: p.terms_version || null,
-      createdAt: p.created_at || new Date().toISOString(),
-    }));
+    const [accountsRes, privateRes] = await Promise.all([
+      accountIds.length > 0
+        ? adminDb.from("accounts").select("id, email").in("id", accountIds)
+        : Promise.resolve({ data: [] as any[] }),
+      profileIds.length > 0
+        ? (adminDb as any)
+            .from("profile_private")
+            .select(
+              "profile_id, manager_name, manager_role, whatsapp_e164, manager_whatsapp, contact_email, address_street"
+            )
+            .in("profile_id", profileIds)
+        : Promise.resolve({ data: [] as any[] }),
+    ]);
+
+    (accountsRes.data || []).forEach((a: any) => {
+      if (a?.id) emailMap.set(a.id, a.email || "-");
+    });
+
+    (privateRes.data || []).forEach((pr: any) => {
+      if (!pr?.profile_id) return;
+      privateMap.set(pr.profile_id, {
+        managerName: pr.manager_name || null,
+        managerRole: pr.manager_role || null,
+        whatsappE164: pr.whatsapp_e164 || null,
+        managerWhatsapp: pr.manager_whatsapp || null,
+        contactEmail: pr.contact_email || null,
+        addressStreet: pr.address_street || null,
+      });
+    });
+
+    const items: PendingOrganizationItem[] = rows.map((p: any) => {
+      const validSpecial = isValidSpecialCardType(p.special_card_type)
+        ? (p.special_card_type as SpecialCardType)
+        : null;
+      return {
+        id: p.id,
+        accountId: p.account_id,
+        displayName: p.display_name || "Organisasi Tanpa Nama",
+        esportId: p.esport_id || "-",
+        entityType: p.entity_type,
+        region: p.regions?.name || "Sumatera Barat",
+        regionCode: p.regions?.code || "SB",
+        game: p.games?.name || "Multi-Game",
+        bio: p.bio || "",
+        avatarUrl: sanitizeSafeUrl(p.avatar_url || p.avatar_path, { requireHttps: true }),
+        email: emailMap.get(p.account_id) || "-",
+        attributes: p.attributes && typeof p.attributes === "object" ? p.attributes : {},
+        socialLinks:
+          p.social_links_jsonb && typeof p.social_links_jsonb === "object"
+            ? p.social_links_jsonb
+            : {},
+        verificationStatus: p.verification_status || "unverified",
+        specialCardType: validSpecial,
+        specialCardLabel: validSpecial ? p.special_card_label || null : null,
+        privateContact: privateMap.get(p.id) || null,
+        approvalStatus:
+          p.approval_status === "pending_approval" || p.approval_status === "rejected"
+            ? p.approval_status
+            : "approved",
+        approvalNotes: p.approval_notes || null,
+        approvedAt: p.approved_at || null,
+        termsAcceptedAt: p.terms_accepted_at || null,
+        termsVersion: p.terms_version || null,
+        createdAt: p.created_at || new Date().toISOString(),
+      };
+    });
 
     // Sort pending_approval to top, oldest pending first
     items.sort((a, b) => {
@@ -652,22 +728,54 @@ export async function getVerificationQueueAction() {
 
     const adminDb = createAdminClient();
 
-    const [{ data: requests, error: reqErr }, { data: allProfiles }] = await Promise.all([
-      adminDb
+    let [reqRes, profRes] = await Promise.all([
+      (adminDb as any)
         .from("verification_requests")
         .select(
-          "id, profile_id, status, submitted_at, notes, evidence_files, profiles(id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, games(name), regions(name, code))"
+          "id, profile_id, status, submitted_at, notes, evidence_files, profiles(id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, special_card_type, special_card_label, approval_status, terms_accepted_at, terms_version, games(name), regions(name, code))"
         )
         .order("submitted_at", { ascending: true })
         .limit(150),
-      adminDb
+      (adminDb as any)
         .from("profiles")
         .select(
-          "id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, created_at, games(name), regions(name, code)"
+          "id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, special_card_type, special_card_label, approval_status, terms_accepted_at, terms_version, created_at, games(name), regions(name, code)"
         )
         .order("created_at", { ascending: false })
         .limit(150),
     ]);
+
+    if (
+      (reqRes.error &&
+        (reqRes.error.code === "42703" ||
+          reqRes.error.code === "PGRST204" ||
+          String(reqRes.error.message || "").includes("special_card_type"))) ||
+      (profRes.error &&
+        (profRes.error.code === "42703" ||
+          profRes.error.code === "PGRST204" ||
+          String(profRes.error.message || "").includes("special_card_type")))
+    ) {
+      [reqRes, profRes] = await Promise.all([
+        (adminDb as any)
+          .from("verification_requests")
+          .select(
+            "id, profile_id, status, submitted_at, notes, evidence_files, profiles(id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, approval_status, terms_accepted_at, terms_version, games(name), regions(name, code))"
+          )
+          .order("submitted_at", { ascending: true })
+          .limit(150),
+        (adminDb as any)
+          .from("profiles")
+          .select(
+            "id, account_id, display_name, ign, entity_type, esport_id, role_name, rarity_tier, avatar_url, avatar_path, bio, attributes, verification_status, approval_status, terms_accepted_at, terms_version, created_at, games(name), regions(name, code)"
+          )
+          .order("created_at", { ascending: false })
+          .limit(150),
+      ]);
+    }
+
+    const requests = reqRes.data;
+    const reqErr = reqRes.error;
+    const allProfiles = profRes.data;
 
     const items: any[] = [];
     const seenProfileIds = new Set<string>();
@@ -680,6 +788,9 @@ export async function getVerificationQueueAction() {
         const safeAvatar = sanitizeSafeUrl(prof.avatar_url || prof.avatar_path, {
           requireHttps: true,
         });
+        const validSpecial = isValidSpecialCardType(prof.special_card_type)
+          ? (prof.special_card_type as SpecialCardType)
+          : null;
 
         // Do NOT call storage.createSignedUrl() for every row in list view (eliminates up to 80+ HTTP calls).
         // Evidence URLs are signed lazily on-demand when an admin opens the review modal.
@@ -708,7 +819,7 @@ export async function getVerificationQueueAction() {
           ign: prof.ign || "-",
           esportId: prof.esport_id || "-",
           type: prof.entity_type || "player",
-          game: prof.games?.name || "Esport",
+          game: prof.games?.name || (prof.entity_type === "organizer" ? "Multi-Game" : "Esport"),
           region: prof.regions?.name || "Sumatera Barat",
           regionCode: prof.regions?.code || "SB",
           status: q.status || "submitted",
@@ -719,6 +830,11 @@ export async function getVerificationQueueAction() {
             roleName: prof.role_name || "-",
             avatarUrl: safeAvatar,
             rarityTier: prof.rarity_tier || "rookie",
+            specialCardType: validSpecial,
+            specialCardLabel: validSpecial ? prof.special_card_label || null : null,
+            approvalStatus: prof.approval_status || null,
+            termsAcceptedAt: prof.terms_accepted_at || null,
+            termsVersion: prof.terms_version || null,
             bio: prof.bio || "",
             attributes: prof.attributes || {},
           },
@@ -730,6 +846,9 @@ export async function getVerificationQueueAction() {
     (allProfiles || []).forEach((p: any) => {
       if (!seenProfileIds.has(p.id)) {
         const safeAvatar = sanitizeSafeUrl(p.avatar_url || p.avatar_path, { requireHttps: true });
+        const validSpecial = isValidSpecialCardType(p.special_card_type)
+          ? (p.special_card_type as SpecialCardType)
+          : null;
         items.push({
           id: p.id,
           profileId: p.id,
@@ -737,7 +856,7 @@ export async function getVerificationQueueAction() {
           ign: p.ign || "-",
           esportId: p.esport_id || "-",
           type: p.entity_type || "player",
-          game: p.games?.name || "Esport",
+          game: p.games?.name || (p.entity_type === "organizer" ? "Multi-Game" : "Esport"),
           region: p.regions?.name || "Sumatera Barat",
           regionCode: p.regions?.code || "SB",
           status: p.verification_status || "unverified",
@@ -748,6 +867,11 @@ export async function getVerificationQueueAction() {
             roleName: p.role_name || "-",
             avatarUrl: safeAvatar,
             rarityTier: p.rarity_tier || "rookie",
+            specialCardType: validSpecial,
+            specialCardLabel: validSpecial ? p.special_card_label || null : null,
+            approvalStatus: p.approval_status || null,
+            termsAcceptedAt: p.terms_accepted_at || null,
+            termsVersion: p.terms_version || null,
             bio: p.bio || "",
             attributes: p.attributes || {},
           },
@@ -858,14 +982,45 @@ export async function getVerificationDetailAction(id: string) {
       .or(`id.eq.${id},profile_id.eq.${id}`)
       .maybeSingle();
 
+    const loadPrivateContact = async (
+      targetProfId: string
+    ): Promise<AdminProfilePrivateSummary | null> => {
+      try {
+        const { data: pr } = await (adminDb as any)
+          .from("profile_private")
+          .select(
+            "manager_name, manager_role, whatsapp_e164, manager_whatsapp, contact_email, address_street"
+          )
+          .eq("profile_id", targetProfId)
+          .maybeSingle();
+        if (!pr) return null;
+        return {
+          managerName: pr.manager_name || null,
+          managerRole: pr.manager_role || null,
+          whatsappE164: pr.whatsapp_e164 || null,
+          managerWhatsapp: pr.manager_whatsapp || null,
+          contactEmail: pr.contact_email || null,
+          addressStreet: pr.address_street || null,
+        };
+      } catch {
+        return null;
+      }
+    };
+
     if (request) {
       const prof = (request as any).profiles;
       const submittedIso = request.submitted_at || request.created_at || new Date().toISOString();
-      const signedDocs = await signEvidenceDocuments(
-        adminDb,
-        Array.isArray(request.evidence_files) ? (request.evidence_files as any[]) : [],
-        prof?.account_id
-      );
+      const [signedDocs, profilePrivate] = await Promise.all([
+        signEvidenceDocuments(
+          adminDb,
+          Array.isArray(request.evidence_files) ? (request.evidence_files as any[]) : [],
+          prof?.account_id
+        ),
+        loadPrivateContact(request.profile_id),
+      ]);
+      const validSpecial = isValidSpecialCardType(prof?.special_card_type)
+        ? (prof.special_card_type as SpecialCardType)
+        : null;
       return {
         success: true,
         currentAdminId,
@@ -878,7 +1033,7 @@ export async function getVerificationDetailAction(id: string) {
           ign: prof?.ign || "-",
           esportId: prof?.esport_id || "-",
           type: prof?.entity_type || "player",
-          game: prof?.games?.name || "Esport",
+          game: prof?.games?.name || (prof?.entity_type === "organizer" ? "Multi-Game" : "Esport"),
           region: prof?.regions?.name || "Sumatera Barat",
           regionCode: prof?.regions?.code || "SB",
           status: request.status,
@@ -889,6 +1044,12 @@ export async function getVerificationDetailAction(id: string) {
           bio: prof?.bio,
           avatarUrl: sanitizeSafeUrl(prof?.avatar_url || prof?.avatar_path, { requireHttps: true }),
           rarityTier: prof?.rarity_tier || "rookie",
+          specialCardType: validSpecial,
+          specialCardLabel: validSpecial ? prof?.special_card_label || null : null,
+          approvalStatus: prof?.approval_status || null,
+          termsAcceptedAt: prof?.terms_accepted_at || null,
+          termsVersion: prof?.terms_version || null,
+          profilePrivate,
           attributes: prof?.attributes || {},
           documents: signedDocs,
         },
@@ -906,6 +1067,11 @@ export async function getVerificationDetailAction(id: string) {
       const safeAvatar = sanitizeSafeUrl(profile.avatar_url || profile.avatar_path, {
         requireHttps: true,
       });
+      const profilePrivate = await loadPrivateContact(profile.id);
+      const profAny = profile as any;
+      const validSpecial = isValidSpecialCardType(profAny.special_card_type)
+        ? (profAny.special_card_type as SpecialCardType)
+        : null;
       return {
         success: true,
         currentAdminId,
@@ -918,7 +1084,9 @@ export async function getVerificationDetailAction(id: string) {
           ign: profile.ign || "-",
           esportId: profile.esport_id || "-",
           type: profile.entity_type || "player",
-          game: (profile.games as any)?.name || "Esport",
+          game:
+            (profile.games as any)?.name ||
+            (profile.entity_type === "organizer" ? "Multi-Game" : "Esport"),
           region: (profile.regions as any)?.name || "Sumatera Barat",
           regionCode: (profile.regions as any)?.code || "SB",
           status: profile.verification_status || "unverified",
@@ -929,6 +1097,12 @@ export async function getVerificationDetailAction(id: string) {
           bio: profile.bio,
           avatarUrl: safeAvatar,
           rarityTier: profile.rarity_tier || "rookie",
+          specialCardType: validSpecial,
+          specialCardLabel: validSpecial ? profAny.special_card_label || null : null,
+          approvalStatus: profAny.approval_status || null,
+          termsAcceptedAt: profAny.terms_accepted_at || null,
+          termsVersion: profAny.terms_version || null,
+          profilePrivate,
           attributes: profile.attributes || {},
           documents: safeAvatar
             ? [

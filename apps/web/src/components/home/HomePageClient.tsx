@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { ArrowRight, Trophy, ShieldCheck } from "lucide-react";
+import { ArrowRight, Trophy, ShieldCheck, CheckCircle2 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { EsportCard } from "@/components/card/EsportCard";
@@ -12,9 +12,11 @@ import { RevealBlock } from "@/components/motion/EditorialMotion";
 import { SponsorLogoStrip } from "@/components/ads/SponsorLogoStrip";
 import { AdBannerSlot } from "@/components/ads/AdBannerSlot";
 import { SectionErrorBoundary } from "@/components/resilience/SectionErrorBoundary";
+import { SumbarInteractiveMap } from "@/components/regions/SumbarInteractiveMap";
 import { OFFICIAL_GAMES } from "@/data/games";
-import { TOURNAMENT_TIER_CONFIG } from "@esport-sumbar/domain";
-import type { PlatformStats } from "@/lib/services/stats";
+import { createClient } from "@/lib/supabase/client";
+import { TOURNAMENT_TIER_CONFIG, getSpecialCardMeta } from "@esport-sumbar/domain";
+import type { PlatformStats, RegionMapStat } from "@/lib/services/stats";
 import type { PublicArticle } from "@/lib/services/news";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import type { Banner, ContentBlock } from "@esport-sumbar/contracts";
@@ -22,8 +24,19 @@ import type { AdBannerItem, SponsorLogoItem } from "@/lib/services/ads";
 import type { TournamentSummary } from "@/lib/services/tournaments";
 import type { LeaderboardEntry } from "@/lib/services/ratings";
 
+export interface HomeAuthViewer {
+  isAuthenticated: boolean;
+  email: string | null;
+  primaryProfile: UnifiedProfileDetail | null;
+  managedProfilesCount: number;
+  hasOrganizerProfile: boolean;
+  hasTeamProfile: boolean;
+  ownedEntityTypes?: string[];
+}
+
 interface HomePageClientProps {
   stats: PlatformStats;
+  mapStats?: Record<string, RegionMapStat>;
   articles: PublicArticle[];
   profiles: UnifiedProfileDetail[];
   sponsors?: SponsorLogoItem[];
@@ -32,6 +45,7 @@ interface HomePageClientProps {
   topBanners?: Banner[];
   middleBanners?: Banner[];
   heroBlock?: ContentBlock | null;
+  authViewer?: HomeAuthViewer;
   initialMyProfile?: UnifiedProfileDetail | null;
   tournaments?: TournamentSummary[];
   topRatedPlayers?: LeaderboardEntry[];
@@ -47,9 +61,10 @@ interface JourneyStepSpec {
   ctaHref: string;
   secondaryLabel: string;
   secondaryHref: string;
+  isCompleted?: boolean;
 }
 
-const JOURNEY_STEPS: JourneyStepSpec[] = [
+const GUEST_JOURNEY_STEPS: JourneyStepSpec[] = [
   {
     num: "01",
     title: "Daftar & Pilih Peran",
@@ -59,7 +74,7 @@ const JOURNEY_STEPS: JourneyStepSpec[] = [
     points: [
       "1 akun dapat mengelola profil pribadi sekaligus organisasi (Co-Manager)",
       "Isi domisili 19 kota/kabupaten Sumbar dan cabang game utama",
-      "Pratinjau kartu real-time dengan perlindungan privasi UU PDP",
+      "Pratinjau kartu real-time dengan perlindungan privasi data pribadi",
     ],
     ctaLabel: "Mulai Langkah 01",
     ctaHref: "/register",
@@ -138,7 +153,7 @@ const ROLE_SPECS: RoleExplorerSpec[] = [
     highlights: [
       "Kartu 4 tier otomatis mengikuti perkembangan OVR dan status verifikasi",
       "Tercatat otomatis di papan peringkat per cabang game dan kota",
-      "Perlindungan data khusus pelajar di bawah 18 tahun sesuai UU PDP",
+      "Perlindungan data khusus pelajar di bawah 18 tahun secara ketat",
     ],
     directoryHref: "/players",
     directoryLabel: "Direktori Atlet",
@@ -309,12 +324,14 @@ const HERO_TIER_PREVIEWS = [
 
 export function HomePageClient({
   stats,
+  mapStats,
   articles,
   profiles,
   sponsors = [],
   premiumAds = [],
   standardAds = [],
   heroBlock,
+  authViewer,
   initialMyProfile,
   tournaments = [],
   topRatedPlayers = [],
@@ -322,6 +339,196 @@ export function HomePageClient({
   const [activeStepIdx, setActiveStepIdx] = useState(0);
   const [activeRoleId, setActiveRoleId] = useState<string>("player");
   const [selectedGame, setSelectedGame] = useState<string>("all");
+
+  const activeProfile = authViewer?.primaryProfile ?? initialMyProfile ?? null;
+  const serverAuthenticated = Boolean(authViewer?.isAuthenticated || activeProfile);
+
+  const [clientIsAuthenticated, setClientIsAuthenticated] = useState<boolean>(serverAuthenticated);
+  const [clientAuthEmail, setClientAuthEmail] = useState<string | null>(
+    authViewer?.email ?? null
+  );
+
+  // Client-side session verification so soft navigations from /login or /onboarding never flash /register
+  useEffect(() => {
+    let active = true;
+    let unsubscribe: (() => void) | null = null;
+
+    try {
+      const supabase = createClient();
+
+      const verifySession = async () => {
+        try {
+          if (typeof supabase.auth?.getSession === "function") {
+            const { data } = await supabase.auth.getSession();
+            if (!active) return;
+            const user = data?.session?.user ?? null;
+            if (user) {
+              setClientIsAuthenticated(true);
+              setClientAuthEmail(user.email || null);
+            } else if (!activeProfile) {
+              setClientIsAuthenticated(false);
+              setClientAuthEmail(null);
+            }
+          } else if (typeof supabase.auth?.getUser === "function") {
+            const { data } = await supabase.auth.getUser();
+            if (!active) return;
+            const user = data?.user ?? null;
+            if (user) {
+              setClientIsAuthenticated(true);
+              setClientAuthEmail(user.email || null);
+            }
+          }
+        } catch {
+          // Keep SSR auth state gracefully
+        }
+      };
+
+      verifySession();
+
+      if (typeof supabase.auth?.onAuthStateChange === "function") {
+        const sub = supabase.auth.onAuthStateChange((_event, session) => {
+          if (!active) return;
+          if (session?.user) {
+            setClientIsAuthenticated(true);
+            setClientAuthEmail(session.user.email || null);
+          } else {
+            setClientIsAuthenticated(false);
+            setClientAuthEmail(null);
+          }
+        });
+        unsubscribe = () => sub?.data?.subscription?.unsubscribe?.();
+      }
+    } catch {
+      // Ignore client init errors gracefully
+    }
+
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [activeProfile]);
+
+  const isAuthenticated = clientIsAuthenticated || Boolean(activeProfile);
+  const isRegisteredMember = Boolean(activeProfile);
+  const isProfilelessAuthenticated = isAuthenticated && !activeProfile;
+  const viewerEmail = clientAuthEmail ?? authViewer?.email ?? null;
+  const hasOrganizerProfile = Boolean(
+    authViewer?.hasOrganizerProfile || activeProfile?.entityType === "organizer"
+  );
+  const hasTeamProfile = Boolean(
+    authViewer?.hasTeamProfile || activeProfile?.entityType === "team"
+  );
+  const ownedEntityTypes = useMemo(() => {
+    const base = authViewer?.ownedEntityTypes ? [...authViewer.ownedEntityTypes] : [];
+    if (activeProfile && !base.includes(activeProfile.entityType)) {
+      base.push(activeProfile.entityType);
+    }
+    return base;
+  }, [authViewer?.ownedEntityTypes, activeProfile]);
+
+  const hasPersonalProfile =
+    ownedEntityTypes.includes("player") || ownedEntityTypes.includes("coach");
+
+  const activeProfileSpecialMeta = activeProfile
+    ? getSpecialCardMeta(activeProfile.specialCardType)
+    : null;
+
+  // Dynamic 4-Step Journey tailored to Auth State (zero /register or /login noise for signed-in users)
+  const journeySteps = useMemo<JourneyStepSpec[]>(() => {
+    if (isRegisteredMember && activeProfile) {
+      const isVerified = activeProfile.verificationStatus === "verified";
+      return [
+        {
+          num: "01",
+          title: "Akun & Kartu Aktif",
+          headline: `Kartu ESPORT ID ${activeProfile.esportId} sudah aktif`,
+          description:
+            "Profil Anda telah terdaftar resmi di ekosistem ESPORT SUMBAR. Perbarui foto kartu, bio, atau kelola profil organisasi tambahan langsung dari dashboard Anda.",
+          points: [
+            `Profil utama aktif: ${activeProfile.displayName} (${activeProfile.regionName})`,
+            "Dapat menambah atau mengelola profil Tim, Komunitas, Venue, atau EO dari akun yang sama",
+            "Kartu digital Marawa Monolith siap dibagikan beserta kode QR publik",
+          ],
+          ctaLabel: "Buka Kartu & Dashboard",
+          ctaHref: "/me/card",
+          secondaryLabel: "Edit Profil",
+          secondaryHref: "/me/edit",
+          isCompleted: true,
+        },
+        {
+          num: "02",
+          title: isVerified ? "Verifikasi Emas Aktif" : "Ajukan Verifikasi Emas",
+          headline: isVerified
+            ? "Lencana Emas resmi telah aktif pada kartu Anda"
+            : "Buka Lencana Emas dan akses Tier Elite serta Legend",
+          description: isVerified
+            ? "Status verifikasi resmi Anda sudah aktif. Kartu Anda siap mengikuti seluruh turnamen ber-rating dan menampilkan segel keaslian saat QR dipindai."
+            : "Unggah bukti identitas dan akun in-game melalui jalur verifikasi satu pintu. Lencana Emas membuka kenaikan tier kartu ke Elite 24K Gold dan Legend Carbon.",
+          points: [
+            "Bukti verifikasi tersimpan privat dan tidak pernah dipublikasikan",
+            "Memvalidasi nomor ESPORT ID untuk turnamen Tier 1 sampai 4",
+            "Syarat utama membuka kenaikan tier Elite dan Legend",
+          ],
+          ctaLabel: isVerified ? "Lihat Kartu Terverifikasi" : "Ajukan Verifikasi Emas",
+          ctaHref: isVerified ? "/me/card" : "/me/verification",
+          secondaryLabel: "Cek Keaslian Kartu QR",
+          secondaryHref: "/verify",
+          isCompleted: isVerified,
+        },
+        {
+          num: "03",
+          title: "Hubungkan ke Tim & Ekosistem",
+          headline: "Perluas koneksi dua arah lintas 8 entitas Ranah Minang",
+          description:
+            "Gabung roster Tim, terhubung dengan Pelatih, daftar di Komunitas, UKM Kampus, atau Ekskul Sekolah secara dua arah agar tampil di kartu dan profil publik Anda.",
+          points: [
+            "Validasi dua arah agar seluruh afiliasi roster tercatat akurat",
+            "Rating Tim otomatis tersinkronisasi dari kekuatan roster Atlet aktif",
+            "Kelola undangan masuk dan relasi organisasi dari satu hub",
+          ],
+          ctaLabel: "Buka Hub Ekosistem",
+          ctaHref: "/me/ecosystem",
+          secondaryLabel: "Jelajahi Direktori",
+          secondaryHref: "/explore",
+        },
+        {
+          num: "04",
+          title: "Ikut Turnamen & Naikkan OVR",
+          headline: "Bertanding di turnamen resmi EO untuk menaikkan OVR ESBR",
+          description:
+            "Ikuti turnamen Solo maupun Tim dari Event Organizer terdaftar. Setiap hasil laga ber-rating langsung mengalkulasi ulang OVR 4 pilar (MEC 40%, PRF 30%, MAC 20%, MNT 10%).",
+          points: [
+            "Rumus OVR 4 Pilar: (Mech x 0,4) + (Perf x 0,3) + (Macro x 0,2) + (Mental x 0,1)",
+            "Progres menang seimbang tanpa penalti drop ekstrem dari satu laga",
+            "Pantau posisi Anda pada papan peringkat live Sumatera Barat",
+          ],
+          ctaLabel: "Ikuti Turnamen",
+          ctaHref: "/tournaments",
+          secondaryLabel: "Papan Peringkat",
+          secondaryHref: "/leaderboard",
+        },
+      ];
+    }
+
+    if (isProfilelessAuthenticated) {
+      return [
+        {
+          ...GUEST_JOURNEY_STEPS[0],
+          title: "Lengkapi Kartu ESPORT ID",
+          headline: "Akun Anda sudah aktif, lengkapi data kartu sekarang",
+          description:
+            "Anda sudah berhasil masuk ke akun ESPORT SUMBAR. Pilih peran utama Anda dan lengkapi formulir singkat untuk menerbitkan kartu kolektor Marawa Monolith.",
+          ctaLabel: "Lanjutkan Buat Kartu ESPORT ID",
+          ctaHref: "/onboarding",
+          secondaryLabel: "Jelajahi Direktori",
+          secondaryHref: "/explore",
+        },
+        ...GUEST_JOURNEY_STEPS.slice(1),
+      ];
+    }
+
+    return GUEST_JOURNEY_STEPS;
+  }, [isRegisteredMember, isProfilelessAuthenticated, activeProfile]);
 
   const mappedCards = useMemo(
     () => profiles.map((p) => ({ profile: p, card: mapProfileToCardVariantItem(p) })),
@@ -350,8 +557,55 @@ export function HomePageClient({
     return HERO_TIER_PREVIEWS;
   }, [mappedCards]);
 
-  const activeStep = JOURNEY_STEPS[activeStepIdx] ?? JOURNEY_STEPS[0];
+  const activeStep = journeySteps[activeStepIdx] ?? journeySteps[0];
   const activeRole = ROLE_SPECS.find((r) => r.id === activeRoleId) ?? ROLE_SPECS[0];
+
+  // Auth-aware Role CTA inside Band 2B (8-Role Explorer)
+  const resolvedRoleAction = useMemo(() => {
+    if (!isAuthenticated) {
+      return { href: activeRole.registerHref, label: activeRole.registerLabel };
+    }
+
+    if (activeRole.id === "player" || activeRole.id === "coach") {
+      if (hasPersonalProfile) {
+        return { href: "/me/card", label: "Buka Kartu & Profil Saya" };
+      }
+      return {
+        href: `/onboarding?type=${activeRole.id}`,
+        label: `Buat Profil ${activeRole.label}`,
+      };
+    }
+
+    if (activeRole.id === "organizer") {
+      if (hasOrganizerProfile) {
+        return { href: "/me/organizer", label: "Buka Workspace EO" };
+      }
+      return {
+        href: "/onboarding?mode=org&type=organizer",
+        label: "Tambah Profil Event Organizer",
+      };
+    }
+
+    const alreadyOwnsRole =
+      (activeRole.id === "team" && hasTeamProfile) ||
+      ownedEntityTypes.includes(activeRole.id);
+
+    if (alreadyOwnsRole) {
+      return { href: "/me/card", label: `Kelola Profil ${activeRole.label}` };
+    }
+
+    return {
+      href: activeRole.registerHref,
+      label: `Tambah Profil ${activeRole.label}`,
+    };
+  }, [
+    isAuthenticated,
+    activeRole,
+    hasPersonalProfile,
+    hasOrganizerProfile,
+    hasTeamProfile,
+    ownedEntityTypes,
+  ]);
 
   const heroSubtitle =
     heroBlock?.content?.subtitle ||
@@ -367,7 +621,7 @@ export function HomePageClient({
       <main className="flex-1 pb-16 lg:pb-0">
         {/* ================================================================ */}
         {/* BAND 1: ARENA OBSIDIAN HERO (#0B0C10)                            */}
-        {/* Zero background grid, zero eyebrow pill, open divided metric bar */}
+        {/* Auth-aware member status bar + architectural buttons + metrics   */}
         {/* ================================================================ */}
         <section className="relative bg-[#0B0C10] pt-10 sm:pt-14 pb-14 lg:pb-20 overflow-hidden">
           {/* Restrained warm studio rim light strictly behind card stage */}
@@ -382,13 +636,51 @@ export function HomePageClient({
 
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
-              {/* LEFT 6 COLS: Bold Editorial Headline + Architectural Buttons + Divided Metric Strip */}
+              {/* LEFT 6 COLS: Bold Editorial Headline + Auth-Aware Actions + Divided Metric Strip */}
               <div className="lg:col-span-6 flex flex-col gap-6">
-                {initialMyProfile && (
-                  <p className="text-xs font-mono uppercase tracking-widest text-[#D8A93A] flex items-center gap-2">
-                    <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{`Selamat datang kembali, ${initialMyProfile.displayName}`}</span>
-                  </p>
+                {/* Case 1: Logged-In WITH Profile Status Bar */}
+                {isRegisteredMember && activeProfile && (
+                  <div className="border-l-2 border-[#D8A93A] pl-3.5 py-0.5 flex flex-col gap-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-[#D8A93A]">
+                      <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      <span className="font-bold uppercase tracking-wider">
+                        {`Selamat datang kembali, ${activeProfile.displayName}`}
+                      </span>
+                      {activeProfileSpecialMeta && (
+                        <span
+                          className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase border"
+                          style={{
+                            color: activeProfileSpecialMeta.primaryAccent,
+                            borderColor: `${activeProfileSpecialMeta.primaryAccent}55`,
+                            backgroundColor: `${activeProfileSpecialMeta.primaryAccent}14`,
+                          }}
+                        >
+                          {activeProfileSpecialMeta.shortLabel}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[11px] font-mono text-[#A8ABB6]">
+                      {`${activeProfile.esportId} · ${
+                        activeProfile.verificationStatus === "verified"
+                          ? "Terverifikasi"
+                          : "Belum Verifikasi"
+                      }`}
+                    </p>
+                  </div>
+                )}
+
+                {/* Case 2: Logged-In WITHOUT Profile Yet Status Bar */}
+                {isProfilelessAuthenticated && (
+                  <div className="border-l-2 border-[#D91147] pl-3.5 py-1 flex flex-col gap-1">
+                    <span className="text-[11px] font-mono font-bold uppercase tracking-widest text-[#FF4D79]">
+                      Status Akun Aktif
+                    </span>
+                    <p className="text-xs sm:text-sm text-[#F7F6F2] leading-snug">
+                      {`Akun Anda sudah aktif${
+                        viewerEmail ? ` (${viewerEmail})` : ""
+                      }. Lengkapi data kartu untuk menerbitkan ESPORT ID Anda.`}
+                    </p>
+                  </div>
                 )}
 
                 <h1 className="font-heading text-[44px] sm:text-[58px] lg:text-[68px] font-black uppercase tracking-tight leading-[0.94] text-[#F7F6F2]">
@@ -400,23 +692,44 @@ export function HomePageClient({
                   {heroSubtitle}
                 </p>
 
-                {/* Primary & Secondary Architectural Actions */}
+                {/* Primary & Secondary Architectural Actions (Strictly Auth-Aware) */}
                 <div className="flex flex-wrap items-center gap-3 pt-1">
-                  {initialMyProfile ? (
+                  {isRegisteredMember && activeProfile ? (
                     <>
                       <Link
-                        href={`/${initialMyProfile.entityType}/${initialMyProfile.slug}`}
+                        href={`/${activeProfile.entityType}/${activeProfile.slug}`}
                         className="btn-v5-primary text-xs sm:text-sm"
                       >
                         <span>Lihat Kartu Saya</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
-                      <Link
-                        href="/me/ecosystem"
-                        className="btn-v5-outline-dark text-xs sm:text-sm"
-                      >
-                        <span>Hub Ekosistem</span>
+                      <Link href="/me/card" className="btn-v5-outline-dark text-xs sm:text-sm">
+                        <span>Dashboard &amp; Ekosistem</span>
                       </Link>
+                      <div className="flex items-center gap-4 pt-1 sm:pt-0 sm:pl-2">
+                        <Link
+                          href="/me/ecosystem"
+                          className="link-editorial text-xs text-[#D8A93A] hover:text-[#F7F6F2]"
+                        >
+                          Hub Ekosistem
+                        </Link>
+                        <Link
+                          href="/me/edit"
+                          className="link-editorial text-xs text-[#A8ABB6] hover:text-[#F7F6F2]"
+                        >
+                          Edit Profil
+                        </Link>
+                      </div>
+                    </>
+                  ) : isProfilelessAuthenticated ? (
+                    <>
+                      <Link href="/onboarding" className="btn-v5-primary text-xs sm:text-sm">
+                        <span>Lanjutkan Buat Kartu ESPORT ID</span>
+                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                      </Link>
+                      <a href="#alur-resmi" className="btn-v5-outline-dark text-xs sm:text-sm">
+                        <span>Lihat Alur 4 Tahap</span>
+                      </a>
                     </>
                   ) : (
                     <>
@@ -459,9 +772,7 @@ export function HomePageClient({
                       key={item.label}
                       className={`flex flex-col ${
                         idx % 2 === 1 ? "pl-4 border-l border-white/12" : ""
-                      } ${idx >= 2 ? "sm:pl-4 sm:border-l sm:border-white/12" : ""} ${
-                        idx === 0 ? "pr-3" : "pr-3"
-                      }`}
+                      } ${idx >= 2 ? "sm:pl-4 sm:border-l sm:border-white/12" : ""} pr-3`}
                     >
                       <span
                         className={`font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none ${item.color}`}
@@ -543,22 +854,26 @@ export function HomePageClient({
           className="bg-[#F3F0E8] text-[#111216] py-16 sm:py-22 border-b border-[#111216]/12"
         >
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-16">
-            {/* 2A. INTERACTIVE 4-STEP END-TO-END GUIDED FLOW */}
+            {/* 2A. INTERACTIVE 4-STEP END-TO-END GUIDED FLOW (AUTH-AWARE) */}
             <RevealBlock>
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-6 border-b border-[#111216]/15">
                 <div>
                   <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#B80D3B]">
-                    Panduan Terstruktur
+                    {isRegisteredMember ? "Progres Anggota Aktif" : "Panduan Terstruktur"}
                   </span>
                   <h2 className="font-heading text-3xl sm:text-5xl font-black uppercase tracking-tight leading-[0.98] text-[#111216] mt-1">
-                    ALUR RESMI: DARI DAFTAR HINGGA PAPAN PERINGKAT
+                    {isRegisteredMember
+                      ? "PROGRES EKOSISTEM ANDA"
+                      : "ALUR RESMI: DARI DAFTAR HINGGA PAPAN PERINGKAT"}
                   </h2>
                 </div>
                 <Link
-                  href="/how-it-works"
+                  href={isRegisteredMember ? "/me/card" : "/how-it-works"}
                   className="link-editorial text-xs sm:text-sm text-[#111216] hover:text-[#B80D3B] shrink-0"
                 >
-                  <span>Baca Panduan Lengkap</span>
+                  <span>
+                    {isRegisteredMember ? "Buka Dashboard Kartu" : "Baca Panduan Lengkap"}
+                  </span>
                   <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
               </div>
@@ -570,7 +885,7 @@ export function HomePageClient({
                   aria-label="4 Tahap Alur Resmi ESPORT SUMBAR"
                   className="lg:col-span-5 flex flex-col divide-y divide-[#111216]/14 border-b border-[#111216]/14"
                 >
-                  {JOURNEY_STEPS.map((st, idx) => {
+                  {journeySteps.map((st, idx) => {
                     const isActive = idx === activeStepIdx;
                     return (
                       <button
@@ -579,7 +894,7 @@ export function HomePageClient({
                         role="tab"
                         aria-selected={isActive}
                         onClick={() => setActiveStepIdx(idx)}
-                        className={`relative w-full text-left py-4 sm:py-5 pl-4 pr-2 flex items-center gap-4 transition-colors cursor-pointer ${
+                        className={`relative w-full text-left py-4 sm:py-5 pl-4 pr-2 flex items-center justify-between gap-3 transition-colors cursor-pointer min-h-[52px] ${
                           isActive
                             ? "text-[#111216]"
                             : "text-[#4E5260] hover:text-[#111216]"
@@ -593,20 +908,28 @@ export function HomePageClient({
                             transition={{ type: "spring", stiffness: 420, damping: 34 }}
                           />
                         )}
-                        <span
-                          className={`font-mono text-sm font-bold tabular-nums ${
-                            isActive ? "text-[#B80D3B]" : "text-[#666A78]"
-                          }`}
-                        >
-                          {st.num}
-                        </span>
-                        <span
-                          className={`font-heading text-xl sm:text-2xl uppercase tracking-tight ${
-                            isActive ? "font-black" : "font-bold"
-                          }`}
-                        >
-                          {st.title}
-                        </span>
+                        <div className="flex items-center gap-4 min-w-0">
+                          <span
+                            className={`font-mono text-sm font-bold tabular-nums shrink-0 ${
+                              isActive ? "text-[#B80D3B]" : "text-[#666A78]"
+                            }`}
+                          >
+                            {st.num}
+                          </span>
+                          <span
+                            className={`font-heading text-xl sm:text-2xl uppercase tracking-tight truncate ${
+                              isActive ? "font-black" : "font-bold"
+                            }`}
+                          >
+                            {st.title}
+                          </span>
+                        </div>
+                        {st.isCompleted && (
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase text-[#146C43] shrink-0">
+                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Selesai</span>
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -616,7 +939,7 @@ export function HomePageClient({
                 <div className="lg:col-span-7 relative min-h-[260px]">
                   <AnimatePresence mode="wait">
                     <motion.div
-                      key={activeStep.num}
+                      key={`${activeStep.num}-${isRegisteredMember ? "m" : "g"}`}
                       initial={{ opacity: 0, y: 10 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -8 }}
@@ -746,10 +1069,10 @@ export function HomePageClient({
                     </p>
                     <div className="flex flex-wrap items-center gap-4 pt-3">
                       <Link
-                        href={activeRole.registerHref}
+                        href={resolvedRoleAction.href}
                         className="btn-v5-primary text-xs sm:text-sm"
                       >
-                        <span>{activeRole.registerLabel}</span>
+                        <span>{resolvedRoleAction.label}</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
                       <Link
@@ -853,7 +1176,7 @@ export function HomePageClient({
 
                             <Link
                               href={`/tournaments/${t.slug}`}
-                              className="min-h-[40px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-extrabold inline-flex items-center transition-colors"
+                              className="min-h-[44px] px-4 py-2 rounded-lg bg-[#D91147] hover:bg-[#B80D3B] text-white text-xs font-extrabold inline-flex items-center transition-colors"
                             >
                               Daftar
                             </Link>
@@ -878,10 +1201,20 @@ export function HomePageClient({
                     </p>
                     <div className="flex flex-wrap items-center gap-4 pt-2">
                       <Link
-                        href="/onboarding?mode=org&type=organizer"
+                        href={
+                          hasOrganizerProfile
+                            ? "/me/organizer"
+                            : "/onboarding?mode=org&type=organizer"
+                        }
                         className="btn-v5-primary text-xs sm:text-sm"
                       >
-                        <span>Daftar Jadi EO &amp; Buat Event</span>
+                        <span>
+                          {hasOrganizerProfile
+                            ? "Buka Workspace EO & Buat Event"
+                            : isAuthenticated
+                            ? "Ajukan Profil Event Organizer"
+                            : "Daftar Jadi EO & Buat Event"}
+                        </span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
                       <Link
@@ -895,12 +1228,12 @@ export function HomePageClient({
                 )}
               </div>
 
-              {/* RIGHT 5 COLS: TOP OVR PERINGKAT (Crisp Borderless Standings Table) */}
+              {/* RIGHT 5 COLS: TOP OVR PERINGKAT (Crisp Borderless Standings Table + Special Card Badge) */}
               <div className="lg:col-span-5 lg:pl-10 lg:border-l lg:border-white/10 flex flex-col gap-6">
                 <div className="flex items-end justify-between gap-4 pb-4 border-b border-white/12">
                   <div>
                     <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
-                      ESBR V1 Live
+                      ESBR V2 Live
                     </span>
                     <h2 className="font-heading text-3xl sm:text-4xl font-black uppercase text-[#F7F6F2] mt-0.5">
                       TOP OVR PERINGKAT
@@ -921,35 +1254,52 @@ export function HomePageClient({
                   </p>
                 ) : (
                   <div className="flex flex-col divide-y divide-white/10">
-                    {topRatedPlayers.slice(0, 5).map((p) => (
-                      <Link
-                        key={p.profileId}
-                        href={`/${p.entityType}/${p.slug}`}
-                        className="py-3.5 px-2 -mx-2 hover:bg-white/[0.03] flex items-center justify-between gap-3 transition-colors group"
-                      >
-                        <div className="flex items-baseline gap-4 min-w-0">
-                          <span
-                            className={`font-mono text-xs font-bold tabular-nums w-7 shrink-0 ${
-                              p.rank === 1 ? "text-[#D8A93A]" : "text-[#8B8F9C]"
-                            }`}
-                          >
-                            #{String(p.rank).padStart(2, "0")}
-                          </span>
-                          <div className="min-w-0">
-                            <span className="font-heading text-lg font-extrabold uppercase text-[#F7F6F2] group-hover:text-[#D8A93A] transition-colors truncate block leading-tight">
-                              {p.ign || p.displayName}
+                    {topRatedPlayers.slice(0, 5).map((p) => {
+                      const specialMeta = getSpecialCardMeta((p as any).specialCardType);
+                      return (
+                        <Link
+                          key={p.profileId}
+                          href={`/${p.entityType}/${p.slug}`}
+                          className="py-3.5 px-2 -mx-2 hover:bg-white/[0.03] flex items-center justify-between gap-3 transition-colors group"
+                        >
+                          <div className="flex items-baseline gap-4 min-w-0">
+                            <span
+                              className={`font-mono text-xs font-bold tabular-nums w-7 shrink-0 ${
+                                p.rank === 1 ? "text-[#D8A93A]" : "text-[#8B8F9C]"
+                              }`}
+                            >
+                              #{String(p.rank).padStart(2, "0")}
                             </span>
-                            <span className="font-mono text-[11px] text-[#8B8F9C] truncate block">
-                              {p.regionName} / {p.gameName}
-                            </span>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="font-heading text-lg font-extrabold uppercase text-[#F7F6F2] group-hover:text-[#D8A93A] transition-colors truncate block leading-tight">
+                                  {p.ign || p.displayName}
+                                </span>
+                                {specialMeta && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase shrink-0 border"
+                                    style={{
+                                      color: specialMeta.primaryAccent,
+                                      borderColor: `${specialMeta.primaryAccent}55`,
+                                      backgroundColor: `${specialMeta.primaryAccent}14`,
+                                    }}
+                                  >
+                                    {specialMeta.shortLabel}
+                                  </span>
+                                )}
+                              </div>
+                              <span className="font-mono text-[11px] text-[#8B8F9C] truncate block">
+                                {p.regionName} / {p.gameName}
+                              </span>
+                            </div>
                           </div>
-                        </div>
 
-                        <span className="font-heading text-2xl font-black text-[#D8A93A] tabular-nums shrink-0">
-                          {p.ovr}
-                        </span>
-                      </Link>
-                    ))}
+                          <span className="font-heading text-2xl font-black text-[#D8A93A] tabular-nums shrink-0">
+                            {p.ovr}
+                          </span>
+                        </Link>
+                      );
+                    })}
                   </div>
                 )}
 
@@ -982,9 +1332,20 @@ export function HomePageClient({
         </div>
 
         {/* ================================================================ */}
-        {/* BAND 4: ARENA OBSIDIAN (#0B0C10): ETALASE KARTU MARAWA MONOLITH */}
+        {/* BAND 3.5: OBSIDIAN INTERACTIVE 19-REGION SUMATERA BARAT MAP      */}
         {/* ================================================================ */}
-        <section className="bg-[#0B0C10] text-[#F7F6F2] py-16 sm:py-20">
+        <section className="bg-[#0B0C10] text-[#F7F6F2] py-16 sm:py-20 border-b border-white/10">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <SectionErrorBoundary sectionName="Peta Persebaran Sumatera Barat" tone="dark">
+              <SumbarInteractiveMap initialMapStats={mapStats} />
+            </SectionErrorBoundary>
+          </div>
+        </section>
+
+        {/* ================================================================ */}
+        {/* BAND 4: GRAPHITE (#14161D): ETALASE KARTU MARAWA MONOLITH        */}
+        {/* ================================================================ */}
+        <section className="bg-[#14161D] text-[#F7F6F2] py-16 sm:py-20 border-b border-white/10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <RevealBlock>
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-white/12">
@@ -1074,7 +1435,7 @@ export function HomePageClient({
                       />
                       <Link
                         href={`/${profile.entityType}/${profile.slug}`}
-                        className="w-full py-2 border-b border-white/15 hover:border-[#D8A93A] text-xs font-bold text-[#F7F6F2] hover:text-[#D8A93A] flex items-center justify-between transition-colors min-h-[40px]"
+                        className="w-full py-2 border-b border-white/15 hover:border-[#D8A93A] text-xs font-bold text-[#F7F6F2] hover:text-[#D8A93A] flex items-center justify-between transition-colors min-h-[44px]"
                       >
                         <span className="truncate">{profile.ign || profile.displayName}</span>
                         <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1089,7 +1450,7 @@ export function HomePageClient({
 
         {/* ================================================================ */}
         {/* BAND 5: WARM EDITORIAL STONE (#F3F0E8)                           */}
-        {/* Editorial Magazine Dispatch (Lead + Index) + Direct Launch Band  */}
+        {/* Editorial Magazine Dispatch (Lead + Index) + Auth-Aware CTA Band */}
         {/* ================================================================ */}
         <section className="bg-[#F3F0E8] text-[#111216] py-16 sm:py-20">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-16">
@@ -1182,33 +1543,60 @@ export function HomePageClient({
               </RevealBlock>
             )}
 
-            {/* CLOSING LAUNCH ACTION BAND (Clean Architectural Split, Zero Box Soup) */}
+            {/* CLOSING LAUNCH ACTION BAND (Auth-Aware, Zero /register for Logged-In Users) */}
             <div className="pt-12 border-t-2 border-[#111216] flex flex-col lg:flex-row lg:items-end justify-between gap-6">
               <div className="max-w-2xl">
                 <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#B80D3B]">
-                  Mulai Sekarang
+                  {isRegisteredMember
+                    ? "Dashboard Anggota"
+                    : isProfilelessAuthenticated
+                    ? "Langkah Berikutnya"
+                    : "Mulai Sekarang"}
                 </span>
                 <h2 className="font-heading text-3xl sm:text-5xl font-black uppercase tracking-tight leading-[0.98] text-[#111216] mt-1">
-                  TERBITKAN KARTU MARAWA &amp; MASUK PERINGKAT SUMBAR
+                  {isRegisteredMember
+                    ? "KELOLA KARTU, KONEKSI & PERINGKAT ESBR ANDA"
+                    : isProfilelessAuthenticated
+                    ? "LENGKAPI DATA KARTU & TERBITKAN ESPORT ID ANDA"
+                    : "TERBITKAN KARTU MARAWA & MASUK PERINGKAT SUMBAR"}
                 </h2>
               </div>
 
               <div className="flex flex-wrap items-center gap-3 shrink-0">
-                <Link
-                  href={initialMyProfile ? "/me/ecosystem" : "/register"}
-                  className="btn-v5-primary text-xs sm:text-sm"
-                >
-                  <span>
-                    {initialMyProfile ? "Kelola Ekosistem Saya" : "Daftar & Buat Kartu"}
-                  </span>
-                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                </Link>
-                <Link
-                  href="/onboarding?mode=org&type=organizer"
-                  className="btn-v5-outline-light text-xs sm:text-sm"
-                >
-                  <span>Daftar Jadi EO</span>
-                </Link>
+                {isRegisteredMember ? (
+                  <>
+                    <Link href="/me/card" className="btn-v5-primary text-xs sm:text-sm">
+                      <span>Buka Dashboard Saya</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                    <Link href="/tournaments" className="btn-v5-outline-light text-xs sm:text-sm">
+                      <span>Jelajahi Turnamen</span>
+                    </Link>
+                  </>
+                ) : isProfilelessAuthenticated ? (
+                  <>
+                    <Link href="/onboarding" className="btn-v5-primary text-xs sm:text-sm">
+                      <span>Lanjutkan Buat Kartu ESPORT ID</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                    <Link href="/tournaments" className="btn-v5-outline-light text-xs sm:text-sm">
+                      <span>Jelajahi Turnamen</span>
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link href="/register" className="btn-v5-primary text-xs sm:text-sm">
+                      <span>Daftar &amp; Buat Kartu</span>
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                    <Link
+                      href="/onboarding?mode=org&type=organizer"
+                      className="btn-v5-outline-light text-xs sm:text-sm"
+                    >
+                      <span>Daftar Jadi EO</span>
+                    </Link>
+                  </>
+                )}
               </div>
             </div>
           </div>

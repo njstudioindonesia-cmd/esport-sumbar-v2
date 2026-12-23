@@ -29,7 +29,7 @@ export async function submitVerificationAction(
   profileId: string,
   regionId: string,
   notes: string,
-  evidenceFiles: { name: string; url: string; size: string }[]
+  evidenceFiles: { name: string; path?: string; url: string; size: string }[]
 ): Promise<VerificationActionResult> {
   try {
     const supabase = await createClient();

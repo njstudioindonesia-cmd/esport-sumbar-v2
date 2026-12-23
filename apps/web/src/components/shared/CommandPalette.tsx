@@ -23,6 +23,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { REGIONS_DETAIL } from "@/data/regions";
+import { getSpecialCardMeta } from "@esport-sumbar/domain";
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -49,6 +50,7 @@ interface PaletteItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   badge?: string;
+  specialBadge?: { label: string; accent: string };
   avatarUrl?: string;
 }
 
@@ -197,6 +199,9 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                 p.ign && p.ign.toLowerCase() !== p.displayName.toLowerCase()
                   ? ` (@${p.ign})`
                   : "";
+              const specialMeta = p.specialCardType
+                ? getSpecialCardMeta(p.specialCardType)
+                : null;
 
               return {
                 id: `db-${p.id}`,
@@ -206,6 +211,9 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                 href: `/${entityType}/${p.slug}`,
                 icon: IconComponent,
                 badge: p.verificationStatus === "verified" ? "TERVERIFIKASI" : p.rarityTier?.toUpperCase(),
+                specialBadge: specialMeta
+                  ? { label: specialMeta.shortLabel, accent: specialMeta.primaryAccent }
+                  : undefined,
                 avatarUrl: p.avatarUrl || undefined,
               };
             });
@@ -427,10 +435,23 @@ export function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
                           </div>
                         )}
                         <div className="min-w-0">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span className="text-xs sm:text-sm font-heading font-bold text-white truncate">
                               {item.title}
                             </span>
+                            {item.specialBadge && (
+                              <span
+                                className="px-1.5 py-[1px] rounded text-[9px] font-mono font-extrabold uppercase shrink-0 inline-flex items-center gap-0.5 border"
+                                style={{
+                                  borderColor: `${item.specialBadge.accent}85`,
+                                  color: item.specialBadge.accent,
+                                  backgroundColor: `${item.specialBadge.accent}1A`,
+                                }}
+                              >
+                                <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                                <span>{item.specialBadge.label}</span>
+                              </span>
+                            )}
                             {item.badge && (
                               <span
                                 className={`px-1.5 py-0.2 rounded text-[9px] font-mono font-bold uppercase shrink-0 flex items-center gap-0.5 ${

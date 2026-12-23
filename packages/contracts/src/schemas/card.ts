@@ -44,7 +44,10 @@ export type CardEntityType =
   | "organizer"
   | "media"
   | "brand"
-  | "community";
+  | "community"
+  | "venue"
+  | "campus"
+  | "school";
 
 export type CardRarity = "standard" | "bronze" | "silver" | "gold" | "diamond";
 
@@ -71,4 +74,6 @@ export interface UnifiedCardData {
   verifiedAt?: string;
   isProvincial?: boolean;
   division?: string;
+  specialCardType?: string | null;
+  specialCardLabel?: string | null;
 }

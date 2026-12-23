@@ -19,10 +19,20 @@ import {
   Building2,
   Loader2,
   FileCheck2,
+  Lock,
+  Phone,
+  Mail,
+  Home,
+  Globe,
+  UserCheck,
+  Sparkles,
+  Calendar,
 } from "lucide-react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import { QuietSurface } from "@esport-sumbar/ui";
 import { AdminCardPreview } from "@/components/AdminCardPreview";
+import { SpecialHoloCardPreview } from "@/components/SpecialHoloCardPreview";
+import { getSpecialCardMeta, type SpecialCardType } from "@esport-sumbar/domain";
 import {
   transitionVerificationAction,
   getVerificationBundleAction,
@@ -61,6 +71,11 @@ interface VerificationQueueItem {
     roleName?: string;
     avatarUrl?: string | null;
     rarityTier?: string;
+    specialCardType?: SpecialCardType | null;
+    specialCardLabel?: string | null;
+    approvalStatus?: string | null;
+    termsAcceptedAt?: string | null;
+    termsVersion?: string | null;
     bio?: string;
     attributes?: Record<string, any>;
   };
@@ -103,6 +118,37 @@ function isSafeHttpsLink(url?: string | null): url is string {
   return typeof url === "string" && url.startsWith("https://");
 }
 
+function formatWibDateTime(iso?: string | null): string {
+  if (!iso) return "Belum tercatat";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "Belum tercatat";
+  return `${d.toLocaleString("id-ID", {
+    timeZone: "Asia/Jakarta",
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })} WIB`;
+}
+
+function resolveSafePortfolioLink(raw?: string | null): { href: string | null; label: string } | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (/^(javascript|data|vbscript):/i.test(trimmed)) return null;
+  if (/^https:\/\//i.test(trimmed)) {
+    return { href: trimmed, label: trimmed };
+  }
+  if (/^http:\/\//i.test(trimmed)) {
+    return { href: `https://${trimmed.slice(7)}`, label: trimmed };
+  }
+  if (/^([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/\S*)?$/.test(trimmed)) {
+    return { href: `https://${trimmed}`, label: trimmed };
+  }
+  return { href: null, label: trimmed };
+}
+
 export default function AdminVerificationQueuePage() {
   const [activeSection, setActiveSection] = useState<"org_approval" | "badge_queue">("org_approval");
   const [userPickedSection, setUserPickedSection] = useState(false);
@@ -114,6 +160,9 @@ export default function AdminVerificationQueuePage() {
   const [orgEntityFilter, setOrgEntityFilter] = useState<string>("all");
   const [orgSearch, setOrgSearch] = useState("");
   const [orgBusyId, setOrgBusyId] = useState<string | null>(null);
+  const [inspectOrgTarget, setInspectOrgTarget] = useState<PendingOrganizationItem | null>(null);
+  const [inspectRejectMode, setInspectRejectMode] = useState(false);
+  const [inspectRejectNotes, setInspectRejectNotes] = useState("");
   const [rejectOrgTarget, setRejectOrgTarget] = useState<PendingOrganizationItem | null>(null);
   const [rejectOrgNotes, setRejectOrgNotes] = useState("");
   const [orgToast, setOrgToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -244,6 +293,23 @@ export default function AdminVerificationQueuePage() {
     fetchAll(false);
   }, [fetchAll]);
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (rejectOrgTarget) setRejectOrgTarget(null);
+        else if (inspectOrgTarget) {
+          setInspectOrgTarget(null);
+          setInspectRejectMode(false);
+          setInspectRejectNotes("");
+        } else if (selectedItem) {
+          setSelectedItem(null);
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [rejectOrgTarget, inspectOrgTarget, selectedItem]);
+
   const pendingOrgCount = useMemo(
     () => organizations.filter((o) => o.approvalStatus === "pending_approval").length,
     [organizations]
@@ -324,9 +390,36 @@ export default function AdminVerificationQueuePage() {
     setOrgBusyId(null);
     if (res.success) {
       setOrgToast({ type: "success", text: res.message || "Organisasi berhasil disetujui." });
+      if (inspectOrgTarget?.id === org.id) {
+        setInspectOrgTarget(null);
+        setInspectRejectMode(false);
+        setInspectRejectNotes("");
+      }
       await fetchOrganizations();
     } else {
       setOrgToast({ type: "error", text: res.error || "Gagal menyetujui organisasi." });
+    }
+  };
+
+  const handleConfirmRejectFromInspect = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inspectOrgTarget || !inspectRejectNotes.trim()) return;
+    setOrgBusyId(inspectOrgTarget.id);
+    setOrgToast(null);
+    const res = await decideOrganizationApprovalAction(
+      inspectOrgTarget.id,
+      "rejected",
+      inspectRejectNotes.trim()
+    );
+    setOrgBusyId(null);
+    if (res.success) {
+      setOrgToast({ type: "success", text: res.message || "Pengajuan organisasi ditolak." });
+      setInspectOrgTarget(null);
+      setInspectRejectMode(false);
+      setInspectRejectNotes("");
+      await fetchOrganizations();
+    } else {
+      setOrgToast({ type: "error", text: res.error || "Gagal menolak organisasi." });
     }
   };
 
@@ -644,6 +737,9 @@ export default function AdminVerificationQueuePage() {
                     <tbody className="divide-y divide-white/[0.06]">
                       {filteredOrgs.map((org) => {
                         const busy = orgBusyId === org.id;
+                        const orgSpecialMeta = org.specialCardType
+                          ? getSpecialCardMeta(org.specialCardType)
+                          : null;
                         return (
                           <tr key={org.id} className="hover:bg-white/[0.02]">
                             <td className="py-4 px-4">
@@ -655,10 +751,30 @@ export default function AdminVerificationQueuePage() {
                                   <span className="px-2 py-0.5 rounded bg-[#D91147]/20 border border-[#D91147]/35 text-[#FF85A5] font-mono text-[10px] font-bold">
                                     {ORG_ENTITY_LABELS[org.entityType] || org.entityType}
                                   </span>
+                                  {orgSpecialMeta && (
+                                    <span className="px-2 py-0.5 rounded bg-[#D8A93A]/20 border border-[#D8A93A]/45 text-[#FDE68A] font-mono text-[10px] font-bold inline-flex items-center gap-1">
+                                      <Sparkles className="w-2.5 h-2.5" />
+                                      <span>{orgSpecialMeta.name}</span>
+                                    </span>
+                                  )}
                                 </div>
                                 <div className="font-mono text-[11px] text-white/50">
-                                  {org.esportId} · {org.email}
+                                  {org.esportId} · {org.privateContact?.contactEmail || org.email}
                                 </div>
+                                {(org.privateContact?.managerName || org.attributes?.manager_name) && (
+                                  <div className="text-[11px] text-white/65">
+                                    PIC:{" "}
+                                    <span className="text-white/90 font-semibold">
+                                      {org.privateContact?.managerName || org.attributes?.manager_name}
+                                    </span>
+                                    {(org.privateContact?.managerRole || org.attributes?.manager_role) && (
+                                      <span className="text-white/50">
+                                        {" "}
+                                        ({org.privateContact?.managerRole || org.attributes?.manager_role})
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                                 {org.approvalNotes && (
                                   <p className="text-[11px] text-amber-300/90 mt-1">
                                     Catatan: {org.approvalNotes}
@@ -678,10 +794,10 @@ export default function AdminVerificationQueuePage() {
                                   <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
                                   <div>
                                     <span className="block font-mono text-[11px]">
-                                      {new Date(org.termsAcceptedAt).toLocaleString("id-ID")}
+                                      {formatWibDateTime(org.termsAcceptedAt)}
                                     </span>
                                     {org.termsVersion && (
-                                      <span className="text-[10px] text-white/45 font-mono">
+                                      <span className="text-[10px] text-white/55 font-mono">
                                         Versi {org.termsVersion}
                                       </span>
                                     )}
@@ -712,6 +828,18 @@ export default function AdminVerificationQueuePage() {
                             </td>
                             <td className="py-4 px-4 text-right whitespace-nowrap">
                               <div className="inline-flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setInspectOrgTarget(org);
+                                    setInspectRejectMode(false);
+                                    setInspectRejectNotes("");
+                                  }}
+                                  className="px-3 py-1.5 rounded-xl bg-[#D8A93A]/15 hover:bg-[#D8A93A]/28 border border-[#D8A93A]/45 text-[#FDE68A] font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                                >
+                                  <Eye className="w-3.5 h-3.5" />
+                                  <span>Tinjau Detail</span>
+                                </button>
                                 {org.approvalStatus !== "approved" && (
                                   <button
                                     type="button"
@@ -720,7 +848,7 @@ export default function AdminVerificationQueuePage() {
                                     className="px-3 py-1.5 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-emerald-300 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                                   >
                                     <CheckCircle2 className="w-3.5 h-3.5" />
-                                    <span>{busy ? "Memproses..." : "Setujui Organisasi"}</span>
+                                    <span>{busy ? "Memproses..." : "Setujui"}</span>
                                   </button>
                                 )}
                                 {org.approvalStatus !== "rejected" && (
@@ -734,7 +862,7 @@ export default function AdminVerificationQueuePage() {
                                     className="px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/35 text-rose-300 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                                   >
                                     <XCircle className="w-3.5 h-3.5" />
-                                    <span>Tolak dengan Alasan</span>
+                                    <span>Tolak</span>
                                   </button>
                                 )}
                               </div>
@@ -917,13 +1045,22 @@ export default function AdminVerificationQueuePage() {
 
                           <td className="py-4 px-4">
                             <div className="flex flex-col gap-0.5">
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 flex-wrap">
                                 <span className="font-heading font-bold text-sm text-white group-hover:text-[#D8A93A] transition-colors">
                                   {item.name}
                                 </span>
                                 <span className="px-1.5 py-0.5 rounded text-[9px] font-mono uppercase tracking-wider bg-white/10 text-white/75">
                                   {item.type}
                                 </span>
+                                {item.profileData?.specialCardType && (
+                                  <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold uppercase tracking-wider bg-[#D8A93A]/20 border border-[#D8A93A]/45 text-[#FDE68A] inline-flex items-center gap-1">
+                                    <Sparkles className="w-2.5 h-2.5" />
+                                    <span>
+                                      {getSpecialCardMeta(item.profileData.specialCardType)?.name ||
+                                        item.profileData.specialCardType}
+                                    </span>
+                                  </span>
+                                )}
                               </div>
                               <div className="flex items-center gap-2 text-white/40 font-mono text-[11px]">
                                 {item.ign !== "-" && (
@@ -992,6 +1129,426 @@ export default function AdminVerificationQueuePage() {
           </>
         )}
       </main>
+
+      {/* ============================================================== */}
+      {/* FULL EO / ORGANIZATION INSPECTION MODAL                        */}
+      {/* ============================================================== */}
+      {inspectOrgTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="inspect-org-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md"
+        >
+          <div className="relative w-full max-w-4xl max-h-[92vh] bg-[#0B0D14] border border-white/15 rounded-3xl overflow-hidden shadow-2xl flex flex-col">
+            {/* Modal Header */}
+            <div className="p-5 sm:p-6 border-b border-white/10 flex items-center justify-between gap-4 bg-white/[0.02]">
+              <div className="flex items-center gap-3.5 min-w-0">
+                {inspectOrgTarget.avatarUrl ? (
+                  <div className="w-14 h-14 rounded-2xl overflow-hidden border border-white/20 bg-[#14161D] shrink-0">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={inspectOrgTarget.avatarUrl}
+                      alt={inspectOrgTarget.displayName}
+                      className="w-full h-full object-cover object-center"
+                    />
+                  </div>
+                ) : (
+                  <div className="w-14 h-14 rounded-2xl bg-[#D91147]/20 border border-[#D91147]/40 flex items-center justify-center font-heading font-black text-lg text-[#FF85A5] shrink-0">
+                    {inspectOrgTarget.displayName.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h3
+                      id="inspect-org-modal-title"
+                      className="font-heading font-black text-lg sm:text-xl text-white truncate"
+                    >
+                      {inspectOrgTarget.displayName}
+                    </h3>
+                    <span className="px-2 py-0.5 rounded bg-[#D91147]/20 border border-[#D91147]/40 text-[#FF85A5] font-mono text-[10px] font-bold uppercase">
+                      {ORG_ENTITY_LABELS[inspectOrgTarget.entityType] || inspectOrgTarget.entityType}
+                    </span>
+                    {inspectOrgTarget.specialCardType && (
+                      <span className="px-2 py-0.5 rounded bg-[#D8A93A]/20 border border-[#D8A93A]/45 text-[#FDE68A] font-mono text-[10px] font-bold uppercase inline-flex items-center gap-1">
+                        <Sparkles className="w-3 h-3" />
+                        <span>
+                          {getSpecialCardMeta(inspectOrgTarget.specialCardType)?.name ||
+                            inspectOrgTarget.specialCardType}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs font-mono text-white/60 mt-0.5 truncate">
+                    {inspectOrgTarget.esportId} · {inspectOrgTarget.region} ({inspectOrgTarget.regionCode}) · Verifikasi:{" "}
+                    <span className="uppercase text-white/85">
+                      {inspectOrgTarget.verificationStatus}
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setInspectOrgTarget(null);
+                  setInspectRejectMode(false);
+                  setInspectRejectNotes("");
+                }}
+                aria-label="Tutup modal inspeksi organisasi"
+                className="w-9 h-9 rounded-full bg-white/[0.06] hover:bg-white/12 flex items-center justify-center text-white/75 hover:text-white shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-5 sm:p-6 overflow-y-auto flex-1 flex flex-col gap-5 text-xs">
+              {/* Public Profile & Credentials Grid */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#131620] border border-white/10 flex flex-col gap-4">
+                <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2.5">
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-white/75 flex items-center gap-1.5">
+                    <Building2 className="w-3.5 h-3.5 text-[#D8A93A]" />
+                    <span>Identitas &amp; Kredensial Publik Pengajuan</span>
+                  </span>
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold uppercase ${
+                      inspectOrgTarget.approvalStatus === "approved"
+                        ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                        : inspectOrgTarget.approvalStatus === "rejected"
+                        ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                        : "bg-[#D8A93A]/20 text-[#D8A93A] border border-[#D8A93A]/40"
+                    }`}
+                  >
+                    {inspectOrgTarget.approvalStatus === "pending_approval"
+                      ? "MENUNGGU PERSETUJUAN"
+                      : inspectOrgTarget.approvalStatus === "approved"
+                      ? "DISETUJUI"
+                      : "DITOLAK"}
+                  </span>
+                </div>
+
+                <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <div>
+                    <dt className="font-mono text-[10px] uppercase text-white/45">
+                      Status Legalitas / Jenis
+                    </dt>
+                    <dd className="text-white font-semibold mt-1">
+                      {inspectOrgTarget.attributes?.organization_type ||
+                        inspectOrgTarget.attributes?.venue_type ||
+                        inspectOrgTarget.attributes?.education_level ||
+                        ORG_ENTITY_LABELS[inspectOrgTarget.entityType]}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="font-mono text-[10px] uppercase text-white/45">Tahun Berdiri</dt>
+                    <dd className="text-white font-mono font-semibold mt-1 flex items-center gap-1.5">
+                      <Calendar className="w-3.5 h-3.5 text-white/45" />
+                      <span>{inspectOrgTarget.attributes?.founded_year || "Belum diisi"}</span>
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="font-mono text-[10px] uppercase text-white/45">
+                      Cakupan Wilayah
+                    </dt>
+                    <dd className="text-white font-semibold mt-1">
+                      {inspectOrgTarget.attributes?.coverage_area || inspectOrgTarget.region}
+                    </dd>
+                  </div>
+
+                  <div>
+                    <dt className="font-mono text-[10px] uppercase text-white/45">
+                      Divisi Game Utama
+                    </dt>
+                    <dd className="text-white font-semibold mt-1">
+                      {inspectOrgTarget.attributes?.focus_game === "multi"
+                        ? "Multi-Game (Semua Cabang)"
+                        : inspectOrgTarget.game}
+                    </dd>
+                  </div>
+
+                  <div className="sm:col-span-2">
+                    <dt className="font-mono text-[10px] uppercase text-white/45">
+                      Portofolio / Media Sosial Resmi
+                    </dt>
+                    <dd className="mt-1">
+                      {(() => {
+                        const rawPortfolio =
+                          inspectOrgTarget.attributes?.portfolio_url ||
+                          inspectOrgTarget.attributes?.public_group_link ||
+                          inspectOrgTarget.socialLinks?.website ||
+                          inspectOrgTarget.socialLinks?.instagram ||
+                          null;
+                        const resolved = resolveSafePortfolioLink(rawPortfolio);
+                        if (!resolved) {
+                          return <span className="text-white/45">Belum dicantumkan</span>;
+                        }
+                        if (resolved.href) {
+                          return (
+                            <a
+                              href={resolved.href}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 text-[#38BDF8] hover:text-[#7DD3FC] font-mono underline break-all"
+                            >
+                              <Globe className="w-3.5 h-3.5 shrink-0" />
+                              <span>{resolved.label}</span>
+                              <ExternalLink className="w-3 h-3 shrink-0" />
+                            </a>
+                          );
+                        }
+                        return (
+                          <span className="font-mono text-white/90 break-all">
+                            {resolved.label}
+                          </span>
+                        );
+                      })()}
+                    </dd>
+                  </div>
+                </dl>
+
+                {inspectOrgTarget.bio && (
+                  <div className="pt-3 border-t border-white/10">
+                    <span className="font-mono text-[10px] uppercase text-white/45 block mb-1">
+                      Bio Organisasi
+                    </span>
+                    <p className="text-white/85 leading-relaxed">{inspectOrgTarget.bio}</p>
+                  </div>
+                )}
+
+                {inspectOrgTarget.attributes?.experience_summary && (
+                  <div className="pt-3 border-t border-white/10">
+                    <span className="font-mono text-[10px] uppercase text-[#D8A93A] block mb-1">
+                      Rekam Jejak &amp; Rencana Penyelenggaraan Event
+                    </span>
+                    <p className="text-white/90 leading-relaxed whitespace-pre-line">
+                      {inspectOrgTarget.attributes.experience_summary}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Private PIC Contact Block (UU PDP Isolated) */}
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#1A150E] border border-[#D8A93A]/35 flex flex-col gap-3.5">
+                <div className="flex items-center justify-between gap-2 border-b border-[#D8A93A]/20 pb-2.5">
+                  <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#FDE68A] flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-[#D8A93A]" />
+                    <span>Data Privat Penanggung Jawab (Terisolasi UU PDP)</span>
+                  </span>
+                  <span className="text-[10px] font-mono text-[#D8A93A]/80">
+                    KHUSUS ADMIN VERIFIKATOR
+                  </span>
+                </div>
+
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="flex items-start gap-2.5">
+                    <UserCheck className="w-4 h-4 text-[#D8A93A] shrink-0 mt-0.5" />
+                    <div>
+                      <dt className="font-mono text-[10px] uppercase text-white/50">
+                        Nama PIC &amp; Jabatan
+                      </dt>
+                      <dd className="text-white font-semibold mt-0.5">
+                        {inspectOrgTarget.privateContact?.managerName ||
+                          inspectOrgTarget.attributes?.manager_name ||
+                          inspectOrgTarget.attributes?.advisor_name ||
+                          "Belum tercatat"}
+                        {(inspectOrgTarget.privateContact?.managerRole ||
+                          inspectOrgTarget.attributes?.manager_role) && (
+                          <span className="block text-[11px] text-[#FDE68A]/85 font-normal">
+                            Jabatan:{" "}
+                            {inspectOrgTarget.privateContact?.managerRole ||
+                              inspectOrgTarget.attributes?.manager_role}
+                          </span>
+                        )}
+                      </dd>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2.5">
+                    <Phone className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                    <div>
+                      <dt className="font-mono text-[10px] uppercase text-white/50">
+                        WhatsApp Resmi Panitia / PIC
+                      </dt>
+                      <dd className="text-emerald-300 font-mono font-bold mt-0.5">
+                        {inspectOrgTarget.privateContact?.whatsappE164 ||
+                          inspectOrgTarget.privateContact?.managerWhatsapp ||
+                          "Belum tercatat"}
+                      </dd>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2.5">
+                    <Mail className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+                    <div>
+                      <dt className="font-mono text-[10px] uppercase text-white/50">
+                        Email Resmi EO / Akun Pendaftar
+                      </dt>
+                      <dd className="text-white font-mono mt-0.5 break-all">
+                        {inspectOrgTarget.privateContact?.contactEmail || inspectOrgTarget.email}
+                        {inspectOrgTarget.privateContact?.contactEmail &&
+                          inspectOrgTarget.email !== "-" &&
+                          inspectOrgTarget.privateContact.contactEmail !==
+                            inspectOrgTarget.email && (
+                            <span className="block text-[10px] text-white/50">
+                              Akun login: {inspectOrgTarget.email}
+                            </span>
+                          )}
+                      </dd>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-2.5">
+                    <Home className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                    <div>
+                      <dt className="font-mono text-[10px] uppercase text-white/50">
+                        Alamat Sekretariat / Basis Operasional
+                      </dt>
+                      <dd className="text-white/90 mt-0.5 leading-relaxed">
+                        {inspectOrgTarget.privateContact?.addressStreet ||
+                          inspectOrgTarget.attributes?.business_address ||
+                          "Belum tercatat"}
+                      </dd>
+                    </div>
+                  </div>
+                </dl>
+              </div>
+
+              {/* Terms & Conditions Proof Block */}
+              <div className="p-4 rounded-2xl bg-[#131620] border border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-start gap-2.5">
+                  <FileCheck2
+                    className={`w-4 h-4 shrink-0 mt-0.5 ${
+                      inspectOrgTarget.termsAcceptedAt ? "text-emerald-400" : "text-amber-400"
+                    }`}
+                  />
+                  <div>
+                    <span className="font-mono text-[10px] uppercase text-white/50 block">
+                      Bukti Persetujuan Syarat &amp; Ketentuan (S&amp;K)
+                    </span>
+                    <div className="flex items-center gap-2 flex-wrap mt-0.5">
+                      <span className="text-white font-semibold">
+                        {inspectOrgTarget.termsAcceptedAt
+                          ? `Disetujui pada ${formatWibDateTime(inspectOrgTarget.termsAcceptedAt)}`
+                          : "Belum tercatat persetujuan S&K"}
+                      </span>
+                      {inspectOrgTarget.termsVersion && (
+                        <span
+                          className={`px-2 py-0.5 rounded font-mono text-[10px] font-bold ${
+                            inspectOrgTarget.termsVersion === "v12-eo-strict-2026"
+                              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                              : "bg-white/10 text-white/80"
+                          }`}
+                        >
+                          {inspectOrgTarget.termsVersion}
+                        </span>
+                      )}
+                    </div>
+                    {inspectOrgTarget.termsVersion === "v12-eo-strict-2026" && (
+                      <p className="text-[11px] text-emerald-300/85 mt-1">
+                        Pendaftar telah menyetujui seluruh 6 pasal anti-fraud EO (Identitas PIC,
+                        Transparansi Hadiah, Larangan Match-Fixing ESBR, UU PDP, Persetujuan Admin,
+                        dan Sanksi Pemblokiran).
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {/* Inline Rejection Form Inside Inspection Modal */}
+              {inspectRejectMode && (
+                <form
+                  onSubmit={handleConfirmRejectFromInspect}
+                  className="p-4 rounded-2xl bg-rose-950/35 border border-rose-500/40 flex flex-col gap-3"
+                >
+                  <label
+                    htmlFor="inspect-reject-notes"
+                    className="font-bold text-rose-200 text-xs"
+                  >
+                    Alasan Penolakan Pengajuan (Wajib, dikirim ke notifikasi pendaftar)
+                  </label>
+                  <textarea
+                    id="inspect-reject-notes"
+                    rows={3}
+                    required
+                    value={inspectRejectNotes}
+                    onChange={(e) => setInspectRejectNotes(e.target.value)}
+                    placeholder="Contoh: Portofolio belum dapat diverifikasi atau nomor WhatsApp PIC tidak aktif..."
+                    className="w-full p-3 rounded-xl bg-black/50 border border-rose-500/35 text-xs text-white placeholder-white/40 resize-none focus:outline-none focus:border-rose-400"
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setInspectRejectMode(false);
+                        setInspectRejectNotes("");
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-white/10 text-white/80 text-xs cursor-pointer"
+                    >
+                      Batal Tolak
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={orgBusyId === inspectOrgTarget.id || !inspectRejectNotes.trim()}
+                      className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                    >
+                      {orgBusyId === inspectOrgTarget.id
+                        ? "Menyimpan..."
+                        : "Konfirmasi Tolak Pengajuan"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+
+            {/* Modal Footer Actions */}
+            <div className="p-4 sm:p-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 bg-white/[0.02]">
+              <button
+                type="button"
+                onClick={() => {
+                  setInspectOrgTarget(null);
+                  setInspectRejectMode(false);
+                  setInspectRejectNotes("");
+                }}
+                className="px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/12 text-xs font-mono text-white/80 cursor-pointer"
+              >
+                Tutup
+              </button>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {inspectOrgTarget.approvalStatus !== "rejected" && !inspectRejectMode && (
+                  <button
+                    type="button"
+                    disabled={orgBusyId === inspectOrgTarget.id}
+                    onClick={() => setInspectRejectMode(true)}
+                    className="px-4 py-2.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-rose-300 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <XCircle className="w-4 h-4" />
+                    <span>Tolak Pengajuan</span>
+                  </button>
+                )}
+
+                {inspectOrgTarget.approvalStatus !== "approved" && (
+                  <button
+                    type="button"
+                    disabled={orgBusyId === inspectOrgTarget.id}
+                    onClick={() => handleApproveOrg(inspectOrgTarget)}
+                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-heading font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-lg shadow-emerald-950/40"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>
+                      {orgBusyId === inspectOrgTarget.id ? "Memproses..." : "Setujui Pengajuan"}
+                    </span>
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ============================================================== */}
       {/* REJECT ORGANIZATION MODAL                                      */}
@@ -1079,18 +1636,44 @@ export default function AdminVerificationQueuePage() {
             <div className="p-6 overflow-y-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-6">
               <div className="lg:col-span-5 flex flex-col items-center gap-4">
                 <span className="text-[11px] font-mono text-white/40 uppercase tracking-wider">
-                  Pratinjau Kartu Digital
+                  {selectedItem.profileData?.specialCardType
+                    ? `Pratinjau Kartu Khusus (${
+                        getSpecialCardMeta(selectedItem.profileData.specialCardType)?.name ||
+                        selectedItem.profileData.specialCardType
+                      })`
+                    : "Pratinjau Kartu Digital"}
                 </span>
-                {cardDataPreview && (
-                  <div className="w-full max-w-[280px]">
-                    <AdminCardPreview
-                      type={(selectedItem.type as CardEntityType) || "player"}
-                      rarity={mapDbRarityToCardRarity(selectedItem.profileData?.rarityTier)}
-                      verification={mapVerificationToCard(selectedItem.status)}
-                      data={cardDataPreview}
-                      size="sm"
-                    />
-                  </div>
+                {selectedItem.profileData?.specialCardType ? (
+                  <SpecialHoloCardPreview
+                    cardType={selectedItem.profileData.specialCardType}
+                    displayName={selectedItem.name}
+                    ign={selectedItem.ign !== "-" ? selectedItem.ign : null}
+                    ovr={72}
+                    roleName={selectedItem.profileData?.roleName || selectedItem.type.toUpperCase()}
+                    gameShort={selectedItem.game.slice(0, 6).toUpperCase()}
+                    regionCode={selectedItem.regionCode || "SB"}
+                    esportId={selectedItem.esportId}
+                    avatarUrl={
+                      isSafeHttpsLink(selectedItem.profileData?.avatarUrl)
+                        ? selectedItem.profileData?.avatarUrl
+                        : null
+                    }
+                    isVerified={selectedItem.status === "verified"}
+                    customLabel={selectedItem.profileData?.specialCardLabel || null}
+                    size="studio"
+                  />
+                ) : (
+                  cardDataPreview && (
+                    <div className="w-full max-w-[280px]">
+                      <AdminCardPreview
+                        type={(selectedItem.type as CardEntityType) || "player"}
+                        rarity={mapDbRarityToCardRarity(selectedItem.profileData?.rarityTier)}
+                        verification={mapVerificationToCard(selectedItem.status)}
+                        data={cardDataPreview}
+                        size="sm"
+                      />
+                    </div>
+                  )
                 )}
                 {selectedItem.notes && (
                   <div className="w-full p-3 rounded-xl bg-white/[0.03] border border-white/10 text-xs text-white/70 leading-relaxed">
@@ -1098,6 +1681,51 @@ export default function AdminVerificationQueuePage() {
                       Catatan Pengaju:
                     </span>
                     {selectedItem.notes}
+                  </div>
+                )}
+
+                {(selectedItem.type === "organizer" ||
+                  selectedItem.type === "community" ||
+                  selectedItem.type === "venue" ||
+                  selectedItem.type === "campus" ||
+                  selectedItem.type === "school") && (
+                  <div className="w-full p-3.5 rounded-xl bg-[#14161D] border border-white/10 text-xs flex flex-col gap-2">
+                    <span className="font-mono text-[10px] text-[#D8A93A] uppercase font-bold">
+                      Kredensial Organisasi &amp; Bukti S&amp;K
+                    </span>
+                    {selectedItem.profileData?.attributes?.organization_type && (
+                      <div className="text-white/80">
+                        <span className="text-white/45">Jenis: </span>
+                        {selectedItem.profileData.attributes.organization_type}
+                      </div>
+                    )}
+                    {selectedItem.profileData?.attributes?.coverage_area && (
+                      <div className="text-white/80">
+                        <span className="text-white/45">Cakupan: </span>
+                        {selectedItem.profileData.attributes.coverage_area}
+                      </div>
+                    )}
+                    {selectedItem.profileData?.attributes?.manager_name && (
+                      <div className="text-white/80">
+                        <span className="text-white/45">PIC: </span>
+                        {selectedItem.profileData.attributes.manager_name}
+                        {selectedItem.profileData.attributes.manager_role
+                          ? ` (${selectedItem.profileData.attributes.manager_role})`
+                          : ""}
+                      </div>
+                    )}
+                    {selectedItem.profileData?.attributes?.portfolio_url && (
+                      <div className="text-white/80 break-all">
+                        <span className="text-white/45">Portofolio: </span>
+                        {selectedItem.profileData.attributes.portfolio_url}
+                      </div>
+                    )}
+                    {selectedItem.profileData?.termsAcceptedAt && (
+                      <div className="pt-1.5 border-t border-white/10 text-[11px] text-emerald-300 font-mono">
+                        S&amp;K {selectedItem.profileData.termsVersion || "resmi"} disetujui{" "}
+                        {formatWibDateTime(selectedItem.profileData.termsAcceptedAt)}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

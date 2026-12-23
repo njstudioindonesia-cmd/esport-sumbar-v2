@@ -7,6 +7,7 @@ import {
   logger,
 } from "@esport-sumbar/lib";
 import { EntityType, RarityTier, VerificationStatus } from "@/lib/supabase/database.types";
+import { isValidSpecialCardType, type SpecialCardType } from "@esport-sumbar/domain";
 
 /**
  * Penyimpanan Proyeksi Model Baca Direktori (In-Memory Hot Projections)
@@ -43,6 +44,9 @@ export async function projectProfileCreated(
     coverUrl?: string | null;
     bio?: string | null;
     rarityTier?: RarityTier;
+    specialCardType?: SpecialCardType | string | null;
+    specialCardLabel?: string | null;
+    specialCardGrantedAt?: string | null;
     completenessScore?: number;
     isDemo?: boolean;
     createdAt?: string;
@@ -75,6 +79,20 @@ export async function projectProfileCreated(
       coverUrl: event.coverUrl || null,
       bio: event.bio || null,
       rarityTier: event.rarityTier || existing?.rarityTier || "rookie",
+      specialCardType:
+        event.specialCardType !== undefined
+          ? isValidSpecialCardType(event.specialCardType)
+            ? (event.specialCardType as SpecialCardType)
+            : null
+          : existing?.specialCardType ?? null,
+      specialCardLabel:
+        event.specialCardLabel !== undefined
+          ? event.specialCardLabel
+          : existing?.specialCardLabel ?? null,
+      specialCardGrantedAt:
+        event.specialCardGrantedAt !== undefined
+          ? event.specialCardGrantedAt
+          : existing?.specialCardGrantedAt ?? null,
       completenessScore: event.completenessScore || existing?.completenessScore || 50,
       verificationStatus: event.verificationStatus || existing?.verificationStatus || "unverified",
       verifiedBadgeNo: event.verifiedBadgeNo !== undefined ? event.verifiedBadgeNo : (existing?.verifiedBadgeNo || null),

@@ -12,7 +12,9 @@ import {
   ShieldCheck,
   ArrowRight,
   Lock,
+  Sparkles,
 } from "lucide-react";
+import { getSpecialCardMeta } from "@esport-sumbar/domain";
 import type { UnifiedProfileDetail } from "@/lib/services/public-profiles";
 import type { ActiveRelationItem } from "@/lib/services/relations";
 import type { EntityType } from "@/lib/supabase/database.types";
@@ -73,6 +75,7 @@ export function ProfileEcosystemSection({
   const renderRelationCard = (item: ActiveRelationItem, subtitleCustom?: string) => {
     const other = item.otherProfile;
     const url = getProfileUrl(other);
+    const specialMeta = other.specialCardType ? getSpecialCardMeta(other.specialCardType) : null;
 
     return (
       <Link
@@ -95,12 +98,26 @@ export function ProfileEcosystemSection({
           </div>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <span className="font-heading font-bold text-sm text-white group-hover:text-[#FF4D79] transition-colors truncate">
                 {other.displayName}
               </span>
               {other.verificationStatus === "verified" && (
                 <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
+              )}
+              {specialMeta && (
+                <span
+                  title={other.specialCardLabel || specialMeta.name}
+                  className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded font-mono text-[9px] font-extrabold uppercase border shrink-0"
+                  style={{
+                    borderColor: `${specialMeta.primaryAccent}85`,
+                    color: specialMeta.primaryAccent,
+                    backgroundColor: `${specialMeta.primaryAccent}1A`,
+                  }}
+                >
+                  <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                  <span>{specialMeta.shortLabel}</span>
+                </span>
               )}
             </div>
             <div className="text-xs font-mono text-[#8E97B4] truncate">

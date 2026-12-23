@@ -17,31 +17,43 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const supabase = createPublicServerClient();
-    let query = supabase
-      .from("public_profiles")
-      .select(
-        "id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status"
-      )
-      .eq("entity_type", targetType as any)
-      .neq("verification_status", "suspended")
-      .order("display_name", { ascending: true })
-      .limit(30);
+    const supabase = createPublicServerClient() as any;
+    const runTargetsQuery = async (withSpecialCols: boolean) => {
+      const cols = withSpecialCols
+        ? "id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, special_card_type, special_card_label, verification_status"
+        : "id, display_name, ign, entity_type, esport_id, slug, avatar_url, main_game_id, region_id, rarity_tier, verification_status";
+      let query = supabase
+        .from("public_profiles")
+        .select(cols)
+        .eq("entity_type", targetType as any)
+        .neq("verification_status", "suspended")
+        .order("display_name", { ascending: true })
+        .limit(30);
 
-    if (gameId) {
-      query = query.eq("main_game_id", gameId);
+      if (gameId) {
+        query = query.eq("main_game_id", gameId);
+      }
+
+      if (excludeProfileId) {
+        query = query.neq("id", excludeProfileId);
+      }
+
+      if (q) {
+        const safe = q.replace(/[%_(),]/g, "");
+        query = query.or(
+          `display_name.ilike.%${safe}%,ign.ilike.%${safe}%,esport_id.ilike.%${safe}%`
+        );
+      }
+
+      return query;
+    };
+
+    let { data: targets, error } = await runTargetsQuery(true);
+    if (error && error.code === "42703") {
+      const retry = await runTargetsQuery(false);
+      targets = retry.data;
+      error = retry.error;
     }
-
-    if (excludeProfileId) {
-      query = query.neq("id", excludeProfileId);
-    }
-
-    if (q) {
-      const safe = q.replace(/[%_(),]/g, "");
-      query = query.or(`display_name.ilike.%${safe}%,ign.ilike.%${safe}%,esport_id.ilike.%${safe}%`);
-    }
-
-    const { data: targets, error } = await query;
 
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 500 });

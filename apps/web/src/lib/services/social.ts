@@ -1,5 +1,5 @@
 import { createAdminClient } from "@/lib/supabase/server";
-import { ESBR_CONSTANTS } from "@esport-sumbar/domain";
+import { ESBR_CONSTANTS, isValidSpecialCardType } from "@esport-sumbar/domain";
 import {
   createEmptySocialSnapshot,
   type ProfileSocialSnapshot,
@@ -152,23 +152,33 @@ export async function getProfileSocialSnapshot(
     const allProfileIds = Array.from(profileIdsToLoad);
     const missingAccIds = Array.from(likerAccountsWithoutProfile);
 
+    const loadPublicProfilesBatch = async (
+      col: "id" | "account_id",
+      ids: string[]
+    ): Promise<{ data: any[] }> => {
+      if (ids.length === 0) return { data: [] };
+      const withSpecial = await admin
+        .from("public_profiles")
+        .select(
+          "id, account_id, slug, entity_type, display_name, ign, avatar_url, region_name, main_game_short, verification_status, special_card_type, special_card_label"
+        )
+        .in(col, ids);
+      if (!withSpecial.error) return withSpecial;
+      if (withSpecial.error.code === "42703") {
+        const legacy = await admin
+          .from("public_profiles")
+          .select(
+            "id, account_id, slug, entity_type, display_name, ign, avatar_url, region_name, main_game_short, verification_status"
+          )
+          .in(col, ids);
+        return { data: legacy.data || [] };
+      }
+      return { data: [] };
+    };
+
     const [profsRes, extraProfsRes, ratingsRes, accsRes] = await Promise.all([
-      allProfileIds.length > 0
-        ? admin
-            .from("public_profiles")
-            .select(
-              "id, account_id, slug, entity_type, display_name, ign, avatar_url, region_name, main_game_short, verification_status"
-            )
-            .in("id", allProfileIds)
-        : Promise.resolve({ data: [] }),
-      missingAccIds.length > 0
-        ? admin
-            .from("public_profiles")
-            .select(
-              "id, account_id, slug, entity_type, display_name, ign, avatar_url, region_name, main_game_short, verification_status"
-            )
-            .in("account_id", missingAccIds)
-        : Promise.resolve({ data: [] }),
+      loadPublicProfilesBatch("id", allProfileIds),
+      loadPublicProfilesBatch("account_id", missingAccIds),
       allProfileIds.length > 0
         ? admin
             .from("profile_ratings")
@@ -248,6 +258,10 @@ export async function getProfileSocialSnapshot(
         regionName: p.region_name || "Sumatera Barat",
         gameShort: p.main_game_short || "ESP",
         verificationStatus: p.verification_status || "unverified",
+        specialCardType: isValidSpecialCardType(p.special_card_type)
+          ? p.special_card_type
+          : null,
+        specialCardLabel: p.special_card_label ? String(p.special_card_label) : null,
         ovr,
         createdAt,
         isMutual,

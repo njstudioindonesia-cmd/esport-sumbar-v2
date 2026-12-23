@@ -28,6 +28,11 @@ import {
   CardSize,
   mapVerificationToCard,
 } from "@/types/card";
+import {
+  getSpecialCardMeta,
+  isValidSpecialCardType,
+  type SpecialCardType,
+} from "@esport-sumbar/domain";
 import { FLAGS } from "@/lib/config/flags";
 
 export interface GalleryCardItem {
@@ -37,6 +42,7 @@ export interface GalleryCardItem {
   verification: CardVerification;
   slug?: string;
   data: {
+    slug?: string;
     displayName: string;
     ign?: string;
     game: string;
@@ -45,7 +51,13 @@ export interface GalleryCardItem {
     esportId: string;
     badgeNumber?: string;
     avatarUrl?: string;
+    logoUrl?: string;
     teamName?: string;
+    specialCard?: {
+      type: SpecialCardType;
+      label?: string | null;
+      grantedAt?: string | null;
+    };
   };
 }
 
@@ -65,23 +77,45 @@ export default function GaleriKartuPage() {
         if (res.ok) {
           const json = await res.json();
           if (json.profiles && json.profiles.length > 0) {
-            const mapped: GalleryCardItem[] = json.profiles.map((p: any) => ({
-              id: p.id,
-              type: p.entityType || "player",
-              rarity: (p.rarityTier as CardRarity) || "rookie",
-              verification: mapVerificationToCard(p.verificationStatus),
-              slug: p.slug,
-              data: {
-                displayName: p.displayName,
-                ign: p.ign || undefined,
-                game: p.mainGameName || "Esport",
-                role: p.roleName || (p.entityType === "team" ? "Organisasi Tim" : "Athlete"),
-                region: { name: p.regionName || "Sumatera Barat", code: p.regionCode || "SB" },
-                esportId: p.esportId,
-                badgeNumber: p.verifiedBadgeNo || undefined,
-                avatarUrl: p.avatarUrl || undefined,
-              },
-            }));
+            const mapped: GalleryCardItem[] = json.profiles.map((p: any) => {
+              const specialType = isValidSpecialCardType(p.specialCardType)
+                ? (p.specialCardType as SpecialCardType)
+                : null;
+              const specialMeta = specialType ? getSpecialCardMeta(specialType) : null;
+              const entityType = (p.entityType || "player") as CardEntityType;
+
+              return {
+                id: p.id,
+                type: entityType,
+                rarity: (p.rarityTier as CardRarity) || "rookie",
+                verification: mapVerificationToCard(p.verificationStatus),
+                slug: p.slug,
+                data: {
+                  slug: p.slug,
+                  displayName: p.displayName,
+                  teamName: entityType === "team" ? p.displayName : undefined,
+                  ign: p.ign || undefined,
+                  game: p.mainGameName || "Esport",
+                  role: p.roleName || (entityType === "team" ? "Organisasi Tim" : "Athlete"),
+                  region: { name: p.regionName || "Sumatera Barat", code: p.regionCode || "SB" },
+                  esportId: p.esportId,
+                  badgeNumber: p.verifiedBadgeNo || undefined,
+                  avatarUrl: p.avatarUrl || undefined,
+                  logoUrl:
+                    entityType === "team" || entityType === "organizer"
+                      ? p.avatarUrl || undefined
+                      : undefined,
+                  specialCard:
+                    specialType && specialMeta
+                      ? {
+                          type: specialType,
+                          label: p.specialCardLabel || specialMeta.defaultSubLabel,
+                          grantedAt: p.specialCardGrantedAt || null,
+                        }
+                      : undefined,
+                },
+              };
+            });
             setCards(mapped);
           } else {
             setCards([]);
@@ -177,10 +211,22 @@ export default function GaleriKartuPage() {
               Entitas:
             </span>
             {[
-              { id: "all", label: "Semua (12)", icon: Sparkles },
-              { id: "player", label: "Player (4)", icon: Gamepad2 },
-              { id: "coach", label: "Coach (4)", icon: GraduationCap },
-              { id: "team", label: "Team (4)", icon: Users },
+              { id: "all", label: `Semua (${cards.length})`, icon: Sparkles },
+              {
+                id: "player",
+                label: `Player (${cards.filter((c) => c.type === "player").length})`,
+                icon: Gamepad2,
+              },
+              {
+                id: "coach",
+                label: `Coach (${cards.filter((c) => c.type === "coach").length})`,
+                icon: GraduationCap,
+              },
+              {
+                id: "team",
+                label: `Team (${cards.filter((c) => c.type === "team").length})`,
+                icon: Users,
+              },
             ].map((t) => {
               const Icon = t.icon;
               return (

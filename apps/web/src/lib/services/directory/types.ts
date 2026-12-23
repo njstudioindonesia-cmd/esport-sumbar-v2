@@ -1,4 +1,5 @@
 import type { EntityType, RarityTier, VerificationStatus } from "@/lib/supabase/database.types";
+import type { SpecialCardType } from "@esport-sumbar/domain";
 
 /**
  * Dokumen Denormalisasi Model Baca (Read Model) Direktori Publik
@@ -23,6 +24,9 @@ export interface DirectoryProfileRecord {
   coverUrl: string | null;
   bio: string | null;
   rarityTier: RarityTier;
+  specialCardType?: SpecialCardType | null;
+  specialCardLabel?: string | null;
+  specialCardGrantedAt?: string | null;
   completenessScore: number;
   verificationStatus: VerificationStatus;
   verifiedBadgeNo: string | null;

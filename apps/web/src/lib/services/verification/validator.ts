@@ -6,6 +6,24 @@
 
 import { AchievementValidationResult, VerificationSubmission } from "./types";
 
+const SAFE_OWNER_STORAGE_PATH_REGEX = /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9._/-]+$/;
+
+function isValidEvidenceLocation(rawLocation: unknown): boolean {
+  if (typeof rawLocation !== "string") return false;
+  const trimmed = rawLocation.trim();
+  if (!trimmed || trimmed.includes("..") || trimmed.includes("\\")) return false;
+  if (/[\u0000-\u001F\u007F]/.test(trimmed)) return false;
+
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+    return true;
+  }
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
+    return true;
+  }
+  // Terima path penyimpanan privat milik akun (mis. {accountId}/{profileId}/{uuid}.jpg)
+  return SAFE_OWNER_STORAGE_PATH_REGEX.test(trimmed);
+}
+
 /**
  * Memvalidasi berkas bukti dan portofolio prestasi verifikasi
  */
@@ -30,13 +48,13 @@ export function validateVerificationEvidence(
   // Bobot dasar: berkas terunggah (+40 poin)
   score += 40;
 
-  // 2. Validasi Struktur & URL Berkas
+  // 2. Validasi Struktur & Lokasi Berkas (URL HTTPS/HTTP, path internal, atau path storage privat)
   const validFiles = submission.evidenceFiles.filter((file) => {
-    return file.url && (file.url.startsWith("http://") || file.url.startsWith("https://") || file.url.startsWith("/"));
+    return isValidEvidenceLocation(file.path || file.url);
   });
 
   if (validFiles.length < submission.evidenceFiles.length) {
-    errors.push("Satu atau lebih berkas bukti memiliki tautan/URL yang tidak valid.");
+    errors.push("Satu atau lebih berkas bukti memiliki lokasi atau tautan yang tidak valid.");
   } else {
     score += 20;
   }
@@ -92,6 +110,11 @@ export function validateVerificationEvidence(
     case "campus":
       score += 20;
       feedback.push("Dokumentasi kegiatan unit ekstrakurikuler/komunitas kampus terlampir.");
+      break;
+
+    case "organizer":
+      score += 20;
+      feedback.push("Dokumentasi portofolio penyelenggaraan turnamen EO terlampir.");
       break;
 
     default:

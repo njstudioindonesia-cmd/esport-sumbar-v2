@@ -123,6 +123,26 @@ export interface SchoolAttributes {
   coached_games: string[];
 }
 
+export interface OrganizerAttributes {
+  organization_type:
+    | "Event Organizer Independen"
+    | "Komunitas Esport"
+    | "UKM / Organisasi Kampus"
+    | "Instansi / Pemerintah / Sekolah"
+    | "Badan Usaha (CV / PT)";
+  founded_year: number;
+  coverage_area:
+    | "Lokal Kab/Kota"
+    | "Se-Sumatera Barat"
+    | "Sumatera / Regional"
+    | "Nasional";
+  focus_game: string;
+  manager_name: string;
+  manager_role: string;
+  portfolio_url: string;
+  experience_summary: string;
+}
+
 // Union tipe seluruh atribut entitas
 export type EntityAttributesMap = {
   player: PlayerAttributes;
@@ -132,7 +152,7 @@ export type EntityAttributesMap = {
   venue: VenueAttributes;
   campus: CampusAttributes;
   school: SchoolAttributes;
-  organizer: Record<string, unknown>;
+  organizer: OrganizerAttributes;
 };
 
 // ==============================================================================

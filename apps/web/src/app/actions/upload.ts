@@ -491,6 +491,12 @@ export async function uploadEvidenceAction(formData: FormData): Promise<{
 
     // 1. Validasi Batas Ukuran (10 MB)
     const MAX_EVIDENCE_SIZE = 10 * 1024 * 1024;
+    if (file.size === 0) {
+      return {
+        success: false,
+        error: "Berkas kosong. Harap pilih berkas berformat JPG, PNG, WebP, atau PDF (maks. 10 MB).",
+      };
+    }
     if (file.size > MAX_EVIDENCE_SIZE) {
       return {
         success: false,
@@ -498,17 +504,23 @@ export async function uploadEvidenceAction(formData: FormData): Promise<{
       };
     }
 
-    // 2. Validasi Ekstensi & MIME
-    const allowedTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
-    const ext = file.name.slice(((file.name.lastIndexOf(".") - 1) >>> 0) + 1).toLowerCase();
+    // 2. Ekstraksi Ekstensi & Normalisasi MIME (Magic bytes tetap menjadi otoritas utama)
+    const allowedTypes = [
+      "image/jpeg",
+      "image/jpg",
+      "image/pjpeg",
+      "image/png",
+      "image/x-png",
+      "image/webp",
+      "application/pdf",
+    ];
     const allowedExts = ["jpg", "jpeg", "png", "webp", "pdf"];
-
-    if (!allowedExts.includes(ext) || (file.type && !allowedTypes.includes(file.type))) {
-      return {
-        success: false,
-        error: "Format berkas tidak diizinkan. Harap unggah berkas PDF, JPG, PNG, atau WebP.",
-      };
-    }
+    const rawName = (file.name || "").trim();
+    const ext = rawName.includes(".") ? rawName.split(".").pop()!.toLowerCase() : "";
+    const normalizedMime = (file.type || "").toLowerCase().trim();
+    const hasAllowedExt = allowedExts.includes(ext);
+    const hasAllowedMime = allowedTypes.includes(normalizedMime);
+    const isGenericOrEmptyMime = !normalizedMime || normalizedMime === "application/octet-stream";
 
     // 3. Verifikasi Autentikasi & Rate Limit
     const supabase = await createClient();
@@ -544,12 +556,38 @@ export async function uploadEvidenceAction(formData: FormData): Promise<{
     const arrayBuffer = await file.arrayBuffer();
     const buffer = new Uint8Array(arrayBuffer);
 
-    // Validasi magic-bytes biner (cegah MIME spoofing / SVG XSS / file berbahaya)
-    const detectedMime = detectSafeEvidenceMime(buffer);
+    // Validasi magic-bytes biner sebagai otoritas utama (cegah MIME spoofing / SVG XSS / file berbahaya)
+    let detectedMime = detectSafeEvidenceMime(buffer);
+    // Pemindaian sekunder header %PDF- dalam 1024 byte awal (sesuai standar ISO 32000)
+    if (!detectedMime && buffer.length >= 5) {
+      const scanLimit = Math.min(buffer.length - 5, 1024);
+      for (let i = 1; i <= scanLimit; i++) {
+        if (
+          buffer[i] === 0x25 &&
+          buffer[i + 1] === 0x50 &&
+          buffer[i + 2] === 0x44 &&
+          buffer[i + 3] === 0x46 &&
+          buffer[i + 4] === 0x2d
+        ) {
+          detectedMime = "application/pdf";
+          break;
+        }
+      }
+    }
+
+    // Hanya tolak jika magic bytes gagal DAN (atau bila format biner bukan JPG/PNG/WebP/PDF asli)
     if (!detectedMime) {
+      if (!hasAllowedMime && !(isGenericOrEmptyMime && hasAllowedExt)) {
+        return {
+          success: false,
+          error:
+            "Format berkas tidak diizinkan. Harap unggah berkas berformat JPG, PNG, WebP, atau PDF (maks. 10 MB).",
+        };
+      }
       return {
         success: false,
-        error: "Signature berkas tidak valid. Hanya JPG, PNG, WebP, atau PDF asli yang diizinkan.",
+        error:
+          "Isi berkas tidak dikenali sebagai JPG, PNG, WebP, atau PDF asli. Pastikan berkas tidak rusak atau diubah ekstensinya (maks. 10 MB).",
       };
     }
 
@@ -617,12 +655,16 @@ export async function getEvidenceSignedUrlAction(storagePath: string): Promise<{
     }
 
     const userId = authData.user.id;
-    const normalizedPath = storagePath.replace(/^\/+/, "");
-    const isOwnerPath =
-      normalizedPath.startsWith(`${userId}/`) && !normalizedPath.includes("..");
+    const normalizedPath = (storagePath || "").trim().replace(/^\/+/, "");
+    if (!normalizedPath || normalizedPath.includes("..") || normalizedPath.includes("\\")) {
+      return { success: false, error: "Lokasi berkas bukti tidak valid." };
+    }
+
+    const isOwnerPath = normalizedPath.startsWith(`${userId}/`);
+    const admin = createAdminClient();
 
     if (!isOwnerPath) {
-      const { data: acc } = await supabase
+      const { data: acc } = await admin
         .from("accounts")
         .select("role, is_active")
         .eq("id", userId)
@@ -636,9 +678,9 @@ export async function getEvidenceSignedUrlAction(storagePath: string): Promise<{
       }
     }
 
-    const { data, error } = await supabase.storage
+    const { data, error } = await admin.storage
       .from("evidence")
-      .createSignedUrl(normalizedPath, 60);
+      .createSignedUrl(normalizedPath, 300);
 
     if (error || !data?.signedUrl) {
       return { success: false, error: error?.message || "Gagal menghasilkan tautan aman berkas." };

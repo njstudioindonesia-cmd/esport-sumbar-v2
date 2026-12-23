@@ -75,11 +75,17 @@ export const ENTITY_COMPLETENESS_WEIGHTS: Record<EntityType, Record<string, numb
     avatar_url: 5,
   },
   organizer: {
-    display_name: 20,
-    region_id: 20,
-    avatar_url: 20,
-    bio: 20,
-    main_game_id: 20,
+    display_name: 10,
+    region_id: 10,
+    organization_type: 10,
+    coverage_area: 10,
+    focus_game: 10,
+    manager_name: 15,
+    manager_role: 5,
+    portfolio_url: 10,
+    experience_summary: 10,
+    avatar_url: 5,
+    bio: 5,
   },
 };
 

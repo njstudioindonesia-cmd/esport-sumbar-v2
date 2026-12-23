@@ -136,6 +136,9 @@ export function DesktopCardWizard() {
   const [hasDraftRestored, setHasDraftRestored] = useState<boolean>(false);
   const [isUnder18, setIsUnder18] = useState<boolean>(false);
   const [orgTermsAccepted, setOrgTermsAccepted] = useState<boolean>(false);
+  const [eoClauseIdentity, setEoClauseIdentity] = useState<boolean>(false);
+  const [eoClauseIntegrity, setEoClauseIntegrity] = useState<boolean>(false);
+  const [eoClauseGovernance, setEoClauseGovernance] = useState<boolean>(false);
   const [existingPersonalProfile, setExistingPersonalProfile] = useState<{
     id: string;
     displayName: string;
@@ -144,6 +147,11 @@ export function DesktopCardWizard() {
   } | null>(null);
 
   const needsAdminApproval = requiresAdminApproval(entityType);
+  const isOrganizerEntity = entityType === "organizer";
+  const allEoClausesAccepted = eoClauseIdentity && eoClauseIntegrity && eoClauseGovernance;
+  const termsSatisfied = isOrganizerEntity
+    ? allEoClausesAccepted
+    : !needsAdminApproval || orgTermsAccepted;
 
   // Pre-flight check: deteksi apakah akun sudah memiliki profil pribadi (Atlet/Pelatih)
   useEffect(() => {
@@ -221,9 +229,40 @@ export function DesktopCardWizard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [issuedResult?.profileId, issuedResult?.approvalStatus]);
 
-  // Reset persetujuan S&K organisasi setiap ganti entitas
+  // Reset persetujuan S&K organisasi setiap ganti entitas dan inisialisasi nilai default EO
   useEffect(() => {
     setOrgTermsAccepted(false);
+    setEoClauseIdentity(false);
+    setEoClauseIntegrity(false);
+    setEoClauseGovernance(false);
+
+    if (entityType === "organizer") {
+      setAttributes((prev) => {
+        const next = { ...prev };
+        let changed = false;
+        if (!next.organization_type) {
+          next.organization_type = "Event Organizer Independen";
+          changed = true;
+        }
+        if (!next.coverage_area) {
+          next.coverage_area = "Se-Sumatera Barat";
+          changed = true;
+        }
+        if (!next.focus_game) {
+          next.focus_game = "multi";
+          changed = true;
+        }
+        if (!next.manager_role) {
+          next.manager_role = "Founder / Pemilik";
+          changed = true;
+        }
+        if (!next.founded_year) {
+          next.founded_year = new Date().getFullYear();
+          changed = true;
+        }
+        return changed ? next : prev;
+      });
+    }
   }, [entityType]);
 
   // Kalkulasi usia presisi tahun/bulan/hari (sesuai validasi server profile.ts)
@@ -321,6 +360,26 @@ export function DesktopCardWizard() {
   }, [regionCode]);
 
   const activeGame = useMemo(() => {
+    if (entityType === "organizer") {
+      const focusVal = String(attributes.focus_game || "multi").trim();
+      if (!focusVal || focusVal.toLowerCase() === "multi") {
+        return {
+          id: "",
+          slug: "multi",
+          name: "Multi-Game (Semua Cabang)",
+          shortName: "MULTI",
+        };
+      }
+      const foundFocus = OFFICIAL_GAMES.find(
+        (g) =>
+          g.id === focusVal ||
+          g.slug === focusVal ||
+          g.name.toLowerCase() === focusVal.toLowerCase() ||
+          g.shortName.toLowerCase() === focusVal.toLowerCase()
+      );
+      if (foundFocus) return foundFocus;
+    }
+
     const explicitId = attributes.game_id || attributes.main_game_id;
     if (explicitId) {
       const found = OFFICIAL_GAMES.find((g) => g.id === explicitId || g.slug === explicitId);
@@ -383,6 +442,8 @@ export function DesktopCardWizard() {
 
     return OFFICIAL_GAMES.find((g) => g.id === "game-mlbb" || g.slug === "mlbb") || OFFICIAL_GAMES[0];
   }, [
+    entityType,
+    attributes.focus_game,
     attributes.game_id,
     attributes.main_game_id,
     attributes.game_division,
@@ -415,9 +476,15 @@ export function DesktopCardWizard() {
   }, [completenessScore]);
 
   const handleFinalSubmit = async () => {
-    if (needsAdminApproval && !orgTermsAccepted) {
+    if (isOrganizerEntity && !allEoClausesAccepted) {
       setErrorMessage(
-        "Anda wajib membaca dan mencentang persetujuan Syarat & Ketentuan Organisasi, Instansi, EO, atau Venue."
+        "Anda wajib membaca seluruh 6 pasal Syarat & Ketentuan EO ESPORT SUMBAR serta mencentang ketiga pernyataan persetujuan sebelum mengajukan pendaftaran."
+      );
+      return;
+    }
+    if (!isOrganizerEntity && needsAdminApproval && !orgTermsAccepted) {
+      setErrorMessage(
+        "Anda wajib membaca dan mencentang persetujuan Syarat & Ketentuan Organisasi, Instansi, atau Venue."
       );
       return;
     }
@@ -426,19 +493,54 @@ export function DesktopCardWizard() {
     setErrorMessage(null);
 
     try {
+      const resolvedMainGameIdForSubmit =
+        isOrganizerEntity && !activeGame.id ? undefined : activeGame.id;
+
+      const submitMetadata: Record<string, any> = {
+        ...attributes,
+        cover_url: coverUrl || undefined,
+      };
+
+      if (isOrganizerEntity) {
+        submitMetadata.organization_type =
+          attributes.organization_type || "Event Organizer Independen";
+        submitMetadata.coverage_area = attributes.coverage_area || "Se-Sumatera Barat";
+        submitMetadata.focus_game = attributes.focus_game || "multi";
+        submitMetadata.manager_role = attributes.manager_role || "Founder / Pemilik";
+        submitMetadata.founded_year = Number(attributes.founded_year) || new Date().getFullYear();
+        if (activeGame.id) {
+          submitMetadata.game_id = activeGame.id;
+        } else {
+          delete submitMetadata.game_id;
+        }
+      } else {
+        submitMetadata.game_id = activeGame.id;
+        submitMetadata.game_division = attributes.game_division || activeGame.name;
+        submitMetadata.primary_game = attributes.primary_game || activeGame.name;
+        submitMetadata.game_focus =
+          entityType === "community"
+            ? attributes.game_focus || [activeGame.id]
+            : attributes.game_focus;
+        submitMetadata.coached_games =
+          entityType === "campus" || entityType === "school"
+            ? attributes.coached_games || [activeGame.id]
+            : attributes.coached_games;
+      }
+
       const result = await createProfileAction({
         entityType,
         displayName: displayName.trim(),
         ign: attributes.ign?.trim() || undefined,
         regionId: selectedRegion.id,
         regionCode: selectedRegion.code,
-        mainGameId: activeGame.id,
+        mainGameId: resolvedMainGameIdForSubmit,
         roleName: attributes.role || undefined,
         avatarUrl: avatarUrl || (entityType === "venue" ? coverUrl || undefined : undefined),
         coverUrl: coverUrl || undefined,
         birthDate: entityType === "player" || entityType === "coach" ? birthDate : undefined,
         bio: bio.trim() || undefined,
-        termsAccepted: needsAdminApproval ? orgTermsAccepted : true,
+        termsAccepted: termsSatisfied,
+        eoClausesAccepted: isOrganizerEntity ? allEoClausesAccepted : undefined,
         guardianConsent:
           isUnder18 && guardianConsent
             ? {
@@ -447,24 +549,11 @@ export function DesktopCardWizard() {
                 guardianRelationship,
               }
             : undefined,
-        metadata: {
-          ...attributes,
-          game_id: activeGame.id,
-          game_division: attributes.game_division || activeGame.name,
-          primary_game: attributes.primary_game || activeGame.name,
-          game_focus:
-            entityType === "community"
-              ? attributes.game_focus || [activeGame.id]
-              : attributes.game_focus,
-          coached_games:
-            entityType === "campus" || entityType === "school"
-              ? attributes.coached_games || [activeGame.id]
-              : attributes.coached_games,
-          cover_url: coverUrl || undefined,
-        },
+        metadata: submitMetadata,
         visibility: {
           contact: privacy.kontak,
-          birthDate: privacy.tglLahir,
+          birthDate:
+            entityType === "player" || entityType === "coach" ? privacy.tglLahir : false,
           stats: privacy.statistik,
           photo: privacy.fotoPublik,
         },
@@ -522,14 +611,91 @@ export function DesktopCardWizard() {
       }
     }
 
+    if (step === 2 && entityType === "organizer") {
+      const fy = Number(attributes.founded_year);
+      const currentYear = new Date().getFullYear();
+      if (!Number.isInteger(fy) || fy < 1990 || fy > currentYear) {
+        setErrorMessage(`Tahun berdiri Event Organizer harus antara 1990 hingga ${currentYear}.`);
+        return;
+      }
+    }
+
     if (step === 3 && !displayName.trim()) {
       setErrorMessage("Nama tampilan wajib diisi.");
       return;
     }
 
-    if (step === 6 && needsAdminApproval && !orgTermsAccepted) {
+    if (step === 3 && entityType === "organizer") {
+      if (displayName.trim().length < 3) {
+        setErrorMessage("Nama Event Organizer wajib diisi minimal 3 karakter.");
+        return;
+      }
+      if (!attributes.organization_type) {
+        setErrorMessage("Status legalitas atau jenis Event Organizer wajib dipilih.");
+        return;
+      }
+      if (!attributes.coverage_area) {
+        setErrorMessage("Cakupan wilayah penyelenggaraan event wajib dipilih.");
+        return;
+      }
+      if (!attributes.focus_game) {
+        setErrorMessage("Divisi game utama Event Organizer wajib dipilih.");
+        return;
+      }
+      const picName = String(attributes.manager_name || "").trim();
+      if (picName.length < 3) {
+        setErrorMessage("Nama lengkap penanggung jawab (PIC) wajib diisi minimal 3 karakter.");
+        return;
+      }
+      const picRole = String(attributes.manager_role || "").trim();
+      if (picRole.length < 2) {
+        setErrorMessage("Jabatan penanggung jawab wajib dipilih.");
+        return;
+      }
+      const rawWa = String(attributes.official_contact || "").replace(/[\s-]/g, "");
+      if (!/^(08|\+?628)\d{7,13}$/.test(rawWa)) {
+        setErrorMessage(
+          "Nomor WhatsApp aktif panitia resmi tidak valid. Gunakan format 08... atau +628..."
+        );
+        return;
+      }
+      const rawEmail = String(attributes.official_email || "").trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+        setErrorMessage("Alamat email resmi EO atau panitia wajib diisi dengan format yang valid.");
+        return;
+      }
+      const rawAddress = String(attributes.secretariat_address || "").trim();
+      if (rawAddress.length < 10) {
+        setErrorMessage(
+          "Alamat sekretariat atau basis operasional wajib diisi lengkap minimal 10 karakter."
+        );
+        return;
+      }
+      const rawPortfolio = String(attributes.portfolio_url || "").trim();
+      const validPortfolio =
+        rawPortfolio.length >= 4 &&
+        (/^@[a-zA-Z0-9._-]{2,60}$/.test(rawPortfolio) ||
+          /^(https?:\/\/)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/\S*)?$/.test(rawPortfolio));
+      if (!validPortfolio) {
+        setErrorMessage(
+          "Tautan portofolio atau media sosial resmi EO tidak valid (contoh: https://instagram.com/eo_anda atau @eo_anda)."
+        );
+        return;
+      }
+      const rawExp = String(attributes.experience_summary || "").trim();
+      if (rawExp.length < 20) {
+        setErrorMessage(
+          "Ringkasan rekam jejak atau rencana penyelenggaraan event wajib diisi minimal 20 karakter."
+        );
+        return;
+      }
+    }
+
+    if (step === 6 && !termsSatisfied) {
       setErrorMessage(
-        "Centang persetujuan Syarat & Ketentuan Organisasi, Instansi, EO, atau Venue terlebih dahulu."
+        isOrganizerEntity
+          ? "Centang seluruh 3 pernyataan persetujuan 6 pasal Syarat & Ketentuan Resmi Event Organizer terlebih dahulu."
+          : "Centang persetujuan Syarat & Ketentuan Organisasi, Instansi, atau Venue terlebih dahulu."
       );
       return;
     }
@@ -571,6 +737,10 @@ export function DesktopCardWizard() {
     guardianConsent,
     displayName,
     orgTermsAccepted,
+    eoClauseIdentity,
+    eoClauseIntegrity,
+    eoClauseGovernance,
+    attributes,
     needsAdminApproval,
     existingPersonalProfile,
   ]);
@@ -600,7 +770,12 @@ export function DesktopCardWizard() {
       name: selectedRegion.name,
       code: selectedRegion.code,
     },
-    game: entityType === "venue" ? attributes.venue_type || "Arena" : activeGame.name,
+    game:
+      entityType === "venue"
+        ? attributes.venue_type || "Arena"
+        : entityType === "organizer" && !activeGame.id
+        ? "Multi-Game"
+        : activeGame.name,
     role: attributes.role || undefined,
     avatarUrl:
       (avatarUrl || (entityType === "venue" ? coverUrl : "")) &&
@@ -1201,7 +1376,11 @@ export function DesktopCardWizard() {
                               <img
                                 src={activeVisualUrl}
                                 alt={entityType === "venue" ? "Foto Venue" : "Foto Profil"}
-                                className="w-full h-full object-cover"
+                                className={`w-full h-full object-cover ${
+                                  entityType === "player" || entityType === "coach"
+                                    ? "object-top"
+                                    : "object-center"
+                                }`}
                               />
                             </div>
                           ) : (
@@ -1349,12 +1528,16 @@ export function DesktopCardWizard() {
                         desc: "Hanya terlihat oleh Admin Verifikator jika disetel privat.",
                         isPublic: privacy.kontak,
                       },
-                      {
-                        key: "tglLahir",
-                        label: "Tanggal Lahir & Usia Spesifik",
-                        desc: "Publik hanya melihat kategori divisi (Junior / Senior).",
-                        isPublic: privacy.tglLahir,
-                      },
+                      ...(entityType === "player" || entityType === "coach"
+                        ? [
+                            {
+                              key: "tglLahir",
+                              label: "Tanggal Lahir & Usia Spesifik",
+                              desc: "Publik hanya melihat kategori divisi (Junior / Senior).",
+                              isPublic: privacy.tglLahir,
+                            },
+                          ]
+                        : []),
                       {
                         key: "statistik",
                         label: "Statistik Pertandingan & Riwayat",
@@ -1505,13 +1688,208 @@ export function DesktopCardWizard() {
                         </div>
                       </dl>
 
-                      {/* Mandatory S&K Organisasi / EO / Komunitas / Sekolah / Kampus / Venue */}
-                      {needsAdminApproval && (
+                      {/* EO Extended Review Summary */}
+                      {isOrganizerEntity && (
+                        <div className="mt-5 p-4 sm:p-5 rounded-lg bg-[#FAF9F5] border border-[#111216]/14 flex flex-col gap-3">
+                          <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#111216]">
+                            Ringkasan Kredensial Pengajuan Event Organizer
+                          </div>
+                          <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                            <div>
+                              <dt className="font-mono text-[10px] uppercase text-[#4E5260]">
+                                Status Legalitas / Jenis EO
+                              </dt>
+                              <dd className="font-bold text-[#111216] mt-0.5">
+                                {attributes.organization_type || "Event Organizer Independen"}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt className="font-mono text-[10px] uppercase text-[#4E5260]">
+                                Tahun Berdiri &amp; Cakupan Wilayah
+                              </dt>
+                              <dd className="font-bold text-[#111216] mt-0.5">
+                                {attributes.founded_year || new Date().getFullYear()} ·{" "}
+                                {attributes.coverage_area || "Se-Sumatera Barat"}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt className="font-mono text-[10px] uppercase text-[#4E5260]">
+                                Penanggung Jawab (PIC)
+                              </dt>
+                              <dd className="font-bold text-[#111216] mt-0.5">
+                                {attributes.manager_name || "-"}{" "}
+                                <span className="font-normal text-[#4E5260]">
+                                  ({attributes.manager_role || "-"})
+                                </span>
+                              </dd>
+                            </div>
+                            <div>
+                              <dt className="font-mono text-[10px] uppercase text-[#4E5260]">
+                                Portofolio / Media Sosial Resmi
+                              </dt>
+                              <dd className="font-mono font-semibold text-[#111216] mt-0.5 truncate">
+                                {attributes.portfolio_url || "-"}
+                              </dd>
+                            </div>
+                            <div className="sm:col-span-2 pt-2 border-t border-[#111216]/10">
+                              <dt className="font-mono text-[10px] uppercase text-[#4E5260]">
+                                Rekam Jejak / Rencana Penyelenggaraan Event
+                              </dt>
+                              <dd className="text-[#4E5260] mt-1 leading-relaxed">
+                                {attributes.experience_summary || "-"}
+                              </dd>
+                            </div>
+                          </dl>
+                        </div>
+                      )}
+
+                      {/* Dedicated Mandatory 6-Clause EO Syarat & Ketentuan Gate (v12-eo-strict-2026) */}
+                      {isOrganizerEntity ? (
+                        <div className="mt-6 rounded-lg border-2 border-[#D91147]/35 bg-[#FAF9F5] overflow-hidden">
+                          <div className="px-5 py-3.5 bg-[#111216] text-[#F7F6F2] flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 text-xs font-heading font-black uppercase tracking-wide">
+                              <FileCheck2 className="w-4 h-4 text-[#D8A93A] shrink-0" aria-hidden="true" />
+                              <span>
+                                Dokumen Syarat &amp; Ketentuan Resmi Event Organizer ESPORT SUMBAR
+                              </span>
+                            </div>
+                            <span className="px-2 py-0.5 rounded bg-[#D91147] text-white font-mono text-[10px] font-bold">
+                              v12-eo-strict-2026
+                            </span>
+                          </div>
+
+                          <div
+                            tabIndex={0}
+                            aria-label="Dokumen 6 Pasal Syarat dan Ketentuan Resmi Event Organizer ESPORT SUMBAR"
+                            className="p-5 max-h-72 overflow-y-auto border-b border-[#111216]/14 bg-white space-y-3.5 text-xs text-[#2B2E38] leading-relaxed"
+                          >
+                            <p className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#B80D3B]">
+                              Baca seluruh 6 pasal berikut sebelum menyetujui pengajuan EO:
+                            </p>
+
+                            <div>
+                              <h4 className="font-bold text-[#111216]">
+                                Pasal 1. Keabsahan Identitas &amp; Anti-Penipuan
+                              </h4>
+                              <p className="mt-0.5 text-[#4E5260]">
+                                Penyelenggara menjamin seluruh data organisasi, nama penanggung jawab
+                                (PIC), nomor WhatsApp dan email resmi panitia, alamat sekretariat,
+                                serta tautan portofolio yang didaftarkan adalah benar, aktif, dan
+                                bukan milik pihak lain tanpa surat mandat resmi.
+                              </p>
+                            </div>
+
+                            <div>
+                              <h4 className="font-bold text-[#111216]">
+                                Pasal 2. Transparansi Biaya &amp; Jaminan Pencairan Hadiah
+                              </h4>
+                              <p className="mt-0.5 text-[#4E5260]">
+                                Penyelenggara wajib mencantumkan biaya pendaftaran (entry fee),
+                                mekanisme pengembalian dana apabila turnamen dibatalkan, serta rincian
+                                dan jadwal pencairan hadiah secara transparan. Penyelenggara
+                                bertanggung jawab penuh atas pencairan hadiah pemenang tepat waktu.
+                              </p>
+                            </div>
+
+                            <div>
+                              <h4 className="font-bold text-[#111216]">
+                                Pasal 3. Integritas Pertandingan &amp; Larangan Match-Fixing / Joki ESBR
+                              </h4>
+                              <p className="mt-0.5 text-[#4E5260]">
+                                Penyelenggara dilarang keras memanipulasi hasil pertandingan, membuat
+                                bracket atau peserta fiktif, terlibat dalam match-fixing, atau
+                                merekayasa laporan skor demi menaikkan rating ESBR pemain maupun tim.
+                              </p>
+                            </div>
+
+                            <div>
+                              <h4 className="font-bold text-[#111216]">
+                                Pasal 4. Perlindungan Data Peserta Sesuai UU PDP No. 27/2022
+                              </h4>
+                              <p className="mt-0.5 text-[#4E5260]">
+                                Seluruh data peserta yang dikumpulkan melalui turnamen hanya boleh
+                                dipakai untuk kebutuhan administrasi kompetisi, verifikasi kehadiran,
+                                dan penyaluran hadiah. Penyelenggara dilarang memperjualbelikan atau
+                                menyebarkan data pribadi peserta kepada pihak ketiga.
+                              </p>
+                            </div>
+
+                            <div>
+                              <h4 className="font-bold text-[#111216]">
+                                Pasal 5. Persetujuan Wajib Admin Sebelum Penerbitan Event &amp; Tier Rating
+                              </h4>
+                              <p className="mt-0.5 text-[#4E5260]">
+                                Setiap akun Event Organizer masuk antrean peninjauan dan wajib
+                                disetujui oleh Admin ESPORT SUMBAR terlebih dahulu sebelum profil
+                                tampil publik atau dapat menerbitkan turnamen. Penyelenggaraan
+                                turnamen ber-rating ESBR Tier 1 hingga Tier 4 wajib mematuhi syarat
+                                Verifikasi Emas dan persetujuan tier dari Admin.
+                              </p>
+                            </div>
+
+                            <div>
+                              <h4 className="font-bold text-[#111216]">
+                                Pasal 6. Sanksi Pembatalan, Pencabutan Status &amp; Pemblokiran Permanen
+                              </h4>
+                              <p className="mt-0.5 text-[#4E5260]">
+                                Apabila ditemukan indikasi penipuan, kelalaian pencairan hadiah,
+                                pemalsuan data PIC, atau pelanggaran kode etik kompetisi, Admin
+                                ESPORT SUMBAR berhak membatalkan turnamen, mencabut status persetujuan
+                                maupun lencana EO, dan memblokir akun penyelenggara secara permanen.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="p-5 flex flex-col gap-3.5 bg-[#FAF9F5]">
+                            <label className="flex items-start gap-3 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={eoClauseIdentity}
+                                onChange={(e) => setEoClauseIdentity(e.target.checked)}
+                                className="mt-0.5 w-4 h-4 rounded accent-[#D91147] shrink-0 cursor-pointer"
+                              />
+                              <span className="text-xs font-semibold text-[#111216] leading-relaxed">
+                                Saya telah membaca seluruh 6 pasal Syarat &amp; Ketentuan EO ESPORT
+                                SUMBAR dan menjamin keaslian data PIC, kontak WhatsApp/email, serta
+                                portofolio yang saya daftarkan.
+                              </span>
+                            </label>
+
+                            <label className="flex items-start gap-3 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={eoClauseIntegrity}
+                                onChange={(e) => setEoClauseIntegrity(e.target.checked)}
+                                className="mt-0.5 w-4 h-4 rounded accent-[#D91147] shrink-0 cursor-pointer"
+                              />
+                              <span className="text-xs font-semibold text-[#111216] leading-relaxed">
+                                Saya bertanggung jawab penuh atas transparansi biaya pendaftaran,
+                                pencairan hadiah turnamen tepat waktu, serta larangan segala bentuk
+                                kecurangan, penipuan, dan manipulasi skor ESBR.
+                              </span>
+                            </label>
+
+                            <label className="flex items-start gap-3 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={eoClauseGovernance}
+                                onChange={(e) => setEoClauseGovernance(e.target.checked)}
+                                className="mt-0.5 w-4 h-4 rounded accent-[#D91147] shrink-0 cursor-pointer"
+                              />
+                              <span className="text-xs font-semibold text-[#111216] leading-relaxed">
+                                Saya memahami bahwa pendaftaran EO masuk antrean verifikasi Admin
+                                ESPORT SUMBAR dan bersedia menerima penolakan, pencabutan status,
+                                atau pemblokiran akun apabila melanggar ketentuan.
+                              </span>
+                            </label>
+                          </div>
+                        </div>
+                      ) : needsAdminApproval ? (
                         <div className="mt-6 p-5 border-l-4 border-[#D91147] bg-[#FAF9F5] flex flex-col gap-4">
                           <div className="flex items-center gap-2 text-xs font-heading font-black uppercase tracking-wide text-[#B80D3B]">
                             <FileCheck2 className="w-4 h-4 shrink-0" aria-hidden="true" />
                             <span>
-                              Syarat &amp; Ketentuan Pendaftaran Organisasi / Instansi / EO / Venue
+                              Syarat &amp; Ketentuan Pendaftaran Organisasi / Instansi / Venue
                             </span>
                           </div>
                           <ul className="space-y-2 text-xs text-[#4E5260] list-disc pl-4 leading-relaxed">
@@ -1522,8 +1900,8 @@ export function DesktopCardWizard() {
                             </li>
                             <li>
                               <strong className="text-[#111216]">Larangan Klaim Sepihak:</strong>{" "}
-                              Dilarang mendaftarkan nama sekolah, kampus, komunitas, warnet/venue,
-                              atau Event Organizer milik pihak lain tanpa mandat resmi.
+                              Dilarang mendaftarkan nama sekolah, kampus, komunitas, atau
+                              warnet/venue milik pihak lain tanpa mandat resmi.
                             </li>
                             <li>
                               <strong className="text-[#111216]">
@@ -1537,8 +1915,7 @@ export function DesktopCardWizard() {
                                 Wajib Persetujuan Admin ESPORT SUMBAR:
                               </strong>{" "}
                               Profil kategori ini wajib melewati persetujuan Admin sebelum tampil di
-                              direktori publik, menerbitkan turnamen resmi EO, atau membuka sistem
-                              booking PC venue.
+                              direktori publik atau membuka sistem booking PC venue.
                             </li>
                           </ul>
                           <label className="flex items-start gap-3 pt-2 border-t border-[#111216]/12 cursor-pointer">
@@ -1550,12 +1927,12 @@ export function DesktopCardWizard() {
                             />
                             <span className="text-xs font-semibold text-[#111216] leading-relaxed">
                               Saya menyatakan sebagai perwakilan resmi dan menyetujui seluruh Syarat
-                              &amp; Ketentuan Organisasi, Instansi, Event Organizer, dan Venue
-                              ESPORT SUMBAR (v6-org-2026).
+                              &amp; Ketentuan Organisasi, Instansi, dan Venue ESPORT SUMBAR
+                              (v6-org-2026).
                             </span>
                           </label>
                         </div>
-                      )}
+                      ) : null}
                     </>
                   ) : (
                     /* ======================================================= */
@@ -1836,7 +2213,7 @@ export function DesktopCardWizard() {
               <button
                 type="button"
                 onClick={handleNext}
-                disabled={isFinishing || (step === 6 && needsAdminApproval && !orgTermsAccepted)}
+                disabled={isFinishing || (step === 6 && !termsSatisfied)}
                 className="min-h-[46px] px-7 py-3 rounded-lg font-heading font-bold text-sm tracking-wider uppercase transition-all active:scale-[0.985] flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed bg-[#D91147] hover:bg-[#B80D3B] text-white cursor-pointer"
               >
                 {isFinishing ? (

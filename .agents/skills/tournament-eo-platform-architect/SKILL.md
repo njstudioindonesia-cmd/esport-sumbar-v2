@@ -9,9 +9,14 @@ description: End-to-end Event Organizer (EO) Entity #8 and Tournament Platform a
 - `organizer` is a first-class ecosystem entity alongside `player`, `team`, `coach`, `community`, `venue`, `campus`, `school`.
 - **Co-Manager Support**: Users keep 1 personal account (`player`/`coach`) and can create/co-manage one or more `organizer` profiles via `profile_managers` and the Profile Switcher.
 - **Public Profile**: `/organizer/[slug]` renders the EO Collector Crest card, EO reputation metrics (Events Hosted, Rated Events, Total Participants), Hosted Tournaments list, Partner Venues/Communities, and Verification Gold Seal.
-- **EO Verification & Anti-Boosting Gate**:
-  - Unverified EO -> Can immediately create and run tournaments (`is_rated = false`, tagged **Open / Non-Rated**).
-  - Verified EO -> Can create **Rated Tier 4 (Community)** and **Rated Tier 3 (Regional Kab/Kota)** tournaments immediately (`rating_approval_status = 'approved'`).
+- **EO Strict Anti-Fraud Registration, Mandatory T&C Gate & Admin Review (V12 Upgrade):**
+  - Before an `organizer` profile enters Admin review (`approval_status = 'pending_approval'`), the registration wizard and `createProfileAction` MUST strictly validate: Organization Name, Region, Legal/Organization Type, Founded Year, Coverage Area, Focus Game, PIC Full Name, PIC Role, Official WhatsApp (isolated strictly in `profile_private`, NEVER leaked to public `attributes`), Official Email (`profile_private`), Secretariat Address (`profile_private`), Official Social/Portfolio Link, and Event Experience Summary.
+  - Applicants MUST explicitly read the full 6-clause **Syarat & Ketentuan Resmi EO ESPORT SUMBAR (`v12-eo-strict-2026`)** covering anti-scam identity verification, prize-pool & refund accountability, ESBR match integrity, UU PDP privacy, Admin approval gating, and sanctions, confirmed via mandatory multi-clause checkboxes saved to `profiles` and `consents`.
+  - Admin Tab 1 (`org_approval`) MUST expose a complete **Tinjau Detail EO / Organisasi** inspection drawer displaying all public attributes, private PIC contacts, portfolio links, and T&C acceptance timestamp before Admin approves or rejects.
+- **EO Verification & Anti-Boosting Gate:**
+  - Pending Admin Approval EO -> Cannot publish any tournament until `approval_status = 'approved'`.
+  - Approved (Unverified Gold) EO -> Can create and run open tournaments (`is_rated = false`, tagged **Open / Non-Rated**).
+  - Verified Gold EO -> Can create **Rated Tier 4 (Community)** and **Rated Tier 3 (Regional Kab/Kota)** tournaments immediately (`rating_approval_status = 'approved'`).
   - **Tier 2 (Provincial / Sumbar Major)** & **Tier 1 (National / Pro)** -> Require `platform_admin` approval (`rating_approval_status = 'pending_admin' -> 'approved'`) before matches award 1.75x-2.2x ESBR rating multipliers!
 
 ## 2. Complete Tournament Classification Form (Required Fields)

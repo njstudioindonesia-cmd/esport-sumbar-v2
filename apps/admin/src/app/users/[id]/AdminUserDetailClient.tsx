@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import { QuietSurface, StatusBadge } from "@esport-sumbar/ui";
+import { getSpecialCardMeta } from "@esport-sumbar/domain";
 import {
   getAdminUserDetailAction,
   banAdminUserAction,
@@ -45,6 +46,8 @@ interface UserDetail {
     ign: string;
     esportId: string;
     verificationStatus: string;
+    specialCardType?: string | null;
+    specialCardLabel?: string | null;
     slug: string;
   } | null;
 }
@@ -318,7 +321,7 @@ export function AdminUserDetailClient({ id }: { id: string }) {
               {user.profile ? (
                 <div className="p-4 rounded-xl bg-slate-800/40 border border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                   <div className="space-y-1">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h3 className="text-base font-bold text-white">{user.profile.displayName}</h3>
                       <span className="text-xs text-pink-400 font-mono">({user.profile.ign})</span>
                       <StatusBadge
@@ -331,12 +334,44 @@ export function AdminUserDetailClient({ id }: { id: string }) {
                         }
                         size="sm"
                       />
+                      {(() => {
+                        const spMeta = user.profile?.specialCardType
+                          ? getSpecialCardMeta(user.profile.specialCardType)
+                          : null;
+                        if (!spMeta) return null;
+                        return (
+                          <span
+                            title={user.profile?.specialCardLabel || spMeta.name}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded font-mono text-[10px] font-extrabold uppercase border"
+                            style={{
+                              borderColor: `${spMeta.primaryAccent}85`,
+                              color: spMeta.primaryAccent,
+                              backgroundColor: `${spMeta.primaryAccent}1A`,
+                            }}
+                          >
+                            <Sparkles className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>
+                              #{spMeta.kastaRank} {spMeta.shortLabel}
+                            </span>
+                          </span>
+                        );
+                      })()}
                     </div>
-                    <p className="text-xs font-mono text-slate-400">{user.profile.esportId}</p>
+                    <p className="text-xs font-mono text-slate-400">
+                      {user.profile.esportId}
+                      {user.profile.specialCardLabel ? ` / ${user.profile.specialCardLabel}` : ""}
+                    </p>
                     <p className="text-xs text-slate-400 capitalize">Entitas: {user.profile.entityType}</p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href="/cards"
+                      className="px-3 py-2 rounded-xl bg-[#D8A93A]/15 hover:bg-[#D8A93A]/25 text-xs text-[#FDE68A] font-semibold flex items-center gap-1.5 transition-colors border border-[#D8A93A]/35"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Studio Kartu</span>
+                    </Link>
                     {(() => {
                       const entity = user.profile.entityType || "player";
                       const path = `/${entity}/${user.profile.slug}`;

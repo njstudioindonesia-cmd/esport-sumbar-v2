@@ -17,7 +17,9 @@ import {
   RefreshCw,
   ShieldCheck,
   ArrowRight,
+  Sparkles,
 } from "lucide-react";
+import { getSpecialCardMeta } from "@esport-sumbar/domain";
 import { CardVariantItem } from "@/types/card";
 import { mapProfileToCardVariantItem } from "@/lib/cards/mapping";
 import { REGIONS_DETAIL } from "@/data/regions";
@@ -170,13 +172,25 @@ export function DesktopExplore() {
         (a.data.ign || a.data.displayName).localeCompare(b.data.ign || b.data.displayName)
       );
     } else if (sortBy === "rarity") {
+      const specialRank: Record<string, number> = {
+        black_card: 90,
+        legends: 80,
+        pro: 70,
+        official: 60,
+        gold_esb: 50,
+      };
       const rarityRank: Record<string, number> = {
         legend: 4,
         elite: 3,
         contender: 2,
         rookie: 1,
       };
-      list.sort((a, b) => (rarityRank[b.rarity] || 0) - (rarityRank[a.rarity] || 0));
+      const getPrestigeRank = (card: CardVariantItem) => {
+        const sp = card.specialCardType || card.data.specialCard?.type;
+        if (sp && specialRank[sp]) return specialRank[sp];
+        return rarityRank[card.rarity] || 0;
+      };
+      list.sort((a, b) => getPrestigeRank(b) - getPrestigeRank(a));
     }
 
     return list;
@@ -647,70 +661,92 @@ export function DesktopExplore() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-white/10 text-xs">
-                  {filteredCards.map((card) => (
-                    <tr
-                      key={card.id}
-                      className="hover:bg-white/[0.03] transition-colors"
-                    >
-                      <td className="py-4 pr-4">
-                        <div className="flex items-center gap-2">
-                          <Link
-                            href={getProfileSlug(card)}
-                            className="font-heading text-lg font-extrabold uppercase text-[#F7F6F2] hover:text-[#D8A93A] transition-colors"
+                  {filteredCards.map((card) => {
+                    const specialType = card.specialCardType || card.data.specialCard?.type;
+                    const specialMeta = specialType ? getSpecialCardMeta(specialType) : null;
+
+                    return (
+                      <tr
+                        key={card.id}
+                        className="hover:bg-white/[0.03] transition-colors"
+                      >
+                        <td className="py-4 pr-4">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              href={getProfileSlug(card)}
+                              className="font-heading text-lg font-extrabold uppercase text-[#F7F6F2] hover:text-[#D8A93A] transition-colors"
+                            >
+                              {card.data.ign || card.data.displayName}
+                            </Link>
+                            {card.verification === "verified" && (
+                              <ShieldCheck
+                                className="w-4 h-4 text-[#D8A93A] shrink-0"
+                                aria-label="Terverifikasi Emas"
+                              />
+                            )}
+                            {specialMeta && (
+                              <span
+                                title={card.data.specialCard?.label || specialMeta.name}
+                                className="inline-flex items-center gap-1 px-1.5 py-[1.5px] rounded font-mono text-[9.5px] font-extrabold uppercase tracking-wider border shrink-0"
+                                style={{
+                                  borderColor: `${specialMeta.primaryAccent}85`,
+                                  color: specialMeta.primaryAccent,
+                                  backgroundColor: `${specialMeta.primaryAccent}1A`,
+                                }}
+                              >
+                                <Sparkles className="w-2.5 h-2.5 shrink-0" aria-hidden="true" />
+                                <span>{specialMeta.shortLabel}</span>
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] font-mono text-[#A8ABB6] block">
+                            {card.data.esportId}
+                            {specialMeta
+                              ? ` / ${specialMeta.name.toUpperCase()}`
+                              : ` / ${card.rarity.toUpperCase()}`}
+                          </span>
+                        </td>
+                        <td className="py-4 px-4">
+                          <span className="font-semibold text-[#F7F6F2] block">
+                            {card.data.game}
+                          </span>
+                          <span className="text-[11px] text-[#A8ABB6] uppercase font-mono">
+                            {card.data.role || card.type}
+                          </span>
+                        </td>
+                        <td className="py-4 px-4 text-[#F7F6F2]">{card.data.region.name}</td>
+                        <td className="py-4 px-4">
+                          <span
+                            className={`font-mono text-[11px] font-bold uppercase ${
+                              card.verification === "verified"
+                                ? "text-[#D8A93A]"
+                                : "text-[#A8ABB6]"
+                            }`}
                           >
-                            {card.data.ign || card.data.displayName}
-                          </Link>
-                          {card.verification === "verified" && (
-                            <ShieldCheck
-                              className="w-4 h-4 text-[#D8A93A] shrink-0"
-                              aria-label="Terverifikasi Emas"
-                            />
-                          )}
-                        </div>
-                        <span className="text-[11px] font-mono text-[#A8ABB6] block">
-                          {card.data.esportId}
-                        </span>
-                      </td>
-                      <td className="py-4 px-4">
-                        <span className="font-semibold text-[#F7F6F2] block">
-                          {card.data.game}
-                        </span>
-                        <span className="text-[11px] text-[#A8ABB6] uppercase font-mono">
-                          {card.data.role || card.type}
-                        </span>
-                      </td>
-                      <td className="py-4 px-4 text-[#F7F6F2]">{card.data.region.name}</td>
-                      <td className="py-4 px-4">
-                        <span
-                          className={`font-mono text-[11px] font-bold uppercase ${
-                            card.verification === "verified"
-                              ? "text-[#D8A93A]"
-                              : "text-[#A8ABB6]"
-                          }`}
-                        >
-                          {card.verification === "verified" ? "Terverifikasi Emas" : "Terdaftar"}
-                        </span>
-                      </td>
-                      <td className="py-4 pl-4 text-right">
-                        <div className="inline-flex items-center gap-4">
-                          <button
-                            type="button"
-                            onClick={() => setPreviewCard(card)}
-                            className="text-[11px] font-mono font-bold uppercase text-[#A8ABB6] hover:text-[#D8A93A] min-h-[36px] cursor-pointer"
-                          >
-                            Pratinjau
-                          </button>
-                          <Link
-                            href={getProfileSlug(card)}
-                            className="link-editorial text-xs text-[#F7F6F2] hover:text-[#D8A93A] min-h-[36px]"
-                          >
-                            <span>Buka</span>
-                            <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                            {card.verification === "verified" ? "Terverifikasi Emas" : "Terdaftar"}
+                          </span>
+                        </td>
+                        <td className="py-4 pl-4 text-right">
+                          <div className="inline-flex items-center gap-4">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewCard(card)}
+                              className="text-[11px] font-mono font-bold uppercase text-[#A8ABB6] hover:text-[#D8A93A] min-h-[36px] cursor-pointer"
+                            >
+                              Pratinjau
+                            </button>
+                            <Link
+                              href={getProfileSlug(card)}
+                              className="link-editorial text-xs text-[#F7F6F2] hover:text-[#D8A93A] min-h-[36px]"
+                            >
+                              <span>Buka</span>
+                              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

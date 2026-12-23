@@ -94,6 +94,7 @@ async function submitVerificationFormAction(formData: FormData) {
   const verifyRes = await submitVerificationAction(profileId, regionId, notes, [
     {
       name: evidenceTitle || uploadRes.name || file.name,
+      path: uploadRes.path,
       url: uploadRes.path,
       size: uploadRes.size || `${Math.max(1, Math.round(file.size / 1024))} KB`,
     },

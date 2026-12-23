@@ -9,6 +9,8 @@ export interface SocialPersonItem {
   regionName: string;
   gameShort: string;
   verificationStatus: string;
+  specialCardType?: string | null;
+  specialCardLabel?: string | null;
   ovr: number;
   createdAt: string;
   isMutual?: boolean;

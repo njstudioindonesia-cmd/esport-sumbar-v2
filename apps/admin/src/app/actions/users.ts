@@ -3,7 +3,7 @@
 import { createAdminClient } from "@/lib/supabase/server";
 import { requirePlatformAdmin } from "@/lib/auth/admin-guard";
 import { isValidUuid } from "@/lib/security/hardening";
-import { triggerTagRevalidation } from "@esport-sumbar/domain";
+import { isValidSpecialCardType, triggerTagRevalidation } from "@esport-sumbar/domain";
 import { revalidatePath } from "next/cache";
 
 const ARCHIVED_EMAIL_DOMAIN = "@deleted.esportsumbar.invalid";
@@ -21,6 +21,8 @@ export interface AdminUserItem {
   region: string;
   role: string;
   status: string;
+  specialCardType?: string | null;
+  specialCardLabel?: string | null;
   createdAt: string;
   avatarUrl?: string;
   isStaging?: boolean;
@@ -203,16 +205,33 @@ export async function getAdminUsersAction(input?: AdminUsersQueryInput): Promise
     // 4. Fetch ONLY profiles for the current page's 25 accounts (O(pageSize), zero bloat!)
     const profilesByAccount = new Map<string, any>();
     if (accountIds.length > 0) {
-      const { data: pageProfiles } = await admin
+      let pageProfilesRes = await rawAdmin
         .from("profiles")
         .select(
-          "id, account_id, esport_id, display_name, ign, entity_type, verification_status, avatar_url, created_at, regions(name, code), games(name)"
+          "id, account_id, esport_id, display_name, ign, entity_type, verification_status, special_card_type, special_card_label, avatar_url, created_at, regions(name, code), games(name)"
         )
         .in("account_id", accountIds)
         .order("created_at", { ascending: true });
 
-      for (const p of (pageProfiles || []) as any[]) {
-        if (!profilesByAccount.has(p.account_id)) {
+      if (pageProfilesRes.error && pageProfilesRes.error.code === "42703") {
+        pageProfilesRes = await admin
+          .from("profiles")
+          .select(
+            "id, account_id, esport_id, display_name, ign, entity_type, verification_status, avatar_url, created_at, regions(name, code), games(name)"
+          )
+          .in("account_id", accountIds)
+          .order("created_at", { ascending: true });
+      }
+
+      for (const p of (pageProfilesRes.data || []) as any[]) {
+        const existing = profilesByAccount.get(p.account_id);
+        if (!existing) {
+          profilesByAccount.set(p.account_id, p);
+        } else if (
+          (p.entity_type === "player" || p.entity_type === "coach") &&
+          existing.entity_type !== "player" &&
+          existing.entity_type !== "coach"
+        ) {
           profilesByAccount.set(p.account_id, p);
         }
       }
@@ -237,6 +256,10 @@ export async function getAdminUsersAction(input?: AdminUsersQueryInput): Promise
         region: p?.regions?.name || "-",
         role: acc.role || "user",
         status: !isActive ? "suspended" : p?.verification_status || "unverified",
+        specialCardType: isValidSpecialCardType(p?.special_card_type)
+          ? p.special_card_type
+          : null,
+        specialCardLabel: p?.special_card_label ? String(p.special_card_label) : null,
         createdAt: acc.created_at || new Date().toISOString(),
         avatarUrl: p?.avatar_url,
         isStaging,
@@ -293,11 +316,19 @@ export async function getAdminUserDetailAction(id: string) {
       return { success: false, user: null, error: accError?.message || "Akun tidak ditemukan" };
     }
 
-    const { data: profile } = await admin
+    const { data: profileRows } = await admin
       .from("profiles")
       .select("*, regions(name, code), games(name, short_name)")
       .eq("account_id", id)
-      .maybeSingle();
+      .order("created_at", { ascending: true })
+      .limit(5);
+
+    const profile =
+      (profileRows || []).find(
+        (r: any) => r.entity_type === "player" || r.entity_type === "coach"
+      ) ||
+      (profileRows || [])[0] ||
+      null;
 
     const mappedProfile = profile
       ? {
@@ -308,6 +339,12 @@ export async function getAdminUserDetailAction(id: string) {
           esportId: profile.esport_id || "-",
           slug: profile.slug,
           verificationStatus: profile.verification_status,
+          specialCardType: isValidSpecialCardType((profile as any).special_card_type)
+            ? String((profile as any).special_card_type)
+            : null,
+          specialCardLabel: (profile as any).special_card_label
+            ? String((profile as any).special_card_label)
+            : null,
           regionName: (profile as any)?.regions?.name || "-",
           gameName: (profile as any)?.games?.name || "-",
           avatarUrl: profile.avatar_url,
