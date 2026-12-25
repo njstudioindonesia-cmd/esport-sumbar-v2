@@ -161,12 +161,14 @@ export interface SumbarInteractiveMapProps {
   initialMapStats?: Record<string, RegionMapStat>;
   onSelectRegion?: (regionCode: string) => void;
   title?: string;
+  hideHeader?: boolean;
 }
 
 export function SumbarInteractiveMap({
   initialMapStats,
   onSelectRegion,
   title = "PETA PERSEBARAN EKOSISTEM SUMATERA BARAT",
+  hideHeader = false,
 }: SumbarInteractiveMapProps) {
   const [statsMap, setStatsMap] = useState<Record<string, RegionMapStat>>(() =>
     buildBaselineStatsMap(initialMapStats)
@@ -335,17 +337,15 @@ export function SumbarInteractiveMap({
     []
   );
 
-  // Quick-select chips sorted by highest active count (top 8) for effortless mobile tapping
+  // Quick-select chips sorted by highest active count across all 19 regions for 1-tap switching
   const quickRegions = useMemo(() => {
-    return [...REGIONS_DETAIL]
-      .sort((a, b) => {
-        const diff = getMetricForCode(b.code) - getMetricForCode(a.code);
-        if (diff !== 0) return diff;
-        if (a.code === "PDG") return -1;
-        if (b.code === "PDG") return 1;
-        return a.name.localeCompare(b.name);
-      })
-      .slice(0, 8);
+    return [...REGIONS_DETAIL].sort((a, b) => {
+      const diff = getMetricForCode(b.code) - getMetricForCode(a.code);
+      if (diff !== 0) return diff;
+      if (a.code === "PDG") return -1;
+      if (b.code === "PDG") return 1;
+      return a.name.localeCompare(b.name);
+    });
   }, [getMetricForCode]);
 
   const alphabeticalRegions = useMemo(
@@ -356,41 +356,43 @@ export function SumbarInteractiveMap({
   return (
     <div className="w-full flex flex-col">
       {/* Top Header Strip + Live Active Summary */}
-      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-white/12">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-widest text-[#D8A93A]">
-            <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>19 KABUPATEN &amp; KOTA</span>
-            <span className="text-white/25">/</span>
-            <span className="text-[#A8ABB6]">DATA LANGSUNG EKOSISTEM</span>
+      {!hideHeader && (
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-white/12">
+          <div>
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] font-bold uppercase tracking-widest text-[#D8A93A]">
+              <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>19 KABUPATEN &amp; KOTA</span>
+              <span className="text-white/25">/</span>
+              <span className="text-[#A8ABB6]">DATA LANGSUNG EKOSISTEM</span>
+            </div>
+            <h2 className="font-heading text-3xl sm:text-4xl font-black uppercase tracking-tight text-[#F7F6F2] mt-1 leading-[0.98]">
+              {title}
+            </h2>
           </div>
-          <h2 className="font-heading text-3xl sm:text-4xl font-black uppercase tracking-tight text-[#F7F6F2] mt-1 leading-[0.98]">
-            {title}
-          </h2>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-4 sm:gap-6 font-mono text-xs border-t lg:border-t-0 border-white/10 pt-3 lg:pt-0">
-          <div className="flex items-baseline gap-2">
-            <span className="font-heading text-2xl font-black text-[#D8A93A] tabular-nums">
-              {summaryCounts.activeRegions}/19
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6 font-mono text-xs border-t lg:border-t-0 border-white/10 pt-3 lg:pt-0">
+            <div className="flex items-baseline gap-2">
+              <span className="font-heading text-2xl font-black text-[#D8A93A] tabular-nums">
+                {summaryCounts.activeRegions}/19
+              </span>
+              <span className="text-[11px] uppercase tracking-wider text-[#A8ABB6]">
+                Wilayah Aktif
+              </span>
+            </div>
+            <span className="text-white/20" aria-hidden="true">
+              |
             </span>
-            <span className="text-[11px] uppercase tracking-wider text-[#A8ABB6]">
-              Wilayah Aktif
-            </span>
-          </div>
-          <span className="text-white/20" aria-hidden="true">
-            |
-          </span>
-          <div className="flex items-baseline gap-2">
-            <span className="font-heading text-2xl font-black text-[#F7F6F2] tabular-nums">
-              {summaryCounts.totalInCategory}
-            </span>
-            <span className="text-[11px] uppercase tracking-wider text-[#A8ABB6]">
-              {activeCategory === "all" ? "Total Entitas" : activeCategorySpec.label}
-            </span>
+            <div className="flex items-baseline gap-2">
+              <span className="font-heading text-2xl font-black text-[#F7F6F2] tabular-nums">
+                {summaryCounts.totalInCategory}
+              </span>
+              <span className="text-[11px] uppercase tracking-wider text-[#A8ABB6]">
+                {activeCategory === "all" ? "Total Entitas" : activeCategorySpec.label}
+              </span>
+            </div>
           </div>
         </div>
-      </div>
+      )}
 
       {/* Category Choropleth Filter Bar (Sliding Underline Style, Zero Pill Soup) */}
       <div
@@ -769,34 +771,9 @@ export function SumbarInteractiveMap({
             </div>
           </div>
 
-          {/* Mobile & Accessibility Quick-Selector Strip (1-Tap Switching for All 19 Regions) */}
-          <div className="border-t border-white/10 bg-[#11131A] px-3 sm:px-5 py-3.5 flex flex-col gap-3">
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
-              <label
-                htmlFor="sumbar-region-select"
-                className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#A8ABB6] shrink-0"
-              >
-                Pilih Cepat Wilayah:
-              </label>
-              <select
-                id="sumbar-region-select"
-                value={selectedCode}
-                onChange={(e) => handleSelectRegion(e.target.value)}
-                className="w-full sm:max-w-xs min-h-[44px] px-3 bg-[#1A1E29] border border-white/15 focus:border-[#D8A93A] rounded-lg text-xs font-semibold text-[#F7F6F2] outline-none cursor-pointer"
-              >
-                {alphabeticalRegions.map((reg) => {
-                  const val = getMetricForCode(reg.code);
-                  return (
-                    <option key={reg.code} value={reg.code}>
-                      {reg.name} ({reg.code}) : {val}{" "}
-                      {activeCategory === "all" ? "Entitas" : activeCategorySpec.label}
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-
-            <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0.5">
+          {/* Single-Row Quick-Selector Pill Strip + Compact Region Jump Select */}
+          <div className="border-t border-white/10 bg-[#11131A] px-3 sm:px-5 py-3 flex items-center gap-2">
+            <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto scrollbar-none">
               {quickRegions.map((reg) => {
                 const isSelected = selectedCode === reg.code;
                 const val = getMetricForCode(reg.code);
@@ -806,7 +783,7 @@ export function SumbarInteractiveMap({
                     type="button"
                     onClick={() => handleSelectRegion(reg.code)}
                     aria-pressed={isSelected}
-                    className={`min-h-[44px] px-3 py-1.5 rounded-lg border text-xs font-mono font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8A93A] ${
+                    className={`min-h-[44px] px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-mono font-bold whitespace-nowrap transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D8A93A] ${
                       isSelected
                         ? "bg-[#D91147] border-[#D91147] text-white"
                         : "bg-[#14161D] border-white/12 text-[#A8ABB6] hover:border-white/30 hover:text-[#F7F6F2]"
@@ -824,12 +801,35 @@ export function SumbarInteractiveMap({
                 );
               })}
             </div>
+
+            <div className="shrink-0">
+              <label htmlFor="sumbar-region-select" className="sr-only">
+                Pilih cepat dari 19 wilayah Sumatera Barat
+              </label>
+              <select
+                id="sumbar-region-select"
+                value={selectedCode}
+                onChange={(e) => handleSelectRegion(e.target.value)}
+                aria-label="Pilih wilayah Sumatera Barat"
+                className="w-[88px] sm:w-48 min-h-[44px] px-2.5 sm:px-3 bg-[#1A1E29] border border-white/15 focus:border-[#D8A93A] rounded-lg text-xs font-semibold text-[#F7F6F2] outline-none cursor-pointer"
+              >
+                {alphabeticalRegions.map((reg) => {
+                  const val = getMetricForCode(reg.code);
+                  return (
+                    <option key={reg.code} value={reg.code}>
+                      {reg.name} ({reg.code}) : {val}{" "}
+                      {activeCategory === "all" ? "Entitas" : activeCategorySpec.label}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
           </div>
         </div>
 
         {/* RIGHT 5 COLS (~40%): Region Intelligence Inspector Panel (Anti-Box Hairline Architecture) */}
-        <div className="lg:col-span-5 bg-[#14161D] border-t lg:border-t-0 lg:border-l border-white/10 p-5 sm:p-6 flex flex-col justify-between gap-6">
-          <div className="flex flex-col gap-5">
+        <div className="lg:col-span-5 bg-[#14161D] border-t lg:border-t-0 lg:border-l border-white/10 p-4 sm:p-6 flex flex-col justify-between gap-4 sm:gap-6">
+          <div className="flex flex-col gap-4 sm:gap-5">
             {/* Inspector Header */}
             <div>
               <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono uppercase tracking-wider mb-1.5">
@@ -847,11 +847,11 @@ export function SumbarInteractiveMap({
               </div>
 
               <div className="flex items-end justify-between gap-4">
-                <h3 className="font-heading text-3xl sm:text-4xl font-black uppercase tracking-tight text-[#F7F6F2] leading-[0.96]">
+                <h3 className="font-heading text-2xl sm:text-4xl font-black uppercase tracking-tight text-[#F7F6F2] leading-[0.96]">
                   {selectedStat.regionName}
                 </h3>
                 <div className="text-right shrink-0">
-                  <span className="font-heading text-4xl font-black text-[#D8A93A] tabular-nums leading-none block">
+                  <span className="font-heading text-3xl sm:text-4xl font-black text-[#D8A93A] tabular-nums leading-none block">
                     {selectedStat.totalEntities}
                   </span>
                   <span className="font-mono text-[10px] uppercase tracking-wider text-[#A8ABB6]">
@@ -860,7 +860,7 @@ export function SumbarInteractiveMap({
                 </div>
               </div>
 
-              <p className="text-xs text-[#A8ABB6] leading-relaxed mt-2">
+              <p className="hidden sm:block text-xs text-[#A8ABB6] leading-relaxed mt-2">
                 {selectedRegionDetail.description}
               </p>
             </div>
@@ -869,7 +869,6 @@ export function SumbarInteractiveMap({
             <div>
               <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-[#8B8F9C] pb-2">
                 <span>Sebaran 8 Bidang Ekosistem</span>
-                <span>Klik kategori untuk filter</span>
               </div>
               <div className="grid grid-cols-2 border-t border-white/10">
                 {EIGHT_ENTITY_BREAKDOWN.map((item, idx) => {

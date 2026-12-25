@@ -74,14 +74,14 @@ export default function ContactPage() {
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans">
       <Navbar />
 
-      <main className="flex-1 pb-16 lg:pb-0">
+      <main className="flex-1">
         {/* Band 1: Arena Obsidian Editorial Masthead */}
-        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/12 py-12 sm:py-16">
+        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/12 py-6 sm:py-12">
           <EditorialBackdrop variant="media" opacityClass="opacity-[0.20]" />
           <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
             <nav
               aria-label="Navigasi halaman"
-              className="flex items-center gap-2 text-xs font-mono text-[#A8ABB6] mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+              className="flex items-center gap-2 text-xs font-mono text-[#A8ABB6] mb-4 sm:mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
             >
               <Link href="/" className="hover:text-[#F7F6F2] transition-colors">
                 Beranda
@@ -92,26 +92,25 @@ export default function ContactPage() {
 
             <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               <MessageSquare className="w-4 h-4" aria-hidden="true" />
-              <span>Pusat Layanan &amp; Bantuan</span>
+              <span>Pusat Layanan</span>
             </span>
-            <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
+            <h1 className="font-heading text-3xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-1.5 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
               Hubungi Tim ESPORT SUMBAR
             </h1>
-            <p className="text-sm sm:text-base text-[#D4D7E0] max-w-2xl mt-4 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-              Sampaikan pertanyaan seputar kartu ESPORT ID, kendala verifikasi, koneksi 8 entitas,
-              kemitraan Event Organizer, atau permohonan hak perlindungan data pribadi (UU PDP).
+            <p className="text-sm sm:text-base text-[#D4D7E0] max-w-2xl mt-3 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+              Layanan kartu ESPORT ID, verifikasi, kemitraan EO, dan hak data pribadi.
             </p>
           </div>
         </section>
 
         {/* Band 2: Warm Editorial Stone 2-Column Split */}
-        <section className="bg-[#F3F0E8] text-[#111216] py-12 sm:py-16">
+        <section className="bg-[#F3F0E8] text-[#111216] py-8 sm:py-14">
           <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
             <RevealBlock>
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-start">
                 {/* Left Column: Official Brand Channels & UU PDP Rights */}
                 <div className="lg:col-span-5 divide-y divide-[#111216]/14 border-y border-[#111216]/14">
-                  <div className="py-6 flex items-start gap-4">
+                  <div className="py-4 sm:py-5 flex items-start gap-3.5">
                     <Mail className="w-5 h-5 text-[#B80D3B] shrink-0 mt-1" aria-hidden="true" />
                     <div>
                       <span className="font-mono text-xs uppercase tracking-wider text-[#4E5260] block">
@@ -123,14 +122,13 @@ export default function ContactPage() {
                       >
                         {BRAND_CONTACT.email}
                       </a>
-                      <p className="text-sm text-[#4E5260] mt-1.5 leading-relaxed">
-                        Layanan umum, verifikasi satu pintu, kemitraan turnamen EO, sponsor, dan
-                        permintaan hak subjek data pribadi.
+                      <p className="text-sm text-[#4E5260] mt-1 leading-relaxed">
+                        Verifikasi, kemitraan EO, sponsor, dan permohonan hak data pribadi.
                       </p>
                     </div>
                   </div>
 
-                  <div className="py-6 flex items-start gap-4">
+                  <div className="py-4 sm:py-5 flex items-start gap-3.5">
                     <Phone className="w-5 h-5 text-[#157A4B] shrink-0 mt-1" aria-hidden="true" />
                     <div>
                       <span className="font-mono text-xs uppercase tracking-wider text-[#4E5260] block">
@@ -145,14 +143,13 @@ export default function ContactPage() {
                         <span>{BRAND_CONTACT.whatsappDisplay}</span>
                         <ExternalLink className="w-4 h-4 opacity-70" aria-hidden="true" />
                       </a>
-                      <p className="text-sm text-[#4E5260] mt-1.5 leading-relaxed">
-                        Respon cepat untuk dukungan teknis akun, penyelenggaraan turnamen EO, dan
-                        koordinasi sponsor atau mitra venue.
+                      <p className="text-sm text-[#4E5260] mt-1 leading-relaxed">
+                        Bantuan cepat akun, turnamen EO, dan koordinasi mitra.
                       </p>
                     </div>
                   </div>
 
-                  <div className="py-6 flex items-start gap-4">
+                  <div className="py-4 sm:py-5 flex items-start gap-3.5">
                     <AtSign className="w-5 h-5 text-[#B80D3B] shrink-0 mt-1" aria-hidden="true" />
                     <div>
                       <span className="font-mono text-xs uppercase tracking-wider text-[#4E5260] block">
@@ -167,34 +164,32 @@ export default function ContactPage() {
                         <span>{BRAND_CONTACT.instagramHandle}</span>
                         <ExternalLink className="w-4 h-4 opacity-70" aria-hidden="true" />
                       </a>
-                      <p className="text-sm text-[#4E5260] mt-1.5 leading-relaxed">
-                        Informasi jadwal turnamen, sorotan komunitas, dan pengumuman resmi ekosistem
-                        esport Sumatera Barat.
+                      <p className="text-sm text-[#4E5260] mt-1 leading-relaxed">
+                        Jadwal turnamen, sorotan komunitas, dan pembaruan resmi.
                       </p>
                     </div>
                   </div>
 
-                  <div className="py-6 flex items-start gap-4">
+                  <div className="py-4 sm:py-5 flex items-start gap-3.5">
                     <Shield className="w-5 h-5 text-[#8A6208] shrink-0 mt-1" aria-hidden="true" />
                     <div>
                       <span className="font-mono text-xs uppercase tracking-wider text-[#4E5260] block">
-                        Hak Perlindungan Data Pribadi (UU PDP)
+                        Hak Data Pribadi (UU PDP)
                       </span>
-                      <p className="text-sm text-[#4E5260] mt-1.5 leading-relaxed">
-                        Permohonan akses, koreksi, atau penghapusan data pribadi sesuai UU No. 27
-                        Tahun 2022 diproses langsung melalui formulir di samping atau email{" "}
-                        <strong className="text-[#111216]">{BRAND_CONTACT.email}</strong>.
+                      <p className="text-sm text-[#4E5260] mt-1 leading-relaxed">
+                        Permohonan akses, koreksi, atau hapus data (UU No. 27/2022) via formulir
+                        atau <strong className="text-[#111216]">{BRAND_CONTACT.email}</strong>.
                       </p>
                       <Link
                         href="/privacy"
-                        className="link-editorial text-xs uppercase tracking-wider text-[#B80D3B] mt-3"
+                        className="link-editorial text-xs uppercase tracking-wider text-[#B80D3B] mt-2.5"
                       >
                         Baca Kebijakan Privasi
                       </Link>
                     </div>
                   </div>
 
-                  <div className="py-6 flex items-start gap-4">
+                  <div className="py-4 sm:py-5 flex items-start gap-3.5">
                     <MapPin className="w-5 h-5 text-[#111216] shrink-0 mt-1" aria-hidden="true" />
                     <div>
                       <span className="font-mono text-xs uppercase tracking-wider text-[#4E5260] block">
@@ -203,8 +198,8 @@ export default function ContactPage() {
                       <span className="font-heading text-xl font-black uppercase text-[#111216] mt-0.5 block">
                         19 Kota &amp; Kabupaten Sumatera Barat
                       </span>
-                      <p className="text-sm text-[#4E5260] mt-1.5 leading-relaxed">
-                        Platform digital independen untuk seluruh ekosistem esport Ranah Minang.
+                      <p className="text-sm text-[#4E5260] mt-1 leading-relaxed">
+                        Platform digital independen untuk ekosistem esport Ranah Minang.
                       </p>
                     </div>
                   </div>
@@ -213,7 +208,7 @@ export default function ContactPage() {
                 {/* Right Column: Clean Hairline Contact Form */}
                 <div className="lg:col-span-7 lg:border-l lg:border-[#111216]/14 lg:pl-12">
                   {submittedNotice ? (
-                    <div className="py-10 border-t-2 border-[#111216] flex flex-col items-start gap-4">
+                    <div className="py-8 border-t-2 border-[#111216] flex flex-col items-start gap-4">
                       <CheckCircle2 className="w-8 h-8 text-[#157A4B]" aria-hidden="true" />
                       <h2 className="font-heading text-3xl font-black uppercase text-[#111216]">
                         Pesan Tercatat di Sistem
@@ -230,10 +225,10 @@ export default function ContactPage() {
                       </button>
                     </div>
                   ) : (
-                    <form onSubmit={handleSubmit} className="flex flex-col gap-5">
-                      <div className="pb-4 border-b-2 border-[#111216]">
+                    <form onSubmit={handleSubmit} className="flex flex-col gap-4 sm:gap-5">
+                      <div className="pb-3.5 border-b-2 border-[#111216]">
                         <span className="font-mono text-xs uppercase tracking-widest text-[#B80D3B] font-bold">
-                          Formulir Layanan Langsung
+                          Formulir Langsung
                         </span>
                         <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#111216] mt-0.5">
                           Kirim Pesan ke Tim Layanan
@@ -250,7 +245,7 @@ export default function ContactPage() {
                         </div>
                       )}
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
                         <div>
                           <label
                             htmlFor="contact-name"
@@ -265,7 +260,7 @@ export default function ContactPage() {
                             onChange={(e) => setName(e.target.value)}
                             placeholder="Nama Anda"
                             required
-                            className="w-full min-h-[46px] bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#B80D3B] rounded-lg px-3.5 text-sm text-[#111216] placeholder:text-[#4E5260]/65 outline-none transition-colors"
+                            className="w-full min-h-[46px] bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#B80D3B] focus:ring-2 focus:ring-[#B80D3B]/25 rounded-lg px-3.5 text-sm text-[#111216] placeholder:text-[#4E5260]/65 focus-visible:outline-none transition-colors"
                           />
                         </div>
                         <div>
@@ -282,7 +277,7 @@ export default function ContactPage() {
                             onChange={(e) => setEmail(e.target.value)}
                             placeholder="nama@email.com"
                             required
-                            className="w-full min-h-[46px] bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#B80D3B] rounded-lg px-3.5 text-sm text-[#111216] placeholder:text-[#4E5260]/65 outline-none transition-colors"
+                            className="w-full min-h-[46px] bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#B80D3B] focus:ring-2 focus:ring-[#B80D3B]/25 rounded-lg px-3.5 text-sm text-[#111216] placeholder:text-[#4E5260]/65 focus-visible:outline-none transition-colors"
                           />
                         </div>
                       </div>
@@ -298,7 +293,7 @@ export default function ContactPage() {
                           id="contact-category"
                           value={category}
                           onChange={(e) => setCategory(e.target.value)}
-                          className="w-full min-h-[46px] bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#B80D3B] rounded-lg px-3.5 text-sm text-[#111216] outline-none transition-colors"
+                          className="w-full min-h-[46px] bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#B80D3B] focus:ring-2 focus:ring-[#B80D3B]/25 rounded-lg px-3.5 text-sm text-[#111216] focus-visible:outline-none transition-colors"
                         >
                           <option value="bantuan_teknis">Bantuan Teknis / Akun</option>
                           <option value="verifikasi">Pertanyaan Verifikasi Lencana</option>
@@ -320,8 +315,8 @@ export default function ContactPage() {
                           type="text"
                           value={subject}
                           onChange={(e) => setSubject(e.target.value)}
-                          placeholder="Ringkasan topik Anda"
-                          className="w-full min-h-[46px] bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#B80D3B] rounded-lg px-3.5 text-sm text-[#111216] placeholder:text-[#4E5260]/65 outline-none transition-colors"
+                          placeholder="Ringkasan topik"
+                          className="w-full min-h-[46px] bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#B80D3B] focus:ring-2 focus:ring-[#B80D3B]/25 rounded-lg px-3.5 text-sm text-[#111216] placeholder:text-[#4E5260]/65 focus-visible:outline-none transition-colors"
                         />
                       </div>
 
@@ -336,11 +331,11 @@ export default function ContactPage() {
                           id="contact-message"
                           value={message}
                           onChange={(e) => setMessage(e.target.value)}
-                          placeholder="Tuliskan detail pertanyaan atau kendala Anda (minimal 15 karakter)..."
-                          rows={5}
+                          placeholder="Tulis detail pertanyaan Anda (min. 15 karakter)..."
+                          rows={4}
                           required
                           minLength={15}
-                          className="w-full p-3.5 bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#B80D3B] rounded-lg text-sm text-[#111216] placeholder:text-[#4E5260]/65 outline-none resize-none transition-colors"
+                          className="w-full p-3.5 bg-[#FAF9F5] border border-[#111216]/20 focus:border-[#B80D3B] focus:ring-2 focus:ring-[#B80D3B]/25 rounded-lg text-sm text-[#111216] placeholder:text-[#4E5260]/65 focus-visible:outline-none resize-none transition-colors"
                         />
                       </div>
 
@@ -352,12 +347,12 @@ export default function ContactPage() {
                         >
                           {isSubmitting ? (
                             <>
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                              <span>Mengirim Pesan...</span>
+                              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
+                              <span>Mengirim...</span>
                             </>
                           ) : (
                             <>
-                              <Send className="w-4 h-4" />
+                              <Send className="w-4 h-4" aria-hidden="true" />
                               <span>Kirim Pesan</span>
                             </>
                           )}

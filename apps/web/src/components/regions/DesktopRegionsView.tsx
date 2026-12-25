@@ -68,12 +68,12 @@ export function DesktopRegionsView({ initialMapStats }: DesktopRegionsViewProps)
   return (
     <div className="w-full flex flex-col">
       {/* Band 1: Arena Obsidian Masthead + Authentic 19-Region Interactive Choropleth Map */}
-      <section className="relative overflow-hidden bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-10 sm:py-14">
+      <section className="relative overflow-hidden bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-6 sm:py-12">
         <EditorialBackdrop variant="topo" opacityClass="opacity-[0.20]" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 [&_p]:drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
           <nav
             aria-label="Navigasi halaman"
-            className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4] mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+            className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4] mb-3 sm:mb-5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
           >
             <Link href="/" className="hover:text-[#F7F6F2] transition-colors">
               Beranda
@@ -83,18 +83,18 @@ export function DesktopRegionsView({ initialMapStats }: DesktopRegionsViewProps)
           </nav>
 
           {/* Header Strip */}
-          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 pb-8 mb-8 border-b border-white/12">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 pb-5 sm:pb-8 mb-5 sm:mb-8 border-b border-white/12">
             <div>
               <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                 <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Peta Geografis Sumatera Barat</span>
               </span>
-              <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+              <h1 className="font-heading text-3xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-1.5 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 19 Wilayah Ranah Minang
               </h1>
             </div>
 
-            <div className="flex items-center gap-6 border-t md:border-t-0 border-white/12 pt-4 md:pt-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+            <div className="flex items-center gap-4 sm:gap-6 border-t md:border-t-0 border-white/12 pt-3 md:pt-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               <div className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4]">
                 <span className="w-2 h-2 rounded-full bg-[#2BB673]" aria-hidden="true" />
                 <span>19 Wilayah Terdata</span>
@@ -109,17 +109,18 @@ export function DesktopRegionsView({ initialMapStats }: DesktopRegionsViewProps)
           {/* Authentic 19-Region West Sumatra Choropleth Map + 8-Entity Live Inspector */}
           <SumbarInteractiveMap
             initialMapStats={liveMapStats}
+            hideHeader
             title="PETA PERSEBARAN EKOSISTEM SUMATERA BARAT"
           />
         </div>
       </section>
 
       {/* Band 2: Warm Editorial Stone Hairline Index of All 19 Regions with Live 8-Entity Metrics */}
-      <section className="bg-[#F3F0E8] text-[#111216] py-12 sm:py-16">
+      <section className="bg-[#F3F0E8] text-[#111216] py-8 sm:py-14">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <RevealBlock>
             {/* Sliding-Underline Filter Tabs + Search */}
-            <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-[#111216]/14 pb-4 mb-8">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 sm:gap-6 border-b border-[#111216]/14 pb-3.5 mb-6 sm:mb-8">
               <div
                 role="tablist"
                 aria-label="Filter tipe wilayah"
@@ -240,22 +241,22 @@ export function DesktopRegionsView({ initialMapStats }: DesktopRegionsViewProps)
                         />
                       </div>
 
-                      {/* Mobile Compact Metrics Row */}
-                      <div className="flex lg:hidden flex-wrap items-center justify-between gap-2 pl-[54px] text-xs font-mono text-[#4E5260]">
+                      {/* Mobile Compact Metrics Row (Total, Atlet, Verified on < sm; full on sm+) */}
+                      <div className="flex lg:hidden items-center justify-between gap-2 pl-[54px] text-xs font-mono text-[#4E5260]">
                         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
                           <span>
-                            <strong className="text-[#111216]">{totalEntities}</strong> Entitas
+                            <strong className="text-[#111216]">{totalEntities}</strong> Total
                           </span>
                           <span>
                             <strong className="text-[#111216]">{players}</strong> Atlet
                           </span>
-                          <span>
+                          <span className="hidden sm:inline">
                             <strong className="text-[#111216]">{teams}</strong> Tim
                           </span>
-                          <span>
+                          <span className="hidden sm:inline">
                             <strong className="text-[#111216]">{communities}</strong> Komunitas
                           </span>
-                          <span>
+                          <span className="hidden sm:inline">
                             <strong className="text-[#111216]">{venues}</strong> Venue
                           </span>
                           <span className="text-[#8A6208] font-bold">

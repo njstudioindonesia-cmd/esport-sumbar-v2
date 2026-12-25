@@ -4,7 +4,6 @@ import React, { useState, useMemo, useCallback, useEffect } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import {
-  Newspaper,
   Calendar,
   ArrowRight,
   Search,
@@ -253,14 +252,14 @@ export default function NewsIndexPage() {
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans">
       <Navbar />
 
-      <main className="flex-1 pb-16 lg:pb-0">
+      <main className="flex-1">
         {/* Band 1: Full-Bleed Arena Obsidian Masthead */}
-        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/12 py-12 sm:py-16">
+        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/12 py-6 sm:py-10">
           <EditorialBackdrop variant="media" opacityClass="opacity-[0.20]" />
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <nav
               aria-label="Navigasi halaman"
-              className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4] mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+              className="flex items-center gap-2 text-xs font-mono text-[#C4C8D4] mb-3 sm:mb-5 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
             >
               <Link href="/" className="hover:text-[#F7F6F2] transition-colors">
                 Beranda
@@ -269,37 +268,31 @@ export default function NewsIndexPage() {
               <span className="text-[#D8A93A] font-bold">Berita &amp; Agenda</span>
             </nav>
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-end">
               <div className="lg:col-span-8">
-                <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                  <Newspaper className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Kabar, Liputan Video &amp; Sorotan Sosial Sumbar</span>
-                </span>
-                <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+                <h1 className="font-heading text-3xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                   Berita &amp; Agenda
                 </h1>
-                <p className="text-sm sm:text-base text-[#C4C8D4] max-w-2xl mt-4 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                  Laporan turnamen daerah, tayangan video YouTube yang dapat diputar langsung,
-                  sorotan Instagram resmi, dan pembaruan ekosistem dari 19 kota dan kabupaten di
-                  Ranah Minang.
+                <p className="text-sm sm:text-base text-[#C4C8D4] max-w-2xl mt-2 sm:mt-3 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                  Liputan turnamen, sorotan video, dan kabar esport 19 wilayah Sumbar.
                 </p>
               </div>
 
               <div className="lg:col-span-4 flex lg:justify-end">
-                <div className="grid grid-cols-2 divide-x divide-white/12 border-t lg:border-t-0 border-white/12 pt-4 lg:pt-0 w-full lg:w-auto">
+                <div className="grid grid-cols-2 divide-x divide-white/12 border-t lg:border-t-0 border-white/12 pt-3.5 lg:pt-0 w-full lg:w-auto">
                   <div className="pr-6">
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                      Total Publikasi
+                    <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                      Publikasi
                     </span>
-                    <span className="font-heading text-3xl font-black text-[#F7F6F2] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+                    <span className="font-heading text-2xl sm:text-3xl font-black text-[#F7F6F2] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                       {articles.length}
                     </span>
                   </div>
                   <div className="pl-6">
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                      Cakupan Daerah
+                    <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                      Cakupan
                     </span>
-                    <span className="font-heading text-3xl font-black text-[#D8A93A] uppercase tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+                    <span className="font-heading text-2xl sm:text-3xl font-black text-[#D8A93A] uppercase tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                       19 Wilayah
                     </span>
                   </div>
@@ -310,14 +303,14 @@ export default function NewsIndexPage() {
         </section>
 
         {/* Band 2: Warm Editorial Stone Magazine & Hairline Filter Bar */}
-        <section className="bg-[#F3F0E8] text-[#111216] py-10 sm:py-14 min-h-[60vh]">
+        <section className="bg-[#F3F0E8] text-[#111216] py-6 sm:py-12 pb-10 lg:pb-16 min-h-[60vh]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            {/* Sliding-Underline Category Tabs + Media Pills + 19-Region Filter + Hairline Search */}
-            <div className="border-b border-[#111216]/14 pb-5 mb-10 flex flex-col gap-5">
+            {/* Compact Mobile Filter Rail */}
+            <div className="border-b border-[#111216]/14 pb-4 mb-6 sm:mb-10 flex flex-col gap-3.5 sm:gap-5">
               <div
                 role="tablist"
                 aria-label="Filter kategori berita"
-                className="flex items-center gap-6 overflow-x-auto scrollbar-none border-b border-[#111216]/12"
+                className="flex flex-nowrap items-center gap-5 sm:gap-6 overflow-x-auto snap-x scrollbar-none border-b border-[#111216]/12"
               >
                 {CATEGORIES.map((cat) => {
                   const active = selectedCategory === cat.id;
@@ -328,7 +321,7 @@ export default function NewsIndexPage() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => setSelectedCategory(cat.id)}
-                      className={`relative pb-3.5 text-sm font-heading font-bold uppercase tracking-wider whitespace-nowrap transition-colors min-h-[44px] flex items-center cursor-pointer ${
+                      className={`relative snap-start shrink-0 pb-3 text-xs sm:text-sm font-heading font-bold uppercase tracking-wider whitespace-nowrap transition-colors min-h-[44px] flex items-center cursor-pointer ${
                         active
                           ? "text-[#111216]"
                           : "text-[#4E5260] hover:text-[#111216]"
@@ -350,12 +343,12 @@ export default function NewsIndexPage() {
                 })}
               </div>
 
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                {/* Media Type Filter Pills */}
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
+                {/* Media Type Filter Pills (single compact horizontal row) */}
                 <div
                   role="group"
                   aria-label="Filter format media berita"
-                  className="flex flex-wrap items-center gap-2"
+                  className="flex flex-nowrap items-center gap-2 overflow-x-auto scrollbar-none"
                 >
                   {MEDIA_FILTERS.map((mf) => {
                     const active = selectedMediaType === mf.id;
@@ -365,7 +358,7 @@ export default function NewsIndexPage() {
                         type="button"
                         aria-pressed={active}
                         onClick={() => setSelectedMediaType(mf.id)}
-                        className={`min-h-[40px] px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer border ${
+                        className={`shrink-0 whitespace-nowrap min-h-[44px] px-3.5 py-1.5 rounded-lg text-xs font-mono font-bold uppercase tracking-wider transition-colors cursor-pointer border ${
                           active
                             ? "bg-[#111216] text-[#F7F6F2] border-[#111216]"
                             : "bg-transparent text-[#4E5260] border-[#111216]/20 hover:border-[#111216] hover:text-[#111216]"
@@ -377,20 +370,18 @@ export default function NewsIndexPage() {
                   })}
                 </div>
 
-                {/* All 19 Sumbar Regions Selector + Hairline Search */}
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3 w-full lg:w-auto">
-                  <div className="flex items-center gap-2">
-                    <label
-                      htmlFor="news-region-filter"
-                      className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#4E5260] shrink-0"
-                    >
-                      Wilayah:
+                {/* Tightly Paired Region Selector + Search on Mobile & Desktop */}
+                <div className="flex items-center gap-2.5 w-full lg:w-auto">
+                  <div className="w-[44%] sm:w-52 shrink-0">
+                    <label htmlFor="news-region-filter" className="sr-only">
+                      Filter Wilayah
                     </label>
                     <select
                       id="news-region-filter"
                       value={selectedRegion}
                       onChange={(e) => setSelectedRegion(e.target.value)}
-                      className="min-h-[42px] px-3 py-1.5 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#B80D3B] text-xs font-semibold text-[#111216] outline-none w-full sm:w-52 cursor-pointer"
+                      aria-label="Filter Wilayah"
+                      className="w-full min-h-[44px] px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#B80D3B] text-xs font-semibold text-[#111216] outline-none cursor-pointer"
                     >
                       {REGION_OPTIONS.map((reg) => (
                         <option key={reg.id} value={reg.id}>
@@ -400,7 +391,7 @@ export default function NewsIndexPage() {
                     </select>
                   </div>
 
-                  <div className="relative w-full sm:w-64">
+                  <div className="relative flex-1 min-w-0 sm:w-64">
                     <Search
                       className="w-4 h-4 text-[#4E5260] absolute left-0 top-1/2 -translate-y-1/2 pointer-events-none"
                       aria-hidden="true"
@@ -409,9 +400,9 @@ export default function NewsIndexPage() {
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="Cari judul atau topik warta..."
+                      placeholder="Cari berita..."
                       aria-label="Cari berita"
-                      className="w-full min-h-[42px] bg-transparent border-b border-[#111216]/25 focus:border-[#B80D3B] pl-7 pr-2 text-sm text-[#111216] placeholder:text-[#4E5260]/75 outline-none transition-colors"
+                      className="w-full min-w-0 min-h-[44px] bg-transparent border-b border-[#111216]/25 focus:border-[#B80D3B] pl-6 pr-2 text-sm text-[#111216] placeholder:text-[#4E5260]/75 outline-none transition-colors"
                     />
                   </div>
                 </div>
@@ -420,21 +411,21 @@ export default function NewsIndexPage() {
 
             {/* State 1: Loading */}
             {isLoading && (
-              <div className="py-24 flex flex-col items-center justify-center text-center">
-                <Loader2 className="w-7 h-7 text-[#B80D3B] animate-spin mb-3" aria-hidden="true" />
-                <p className="text-xs font-mono text-[#4E5260] tracking-widest uppercase">
-                  Memuat Warta ESPORT SUMBAR...
+              <div className="py-16 flex flex-col items-center justify-center text-center">
+                <Loader2 className="w-6 h-6 text-[#B80D3B] animate-spin mb-2.5" aria-hidden="true" />
+                <p className="text-xs font-mono text-[#4E5260] tracking-wider uppercase">
+                  Memuat berita...
                 </p>
               </div>
             )}
 
             {/* State 1B: Error */}
             {!isLoading && fetchError && (
-              <div className="py-16 border-y border-[#111216]/14 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
-                <div className="flex items-start gap-4">
-                  <AlertCircle className="w-6 h-6 text-[#B80D3B] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="py-12 border-y border-[#111216]/14 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+                <div className="flex items-start gap-3">
+                  <AlertCircle className="w-5 h-5 text-[#B80D3B] shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
-                    <h2 className="font-heading text-2xl font-black uppercase text-[#111216]">
+                    <h2 className="font-heading text-xl font-black uppercase text-[#111216]">
                       Gagal Memuat Berita
                     </h2>
                     <p className="text-sm text-[#4E5260] mt-1">{fetchError}</p>
@@ -446,7 +437,7 @@ export default function NewsIndexPage() {
                     setIsLoading(true);
                     void loadNews();
                   }}
-                  className="btn-v5-primary text-xs uppercase tracking-wider shrink-0"
+                  className="btn-v5-primary text-xs uppercase tracking-wider shrink-0 w-fit"
                 >
                   Muat Ulang
                 </button>
@@ -456,27 +447,23 @@ export default function NewsIndexPage() {
             {/* State 2: Clean Empty Database */}
             {!isLoading && !fetchError && articles.length === 0 && (
               <RevealBlock>
-                <div className="flex flex-col gap-10">
-                  <div className="py-16 border-y border-[#111216]/14 flex flex-col md:flex-row md:items-center justify-between gap-8">
-                    <div className="max-w-xl">
-                      <span className="font-mono text-xs uppercase tracking-widest text-[#8A6208] font-bold block mb-2">
-                        Portal Publikasi Warta ESPORT SUMBAR
-                      </span>
-                      <h2 className="font-heading text-3xl sm:text-4xl font-black uppercase text-[#111216] tracking-tight">
-                        Belum Ada Warta Diterbitkan
+                <div className="flex flex-col gap-8">
+                  <div className="py-10 sm:py-12 border-y border-[#111216]/14 flex flex-col md:flex-row md:items-center justify-between gap-6">
+                    <div>
+                      <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#111216] tracking-tight">
+                        Belum Ada Berita
                       </h2>
-                      <p className="text-sm sm:text-base text-[#4E5260] mt-3 leading-relaxed">
-                        Seluruh siaran pers, laporan turnamen daerah, video YouTube, dan sorotan
-                        Instagram sedang dipersiapkan oleh tim redaksi ESPORT SUMBAR.
+                      <p className="text-sm text-[#4E5260] mt-1.5">
+                        Liputan turnamen, video, dan kabar esport Sumbar akan tampil di sini.
                       </p>
                     </div>
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
                       <Link href="/explore" className="btn-v5-primary text-xs uppercase tracking-wider">
-                        <span>Jelajahi Ekosistem</span>
+                        <span>Jelajahi Direktori</span>
                         <ArrowRight className="w-4 h-4" aria-hidden="true" />
                       </Link>
                       <Link href="/" className="btn-v5-outline-light text-xs uppercase tracking-wider">
-                        Kembali ke Beranda
+                        Beranda
                       </Link>
                     </div>
                   </div>
@@ -494,16 +481,15 @@ export default function NewsIndexPage() {
 
             {/* State 3: No Filter Results */}
             {!isLoading && !fetchError && articles.length > 0 && filteredNews.length === 0 && (
-              <div className="py-16 border-y border-[#111216]/14 flex flex-col items-start sm:flex-row sm:items-center justify-between gap-6">
-                <div className="flex items-start gap-4">
-                  <Inbox className="w-7 h-7 text-[#4E5260] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="py-10 sm:py-12 border-y border-[#111216]/14 flex flex-col items-start sm:flex-row sm:items-center justify-between gap-5">
+                <div className="flex items-start gap-3">
+                  <Inbox className="w-6 h-6 text-[#4E5260] shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
-                    <h2 className="font-heading text-2xl font-black uppercase text-[#111216]">
-                      Tidak Ada Berita yang Cocok
+                    <h2 className="font-heading text-xl sm:text-2xl font-black uppercase text-[#111216]">
+                      Tidak Ada Berita Cocok
                     </h2>
                     <p className="text-sm text-[#4E5260] mt-1">
-                      Tidak ditemukan warta yang sesuai dengan kategori, format media, wilayah,
-                      atau kata kunci yang Anda pilih.
+                      Ubah filter atau kata kunci pencarian.
                     </p>
                   </div>
                 </div>
@@ -525,10 +511,10 @@ export default function NewsIndexPage() {
 
             {/* State 4: Editorial Magazine Layout (Media-Aware Lead + Hairline Index) */}
             {!isLoading && !fetchError && headline && (
-              <div className="flex flex-col gap-12">
+              <div className="flex flex-col gap-8 sm:gap-12">
                 {/* Lead Feature Story */}
                 <RevealBlock>
-                  <article className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 pb-12 border-b border-[#111216]/14 items-center">
+                  <article className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-10 pb-8 sm:pb-12 border-b border-[#111216]/14 items-center">
                     <div className="lg:col-span-7">
                       {headline.mediaType === "youtube" && headline.embedId ? (
                         <YouTubeCinemaPlayer
@@ -583,7 +569,7 @@ export default function NewsIndexPage() {
                       )}
                     </div>
 
-                    <div className="lg:col-span-5 flex flex-col gap-4">
+                    <div className="lg:col-span-5 flex flex-col gap-3 sm:gap-4">
                       <div className="flex flex-wrap items-center gap-2 text-xs font-mono uppercase tracking-wider">
                         <span
                           className={`px-2 py-0.5 rounded font-bold text-[10px] ${mediaBadgePillClass(
@@ -597,13 +583,13 @@ export default function NewsIndexPage() {
                       </div>
 
                       <Link href={`/news/${headline.slug}`} className="group">
-                        <h2 className="font-heading text-3xl sm:text-5xl font-black uppercase text-[#111216] group-hover:text-[#B80D3B] transition-colors leading-[0.98] tracking-tight">
+                        <h2 className="font-heading text-2xl sm:text-4xl lg:text-5xl font-black uppercase text-[#111216] group-hover:text-[#B80D3B] transition-colors leading-[0.98] tracking-tight">
                           {headline.title}
                         </h2>
                       </Link>
 
                       {headline.excerpt && (
-                        <p className="text-sm sm:text-base text-[#4E5260] leading-relaxed line-clamp-3">
+                        <p className="hidden sm:block text-sm sm:text-base text-[#4E5260] leading-relaxed line-clamp-2">
                           {headline.excerpt}
                         </p>
                       )}
@@ -695,7 +681,7 @@ export default function NewsIndexPage() {
                           return (
                             <article
                               key={news.id}
-                              className="group py-6 grid grid-cols-1 md:grid-cols-12 gap-5 items-center hover:bg-[#111216]/[0.025] transition-colors px-2 -mx-2"
+                              className="group py-4 sm:py-5 grid grid-cols-1 md:grid-cols-12 gap-3.5 sm:gap-5 items-center hover:bg-[#111216]/[0.025] transition-colors px-2 -mx-2"
                             >
                               <div className="md:col-span-1 hidden md:block">
                                 <span className="font-heading text-2xl font-black text-[#4E5260]/60 group-hover:text-[#B80D3B] transition-colors tabular-nums">
@@ -809,15 +795,10 @@ export default function NewsIndexPage() {
                                   <span className="text-[#4E5260]">{news.region}</span>
                                 </div>
                                 <Link href={`/news/${news.slug}`}>
-                                  <h4 className="font-heading text-2xl font-black uppercase text-[#111216] group-hover:text-[#B80D3B] transition-colors leading-snug line-clamp-2">
+                                  <h4 className="font-heading text-xl sm:text-2xl font-black uppercase text-[#111216] group-hover:text-[#B80D3B] transition-colors leading-snug line-clamp-2">
                                     {news.title}
                                   </h4>
                                 </Link>
-                                {news.excerpt && (
-                                  <p className="text-sm text-[#4E5260] line-clamp-2 leading-relaxed">
-                                    {news.excerpt}
-                                  </p>
-                                )}
                               </div>
 
                               <div className="md:col-span-2 flex md:flex-col items-center md:items-end justify-between gap-2 text-xs font-mono text-[#4E5260]">
@@ -827,7 +808,7 @@ export default function NewsIndexPage() {
                                     <button
                                       type="button"
                                       onClick={() => openQuickModal(news)}
-                                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#B80D3B] hover:bg-[#960930] text-white text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+                                      className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-lg bg-[#B80D3B] hover:bg-[#960930] text-white text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
                                     >
                                       <Film className="w-3.5 h-3.5" aria-hidden="true" />
                                       <span>Putar</span>
@@ -837,7 +818,7 @@ export default function NewsIndexPage() {
                                     <button
                                       type="button"
                                       onClick={() => openQuickModal(news)}
-                                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#111216] hover:bg-[#252936] text-[#F6D776] text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
+                                      className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-lg bg-[#111216] hover:bg-[#252936] text-[#F6D776] text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 cursor-pointer"
                                     >
                                       <Camera className="w-3.5 h-3.5" aria-hidden="true" />
                                       <span>Lihat</span>
@@ -845,7 +826,7 @@ export default function NewsIndexPage() {
                                   )}
                                   <Link
                                     href={`/news/${news.slug}`}
-                                    className="inline-flex items-center gap-1 text-[#111216] font-bold hover:text-[#B80D3B] transition-colors min-h-[38px]"
+                                    className="inline-flex items-center gap-1 text-[#111216] font-bold hover:text-[#B80D3B] transition-colors min-h-[44px] sm:min-h-[38px]"
                                   >
                                     <span>{isYt || isIg ? "Detail" : "Baca"}</span>
                                     <ArrowRight

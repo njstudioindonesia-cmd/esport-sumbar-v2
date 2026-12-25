@@ -119,13 +119,13 @@ export function EntityProfileDispatcher({
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans selection:bg-[#D91147]/30 selection:text-white overflow-x-clip">
       <Navbar />
 
-      <main className="flex-1 pb-16 lg:pb-0">
+      <main className="flex-1">
         {/* Top Breadcrumb & Owner Controls Strip */}
         <div className="bg-[#0B0C10]">
-          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-2">
+          <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-1 sm:pt-5 sm:pb-2">
             <nav
               aria-label="Navigasi halaman"
-              className="flex items-center gap-2 text-xs text-[#8B8F9C] mb-4 font-mono overflow-x-auto whitespace-nowrap scrollbar-none"
+              className="flex items-center gap-1.5 sm:gap-2 text-xs text-[#8B8F9C] mb-2.5 sm:mb-4 font-mono overflow-x-auto whitespace-nowrap scrollbar-none"
             >
               <Link href="/" className="hover:text-white transition-colors">
                 Beranda
@@ -135,12 +135,12 @@ export function EntityProfileDispatcher({
                 {dir.label}
               </Link>
               <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-              <span className="text-[#F7F6F2] font-semibold truncate max-w-[220px] sm:max-w-none">
+              <span className="text-[#F7F6F2] font-semibold truncate max-w-[200px] sm:max-w-none">
                 {profile.displayName}
               </span>
             </nav>
 
-            {profile.isDemo && <DemoBanner className="mb-4" />}
+            {profile.isDemo && <DemoBanner className="mb-3 sm:mb-4" />}
 
             {isOwnerOrManager && (
               <OwnerControlBar

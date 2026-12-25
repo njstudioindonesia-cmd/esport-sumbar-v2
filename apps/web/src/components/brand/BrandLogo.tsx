@@ -91,7 +91,7 @@ export function BrandLogo({
 
       {variant === "responsive" && (
         <>
-          {/* Mobile view (< 640px): Mark + Tipografi Modern Seimbang */}
+          {/* Mobile view (< 640px): Bold native-app wordmark without tiny micro-subtext */}
           <div className="flex sm:hidden items-center gap-2">
             <Image
               src="/brand/logo-mark-pink.png"
@@ -102,10 +102,10 @@ export function BrandLogo({
               className="object-contain w-6 h-6 shrink-0"
             />
             <div className="flex flex-col leading-none">
-              <span className="font-heading font-black text-sm text-white tracking-wider uppercase">
+              <span className="font-heading font-black text-[15px] text-[#F7F6F2] tracking-[0.06em] uppercase">
                 ESPORT<span className="text-[#FF1752] ml-1">SUMBAR</span>
               </span>
-              <span className="text-[7.5px] font-mono text-white/50 tracking-widest uppercase">
+              <span className="hidden sm:block text-[7.5px] font-mono text-white/50 tracking-widest uppercase">
                 Ranah Minang
               </span>
             </div>

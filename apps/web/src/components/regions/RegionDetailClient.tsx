@@ -141,9 +141,9 @@ export function RegionDetailClient({
       {/* ================================================================ */}
       {/* BAND 1: OBSIDIAN REGION HERO + 8-ENTITY HAIRLINE STAT STRIP      */}
       {/* ================================================================ */}
-      <section className="relative overflow-hidden bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-10 sm:py-14">
+      <section className="relative overflow-hidden bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-6 sm:py-10">
         <EditorialBackdrop variant="topo" opacityClass="opacity-[0.20]" />
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-5">
           {/* Breadcrumb */}
           <nav
             aria-label="Navigasi wilayah"
@@ -161,44 +161,44 @@ export function RegionDetailClient({
           </nav>
 
           {/* Identity Header + Auth-Aware CTAs */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
-            <div className="flex items-start gap-4 sm:gap-5">
-              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[#14161D]/90 border border-[#D8A93A]/55 flex flex-col items-center justify-center shrink-0">
-                <span className="font-heading text-2xl sm:text-3xl font-black text-[#F7F6F2] leading-none">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 sm:gap-6">
+            <div className="flex items-start gap-3.5 sm:gap-5">
+              <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-xl bg-[#14161D]/90 border border-[#D8A93A]/55 flex flex-col items-center justify-center shrink-0">
+                <span className="font-heading text-xl sm:text-3xl font-black text-[#F7F6F2] leading-none">
                   {region.code}
                 </span>
-                <span className="font-mono text-[10px] font-bold text-[#D8A93A] mt-1 tracking-wider">
+                <span className="font-mono text-[9px] sm:text-[10px] font-bold text-[#D8A93A] mt-0.5 sm:mt-1 tracking-wider">
                   SUMBAR
                 </span>
               </div>
 
               <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 font-mono text-xs uppercase tracking-wider text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] sm:text-xs uppercase tracking-wider text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   <MapPin className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>{region.type === "kota" ? "Kota Otonom" : "Kabupaten"}</span>
                   <span className="text-white/25">/</span>
-                  <span className="text-[#C4C8D4]">Kode ESB-{region.code}</span>
+                  <span className="text-[#C4C8D4]">ESB-{region.code}</span>
                   {regionStat.verified > 0 && (
                     <>
                       <span className="text-white/25">/</span>
                       <span className="inline-flex items-center gap-1 text-[#D8A93A] font-bold">
                         <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{regionStat.verified} Terverifikasi</span>
+                        <span>{regionStat.verified} Verified</span>
                       </span>
                     </>
                   )}
                 </div>
 
-                <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-1 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+                <h1 className="font-heading text-3xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-1 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                   {region.name}
                 </h1>
-                <p className="text-sm sm:text-base text-[#C4C8D4] mt-2.5 max-w-2xl leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                <p className="hidden sm:block text-sm sm:text-base text-[#C4C8D4] mt-2 max-w-2xl leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   {region.description}
                 </p>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
               <Link href={heroPrimaryAction.href} className="btn-v5-primary text-xs sm:text-sm">
                 <span>{heroPrimaryAction.label}</span>
                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -212,15 +212,15 @@ export function RegionDetailClient({
             </div>
           </div>
 
-          {/* 8-Entity Hairline Stat Strip (Anti-Box, Zero Card Soup) */}
+          {/* 8-Entity Hairline Stat Strip (Compact 3-col totals on < lg; full 8-entity breakdown on lg+) */}
           <div className="border-y border-white/12">
             {/* Primary Totals Row */}
-            <div className="grid grid-cols-3 divide-x divide-white/12 border-b border-white/12 py-4">
+            <div className="grid grid-cols-3 divide-x divide-white/12 lg:border-b lg:border-white/12 py-3.5 sm:py-4">
               <div className="pr-4">
                 <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   Total Entitas
                 </span>
-                <span className="font-heading text-3xl sm:text-4xl font-black text-[#F7F6F2] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+                <span className="font-heading text-2xl sm:text-4xl font-black text-[#F7F6F2] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                   {Math.max(regionStat.totalEntities, profiles.length)}
                 </span>
               </div>
@@ -228,22 +228,22 @@ export function RegionDetailClient({
                 <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
                   Terverifikasi
                 </span>
-                <span className="font-heading text-3xl sm:text-4xl font-black text-[#D8A93A] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+                <span className="font-heading text-2xl sm:text-4xl font-black text-[#D8A93A] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                   {regionStat.verified}
                 </span>
               </div>
               <div className="pl-4">
                 <span className="font-mono text-[10px] sm:text-[11px] uppercase tracking-wider text-[#C4C8D4] block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                  Turnamen Wilayah
+                  Turnamen
                 </span>
-                <span className="font-heading text-3xl sm:text-4xl font-black text-[#F7F6F2] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+                <span className="font-heading text-2xl sm:text-4xl font-black text-[#F7F6F2] tabular-nums drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                   {tournaments.length}
                 </span>
               </div>
             </div>
 
-            {/* Read-Only 8-Entity Architectural Metrics Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 divide-y sm:divide-y-0 sm:divide-x divide-white/10">
+            {/* Read-Only 8-Entity Architectural Metrics Strip (lg+ only; 9-tab strip below shows counts on mobile/tablet) */}
+            <div className="hidden lg:grid lg:grid-cols-8 divide-x divide-white/10">
               {ENTITY_TABS.filter((t) => t.id !== "all").map((tab) => {
                 const count = getTabCount(tab);
                 return (
@@ -272,7 +272,7 @@ export function RegionDetailClient({
       {/* ================================================================ */}
       {/* BAND 2: WARM STONE FILTERABLE DIRECTORY (#F3F0E8)                */}
       {/* ================================================================ */}
-      <section className="bg-[#F3F0E8] text-[#111216] py-12 sm:py-16 border-b border-[#111216]/12">
+      <section className="bg-[#F3F0E8] text-[#111216] py-8 sm:py-14 border-b border-[#111216]/12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <RevealBlock>
             {/* Header + Inline Search */}
@@ -414,7 +414,7 @@ export function RegionDetailClient({
       {/* ================================================================ */}
       {/* BAND 3: GRAPHITE LOCAL TOURNAMENTS & REGIONAL NEWS (#14161D)     */}
       {/* ================================================================ */}
-      <section className="bg-[#14161D] text-[#F7F6F2] py-14 sm:py-16">
+      <section className="bg-[#14161D] text-[#F7F6F2] py-10 sm:py-14">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-0">
             {/* Left 7 Cols: Local Tournaments */}
@@ -493,11 +493,9 @@ export function RegionDetailClient({
                   })}
                 </div>
               ) : (
-                <div className="py-6 flex flex-col gap-3">
+                <div className="py-5 flex flex-col gap-3">
                   <p className="text-sm text-[#A8ABB6] leading-relaxed">
-                    Belum ada jadwal turnamen khusus untuk {region.name} saat ini. Anda dapat
-                    mengikuti turnamen lintas Sumatera Barat atau menyelenggarakan turnamen sebagai
-                    Event Organizer.
+                    Belum ada jadwal turnamen aktif di {region.name}.
                   </p>
                   <div className="flex flex-wrap items-center gap-4 pt-1">
                     <Link
@@ -565,8 +563,7 @@ export function RegionDetailClient({
                 </div>
               ) : (
                 <p className="text-sm text-[#A8ABB6] leading-relaxed py-4">
-                  Belum ada berita khusus wilayah {region.name}. Lihat arsip berita esport
-                  Sumatera Barat di halaman Warta.
+                  Belum ada liputan khusus untuk wilayah {region.name}.
                 </p>
               )}
             </div>

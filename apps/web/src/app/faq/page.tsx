@@ -27,37 +27,37 @@ const FAQ_DATA: FaqItem[] = [
   {
     category: "Dasar & Akun",
     q: "Apa itu platform ESPORT SUMBAR?",
-    a: "ESPORT SUMBAR adalah platform independen penyedia identitas digital (ESPORT ID), direktori 8 entitas ekosistem esport Sumatera Barat termasuk Event Organizer, sistem rating ESBR, dan verifikasi satu pintu.",
+    a: "Platform independen penyedia identitas digital (ESPORT ID), direktori 8 entitas esport Sumatera Barat, rating ESBR, dan verifikasi satu pintu.",
   },
   {
     category: "Dasar & Akun",
     q: "Bagaimana aturan kepemilikan profil dalam satu akun?",
-    a: "Setiap akun memiliki maksimal 1 profil pribadi (Atlet atau Pelatih) untuk menjamin keaslian identitas individu, dan tetap dapat membuat serta mengelola profil organisasi (Tim, Event Organizer, Komunitas, Venue, Kampus, Sekolah) termasuk berbagi akses dengan Co-Manager.",
+    a: "Setiap akun memiliki maksimal 1 profil pribadi (Atlet atau Pelatih), dan bebas membuat atau mengelola profil organisasi (Tim, EO, Komunitas, Venue, Kampus, Sekolah) bersama Co-Manager.",
   },
   {
     category: "Kartu & Identitas",
     q: "Bagaimana cara menerbitkan kartu digital ESPORT ID?",
-    a: "Daftar akun, konfirmasi email, lalu selesaikan alur pendaftaran profil (/onboarding). Setelah memilih bidang entitas, melengkapi data, dan mengunggah foto atau logo, kartu digital 5:7 Marawa Monolith dan ESPORT ID unik langsung aktif.",
+    a: "Daftar akun, konfirmasi email, lalu selesaikan alur onboarding (/onboarding). Setelah melengkapi profil dan foto atau logo, kartu 5:7 Marawa Monolith dan ESPORT ID langsung aktif.",
   },
   {
     category: "Kartu & Identitas",
     q: "Apa perbedaan Tier Kartu dan Lencana Verifikasi?",
-    a: "Tier Kartu terdiri dari 4 tingkatan fisik: Rookie (Bronze), Contender (Silver), Elite (24K Gold), dan Legend (Prismatic Obsidian) yang berkembang dari kelengkapan data, koneksi ekosistem, dan performa turnamen. Lencana Verifikasi Emas diberikan setelah penelaahan berkas bukti oleh tim kurator ESPORT SUMBAR.",
+    a: "Tier Kartu (Rookie Bronze, Contender Silver, Elite 24K Gold, Legend Prismatic Obsidian) mencerminkan progres data, ekosistem, dan performa turnamen. Lencana Verifikasi Emas diterbitkan setelah penelaahan berkas oleh kurator.",
   },
   {
     category: "Verifikasi",
     q: "Dokumen apa yang dibutuhkan untuk verifikasi profil?",
-    a: "Cukup unggah bukti non-KTP seperti tangkapan layar profil akun in-game yang menampilkan IGN dan UID, kartu pelajar/mahasiswa, atau surat keterangan pengurus tim/komunitas. ESPORT SUMBAR tidak pernah meminta KTP atau NIK.",
+    a: "Unggah bukti non-KTP seperti tangkapan layar IGN/UID in-game, kartu pelajar atau mahasiswa, atau surat pengurus tim. ESPORT SUMBAR tidak pernah meminta KTP atau NIK.",
   },
   {
     category: "Ekosistem",
     q: "Bagaimana cara menghubungkan Atlet dengan Tim, Komunitas, atau Venue?",
-    a: "Kunjungi halaman profil tujuan lalu klik tombol aksi ekosistem (misalnya Ajukan Gabung Tim atau Undang ke Roster), atau buka Pusat Ekosistem (/me/ecosystem). Semua koneksi memerlukan persetujuan dua arah dan langsung tampil pada profil serta kartu digital.",
+    a: "Klik tombol koneksi pada profil tujuan atau buka Pusat Ekosistem (/me/ecosystem). Semua koneksi memerlukan persetujuan dua arah dan langsung tampil di profil serta kartu.",
   },
   {
     category: "Privasi & Keamanan",
     q: "Bagaimana perlindungan data pribadi dan atlet di bawah 18 tahun?",
-    a: "Sesuai UU PDP No. 27/2022, kontak pribadi dan alamat detail tidak dipublikasikan. Pendaftaran atlet di bawah 18 tahun wajib menyertakan persetujuan orang tua/wali dan foto profil disembunyikan secara default pada tampilan publik.",
+    a: "Sesuai UU PDP No. 27/2022, kontak pribadi tidak dipublikasikan. Atlet di bawah 18 tahun wajib menyertakan persetujuan orang tua atau wali dan fotonya disembunyikan secara bawaan.",
   },
 ];
 
@@ -110,14 +110,14 @@ export default function FaqPage() {
       />
       <Navbar />
 
-      <main className="flex-1 pb-16 lg:pb-0">
+      <main className="flex-1">
         {/* Band 1: Arena Obsidian Editorial Masthead */}
-        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/12 py-12 sm:py-16">
+        <section className="relative overflow-hidden bg-[#0B0C10] border-b border-white/12 py-6 sm:py-12">
           <EditorialBackdrop variant="media" opacityClass="opacity-[0.19]" />
           <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <nav
               aria-label="Navigasi halaman"
-              className="flex items-center gap-2 text-xs font-mono text-[#A8ABB6] mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
+              className="flex items-center gap-2 text-xs font-mono text-[#A8ABB6] mb-4 sm:mb-6 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]"
             >
               <Link href="/" className="hover:text-[#F7F6F2] transition-colors">
                 Beranda
@@ -128,24 +128,23 @@ export default function FaqPage() {
 
             <span className="inline-flex items-center gap-2 font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A] drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
               <HelpCircle className="w-4 h-4" aria-hidden="true" />
-              <span>Pusat Informasi &amp; Panduan</span>
+              <span>Pusat Informasi</span>
             </span>
-            <h1 className="font-heading text-4xl sm:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-2 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
+            <h1 className="font-heading text-3xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] mt-1.5 leading-[0.95] drop-shadow-[0_2px_6px_rgba(0,0,0,0.85)]">
               Pertanyaan yang Sering Diajukan
             </h1>
-            <p className="text-sm sm:text-base text-[#D4D7E0] max-w-2xl mt-4 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-              Jawaban ringkas seputar kartu digital ESPORT ID, aturan ekosistem 8 entitas,
-              perlindungan data UU PDP, dan verifikasi satu pintu ESPORT SUMBAR.
+            <p className="text-sm sm:text-base text-[#D4D7E0] max-w-2xl mt-3 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+              Panduan cepat seputar ESPORT ID, 8 entitas, privasi data, dan verifikasi.
             </p>
           </div>
         </section>
 
         {/* Band 2: Warm Editorial Stone Search + Open Hairline Accordion */}
-        <section className="bg-[#F3F0E8] text-[#111216] py-12 sm:py-16 min-h-[55vh]">
+        <section className="bg-[#F3F0E8] text-[#111216] py-8 sm:py-14 min-h-[55vh]">
           <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
             <RevealBlock>
               {/* Search & Sliding Category Filter */}
-              <div className="flex flex-col gap-5 pb-6 border-b border-[#111216]/14 mb-4">
+              <div className="flex flex-col gap-4 pb-4 sm:pb-5 border-b border-[#111216]/14 mb-2">
                 <div className="relative w-full">
                   <Search
                     className="w-4 h-4 text-[#4E5260] absolute left-0 top-1/2 -translate-y-1/2 pointer-events-none"
@@ -158,16 +157,16 @@ export default function FaqPage() {
                       setSearch(e.target.value);
                       setOpenIdx(0);
                     }}
-                    placeholder="Cari pertanyaan, verifikasi, ESPORT ID, atau kata kunci..."
+                    placeholder="Cari pertanyaan, verifikasi, atau ESPORT ID..."
                     aria-label="Cari pertanyaan FAQ"
-                    className="w-full min-h-[46px] bg-transparent border-b-2 border-[#111216]/25 focus:border-[#B80D3B] pl-7 pr-3 text-base text-[#111216] placeholder:text-[#4E5260]/70 outline-none transition-colors"
+                    className="w-full min-h-[46px] bg-transparent border-b-2 border-[#111216]/25 focus:border-[#B80D3B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B80D3B]/25 rounded-t pl-7 pr-3 text-base text-[#111216] placeholder:text-[#4E5260]/70 transition-colors"
                   />
                 </div>
 
                 <div
                   role="tablist"
                   aria-label="Filter kategori pertanyaan"
-                  className="flex items-center gap-5 overflow-x-auto scrollbar-none"
+                  className="flex items-center gap-4 sm:gap-5 overflow-x-auto scrollbar-none"
                 >
                   {CATEGORIES.map((cat) => {
                     const active = activeCategory === cat;
@@ -181,7 +180,7 @@ export default function FaqPage() {
                           setActiveCategory(cat);
                           setOpenIdx(0);
                         }}
-                        className={`relative pb-2.5 text-xs font-mono uppercase tracking-wider whitespace-nowrap transition-colors min-h-[40px] flex items-center cursor-pointer ${
+                        className={`relative pb-2.5 text-xs font-mono uppercase tracking-wider whitespace-nowrap transition-colors min-h-[44px] sm:min-h-[40px] flex items-center cursor-pointer ${
                           active
                             ? "text-[#111216] font-bold"
                             : "text-[#4E5260] hover:text-[#111216]"
@@ -215,13 +214,13 @@ export default function FaqPage() {
                           type="button"
                           aria-expanded={isOpen}
                           onClick={() => setOpenIdx(isOpen ? null : idx)}
-                          className="w-full py-5 text-left flex items-start sm:items-center justify-between gap-4 hover:text-[#B80D3B] transition-colors cursor-pointer"
+                          className="w-full py-4 sm:py-5 text-left flex items-start sm:items-center justify-between gap-4 hover:text-[#B80D3B] transition-colors cursor-pointer"
                         >
-                          <div className="flex flex-col sm:flex-row sm:items-baseline gap-1.5 sm:gap-4">
+                          <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4">
                             <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#B80D3B] sm:w-36 shrink-0">
                               {faq.category}
                             </span>
-                            <h2 className="font-heading text-xl sm:text-2xl font-bold text-[#111216] leading-snug">
+                            <h2 className="font-heading text-lg sm:text-2xl font-bold text-[#111216] leading-snug">
                               {faq.q}
                             </h2>
                           </div>
@@ -234,7 +233,7 @@ export default function FaqPage() {
                         </button>
 
                         {isOpen && (
-                          <div className="pb-6 sm:pl-40 pr-4 text-sm sm:text-base text-[#4E5260] leading-relaxed">
+                          <div className="pb-5 sm:pl-40 pr-2 sm:pr-4 text-sm sm:text-base text-[#4E5260] leading-relaxed">
                             {faq.a}
                           </div>
                         )}
@@ -243,29 +242,29 @@ export default function FaqPage() {
                   })}
                 </div>
               ) : (
-                <div className="py-12 border-b border-[#111216]/14 text-sm text-[#4E5260]">
-                  Tidak ada pertanyaan yang cocok dengan kata kunci tersebut.
+                <div className="py-10 border-b border-[#111216]/14 text-sm text-[#4E5260]">
+                  Tidak ada pertanyaan yang cocok.
                 </div>
               )}
 
               {/* Bottom Editorial Escalation Strip */}
-              <div className="mt-12 pt-8 border-t-2 border-[#111216] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+              <div className="mt-8 sm:mt-12 pt-6 sm:pt-8 border-t-2 border-[#111216] flex flex-col sm:flex-row sm:items-center justify-between gap-5">
                 <div>
                   <span className="font-mono text-xs uppercase tracking-widest text-[#8A6208] font-bold">
-                    Butuh Bantuan Langsung?
+                    Bantuan Langsung
                   </span>
                   <h3 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#111216] mt-1">
                     Masih Punya Pertanyaan?
                   </h3>
                   <p className="text-sm text-[#4E5260] mt-1">
-                    Hubungi tim layanan ESPORT SUMBAR melalui formulir kontak resmi, email{" "}
+                    Hubungi kami via{" "}
                     <a
                       href={BRAND_CONTACT.emailHref}
                       className="text-[#B80D3B] font-semibold underline"
                     >
                       {BRAND_CONTACT.email}
-                    </a>
-                    , atau WhatsApp{" "}
+                    </a>{" "}
+                    atau WhatsApp{" "}
                     <a
                       href={BRAND_CONTACT.whatsappUrl}
                       target="_blank"
@@ -281,9 +280,9 @@ export default function FaqPage() {
                   href="/contact"
                   className="btn-v5-primary text-xs uppercase tracking-wider shrink-0"
                 >
-                  <MessageSquare className="w-4 h-4" />
+                  <MessageSquare className="w-4 h-4" aria-hidden="true" />
                   <span>Hubungi Kami</span>
-                  <ArrowRight className="w-4 h-4" />
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
                 </Link>
               </div>
             </RevealBlock>

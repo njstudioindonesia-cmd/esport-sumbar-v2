@@ -10,9 +10,9 @@ interface MobileBottomNavProps {
 }
 
 /**
- * ESPORT SUMBAR V5 Edge-Anchored Architectural Mobile Bottom Dock (< 1024px)
- * Modeled on ref_v5_pages_buttons_and_onboarding_1797943344205.jpg:
- * Clean hairline top edge, crisp top Crimson indicator bar, >= 52px tap targets, zero pill clutter.
+ * ESPORT SUMBAR Native-App Mobile Bottom Tab Bar (< 1024px)
+ * Frosted dark glass chrome, 5 balanced thumb-friendly tabs, soft active pill highlight,
+ * centered crimson indicator pill (#D91147), and tactile press scale feedback.
  */
 export function MobileBottomNav({ isAuthenticated = false }: MobileBottomNavProps) {
   const pathname = usePathname();
@@ -25,6 +25,9 @@ export function MobileBottomNav({ isAuthenticated = false }: MobileBottomNavProp
       icon: Compass,
       match: (p: string) =>
         p.startsWith("/explore") ||
+        p.startsWith("/regions") ||
+        p.startsWith("/games") ||
+        p.startsWith("/news") ||
         p.startsWith("/players") ||
         p.startsWith("/teams") ||
         p.startsWith("/coaches") ||
@@ -37,7 +40,7 @@ export function MobileBottomNav({ isAuthenticated = false }: MobileBottomNavProp
       href: "/tournaments",
       label: "Turnamen",
       icon: Trophy,
-      match: (p: string) => p.startsWith("/tournaments") || p.startsWith("/me/organizer"),
+      match: (p: string) => p.startsWith("/tournaments"),
     },
     {
       href: "/leaderboard",
@@ -50,18 +53,19 @@ export function MobileBottomNav({ isAuthenticated = false }: MobileBottomNavProp
       label: isAuthenticated ? "Profil" : "Masuk",
       icon: User,
       match: (p: string) =>
-        p.startsWith("/me") && !p.startsWith("/me/organizer")
-          ? true
-          : p.startsWith("/login") || p.startsWith("/register"),
+        p.startsWith("/me") ||
+        p.startsWith("/onboarding") ||
+        p.startsWith("/login") ||
+        p.startsWith("/register"),
     },
   ];
 
   return (
     <nav
       aria-label="Navigasi Bawah Mobile"
-      className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0D0E14]/96 backdrop-blur-md border-t border-white/12 pb-[env(safe-area-inset-bottom)]"
+      className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-[#0B0C10]/94 backdrop-blur-2xl border-t border-white/[0.08] shadow-[0_-8px_30px_rgba(0,0,0,0.45)] pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="max-w-lg mx-auto grid grid-cols-5">
+      <div className="max-w-lg mx-auto grid grid-cols-5 gap-1 px-1.5 py-1">
         {items.map((item) => {
           const Icon = item.icon;
           const active = item.match(pathname);
@@ -70,21 +74,32 @@ export function MobileBottomNav({ isAuthenticated = false }: MobileBottomNavProp
               key={item.label}
               href={item.href}
               aria-current={active ? "page" : undefined}
-              className={`relative min-h-[56px] flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors ${
-                active ? "text-[#F7F6F2]" : "text-[#8B8F9C] hover:text-[#F7F6F2]"
+              className={`relative min-h-[58px] rounded-xl flex flex-col items-center justify-center gap-1 transition-all duration-150 active:scale-95 ${
+                active
+                  ? "bg-white/[0.07] text-[#F7F6F2]"
+                  : "text-[#8B8F9C] hover:text-[#F7F6F2]"
               }`}
             >
               {active && (
                 <span
                   aria-hidden="true"
-                  className="absolute top-0 left-3 right-3 h-[2.5px] bg-[#D91147]"
+                  className="absolute top-1 left-1/2 -translate-x-1/2 w-5 h-[3px] rounded-full bg-[#D91147]"
                 />
               )}
               <Icon
-                className={`w-[18px] h-[18px] ${active ? "text-[#D91147]" : "text-current"}`}
+                className={`w-5 h-5 transition-colors ${
+                  active ? "text-[#FF4D79]" : "text-current"
+                }`}
+                strokeWidth={active ? 2.25 : 1.85}
                 aria-hidden="true"
               />
-              <span className="leading-none tracking-tight">{item.label}</span>
+              <span
+                className={`text-[10.5px] leading-none tracking-tight ${
+                  active ? "font-bold text-[#F7F6F2]" : "font-medium"
+                }`}
+              >
+                {item.label}
+              </span>
             </Link>
           );
         })}

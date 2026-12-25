@@ -189,7 +189,7 @@ export function ProfileViewLayout({
   return (
     <div className="w-full flex flex-col">
       {/* Band 1: Full-Bleed Arena Obsidian Hero Stage (with Cinematic Cover Backdrop) */}
-      <section className="relative w-full bg-[#0B0C10] text-[#F7F6F2] border-y border-white/12 py-10 sm:py-14 overflow-hidden">
+      <section className="relative w-full bg-[#0B0C10] text-[#F7F6F2] border-y border-white/12 py-6 sm:py-12 overflow-hidden">
         {safeCoverUrl && (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -213,20 +213,18 @@ export function ProfileViewLayout({
 
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {approvalStatus === "pending_approval" && (
-            <div className="mb-6 p-4 border-l-4 border-[#D8A93A] bg-[#14161D]/95 text-xs text-[#F7F6F2] flex items-start gap-3">
+            <div className="mb-4 p-3.5 border-l-4 border-[#D8A93A] bg-[#14161D]/95 text-xs text-[#F7F6F2] flex items-start gap-2.5">
               <Clock className="w-4 h-4 text-[#D8A93A] shrink-0 mt-0.5" aria-hidden="true" />
               <div>
-                <strong className="text-[#D8A93A] block">
-                  Profil Organisasi Menunggu Persetujuan Admin ESPORT SUMBAR
-                </strong>
+                <strong className="text-[#D8A93A] block">Menunggu Persetujuan Admin</strong>
                 <span className="text-[#A8ABB6]">
-                  Profil ini belum tampil di pencarian publik hingga disetujui oleh Admin platform.
+                  Tampil di pencarian publik setelah disetujui Admin.
                 </span>
               </div>
             </div>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
             {/* Left: Physical Collector Card (No Wrapper Box!) */}
             <div className="lg:col-span-4 flex flex-col items-center">
               <EsportCard
@@ -240,8 +238,8 @@ export function ProfileViewLayout({
             </div>
 
             {/* Right: Editorial Identity Stage & Actions */}
-            <div className="lg:col-span-8 flex flex-col gap-5">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="lg:col-span-8 flex flex-col gap-4 sm:gap-5">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
                 <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#FF4D79]">
                   {entityBadge}
                 </span>
@@ -255,14 +253,14 @@ export function ProfileViewLayout({
               </div>
 
               <div>
-                <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] leading-[0.95]">
+                <h1 className="font-heading text-3xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#F7F6F2] leading-[0.95]">
                   {title}
                 </h1>
                 {subtitle && (
-                  <div className="text-sm sm:text-base text-[#A8ABB6] mt-2">{subtitle}</div>
+                  <div className="text-sm sm:text-base text-[#A8ABB6] mt-1.5 sm:mt-2">{subtitle}</div>
                 )}
                 {tagline && (
-                  <p className="text-sm sm:text-base font-medium text-[#E5E7EB] mt-2.5 max-w-2xl">
+                  <p className="text-sm sm:text-base font-medium text-[#E5E7EB] mt-2 max-w-2xl">
                     {tagline}
                   </p>
                 )}
@@ -325,12 +323,12 @@ export function ProfileViewLayout({
                 <div
                   className={`grid grid-cols-2 ${
                     heroMetrics.length >= 4 ? "sm:grid-cols-4" : "sm:grid-cols-3"
-                  } divide-x divide-white/12 border-y border-white/12 py-4`}
+                  } divide-x divide-white/12 border-y border-white/12 py-3 sm:py-4`}
                 >
                   {heroMetrics.map((metric, idx) => (
                     <div
                       key={metric.label}
-                      className={`${idx > 0 ? "pl-4 sm:pl-5" : ""} pr-4 min-w-0`}
+                      className={`${idx > 0 ? "pl-3.5 sm:pl-5" : ""} pr-3.5 sm:pr-4 min-w-0`}
                     >
                       <span className="font-mono text-[11px] uppercase tracking-wider text-[#8B8F9C] block truncate">
                         {metric.label}
@@ -352,8 +350,8 @@ export function ProfileViewLayout({
               )}
 
               {/* Action Strip */}
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/12">
-                <div className="flex flex-wrap items-center gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 pt-3.5 sm:pt-4 border-t border-white/12">
+                <div className="flex flex-wrap items-center gap-2">
                   {extraActions}
                   <ConnectEntityButton
                     targetProfile={profile}
@@ -373,13 +371,13 @@ export function ProfileViewLayout({
       </section>
 
       {/* Band 2: Full-Bleed Warm Editorial Stone Open Content */}
-      <section className="w-full bg-[#F3F0E8] text-[#111216] py-12 sm:py-16">
+      <section className="w-full bg-[#F3F0E8] text-[#111216] py-6 sm:py-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {tabs && tabs.length > 0 && onTabChange && (
             <div
               role="tablist"
               aria-label="Bagian profil"
-              className="flex items-center gap-6 border-b border-[#111216]/14 mb-8 overflow-x-auto scrollbar-none"
+              className="flex items-center gap-5 sm:gap-6 border-b border-[#111216]/14 mb-5 overflow-x-auto scrollbar-none"
             >
               {tabs.map((tab) => {
                 const isActive = activeTab === tab.id;
@@ -390,7 +388,7 @@ export function ProfileViewLayout({
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => onTabChange(tab.id)}
-                    className={`relative pb-3.5 font-heading text-base sm:text-lg font-black uppercase tracking-wider whitespace-nowrap min-h-[44px] flex items-center transition-colors cursor-pointer ${
+                    className={`relative pb-3 font-heading text-base sm:text-lg font-black uppercase tracking-wider whitespace-nowrap min-h-[44px] flex items-center transition-colors cursor-pointer ${
                       isActive
                         ? "text-[#111216]"
                         : "text-[#4E5260] hover:text-[#111216]"
@@ -416,7 +414,7 @@ export function ProfileViewLayout({
           <RevealBlock>{children}</RevealBlock>
 
           {/* Basic Footer Ad Slot (Isolated so ad errors never affect profile content) */}
-          <div className="mt-12 pt-8 border-t border-[#111216]/12">
+          <div className="mt-8 pt-6 border-t border-[#111216]/12">
             <SectionErrorBoundary sectionName="Ruang Iklan" tone="light" silent>
               <AdBannerSlot
                 tier="basic"
@@ -559,10 +557,10 @@ function RelationGroupBlock({
   subtitleFn?: (item: ActiveRelationItem) => string;
 }) {
   return (
-    <div className="pb-8 border-b border-[#111216]/14 last:border-b-0">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b-2 border-[#111216] mb-1">
-        <h3 className="font-heading text-xl sm:text-2xl font-black uppercase text-[#111216] flex items-center gap-2">
-          <Icon className="w-5 h-5 text-[#B80D3B]" />
+    <div className="pb-6 border-b border-[#111216]/14 last:border-b-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b-2 border-[#111216] mb-1">
+        <h3 className="font-heading text-lg sm:text-2xl font-black uppercase text-[#111216] flex items-center gap-2">
+          <Icon className="w-4 h-4 sm:w-5 sm:h-5 text-[#B80D3B]" />
           <span>{title}</span>
         </h3>
         {isOwner && manageHref && manageLabel && (
@@ -586,7 +584,7 @@ function RelationGroupBlock({
           ))}
         </div>
       ) : (
-        <p className="py-4 text-sm text-[#4E5260]">{emptyText}</p>
+        <p className="py-3 text-sm text-[#4E5260]">{emptyText}</p>
       )}
     </div>
   );
@@ -619,17 +617,12 @@ export function EditorialEcosystemSection({
     );
 
     return (
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         <RelationGroupBlock
           title={`Klub & Tim (${teams.length}/3)`}
           icon={Users}
           items={teams}
-          emptyText={
-            <>
-              Saat ini berstatus <strong className="text-[#111216]">Free Agent</strong> (belum
-              terdaftar di roster tim).
-            </>
-          }
+          emptyText="Belum terhubung ke tim."
           manageHref={manageHref}
           manageLabel="+ Kelola Koneksi Tim"
           isOwner={isOwner}
@@ -639,14 +632,14 @@ export function EditorialEcosystemSection({
           title={`Komunitas Naungan (${communities.length}/5)`}
           icon={Flame}
           items={communities}
-          emptyText="Belum terhubung dengan komunitas esport regional."
+          emptyText="Belum terhubung ke komunitas."
           subtitleFn={() => "Komunitas Daerah"}
         />
         <RelationGroupBlock
           title={`Sekolah / Kampus (${institutions.length}/1)`}
           icon={GraduationCap}
           items={institutions}
-          emptyText="Belum ada afiliasi sekolah atau perguruan tinggi."
+          emptyText="Belum ada afiliasi pendidikan."
           subtitleFn={(inst) =>
             inst.otherProfile.entityType === "school" ? "Ekskul Sekolah" : "UKM Kampus"
           }
@@ -665,12 +658,12 @@ export function EditorialEcosystemSection({
     const basecamp = filterRelations("venue", "basecamp");
 
     return (
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         <RelationGroupBlock
           title={`Roster Atlet Aktif (${rosters.length}/7)`}
           icon={Gamepad2}
           items={rosters}
-          emptyText="Belum ada atlet terdaftar di roster tim ini."
+          emptyText="Belum ada roster aktif."
           manageHref={manageHref}
           manageLabel="+ Undang / Kelola Roster"
           isOwner={isOwner}
@@ -680,27 +673,27 @@ export function EditorialEcosystemSection({
           title={`Pelatih & Analis (${coaches.length}/5)`}
           icon={Award}
           items={coaches}
-          emptyText="Belum ada pelatih terhubung dengan tim ini."
+          emptyText="Belum ada pelatih terhubung."
           subtitleFn={() => "Pelatih Tim"}
         />
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pt-2">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-1">
           <RelationGroupBlock
             title="Komunitas Naungan"
             icon={Flame}
             items={community}
-            emptyText="Tim Independen"
+            emptyText="Tim independen."
           />
           <RelationGroupBlock
             title="Institusi Diwakili"
             icon={GraduationCap}
             items={institution}
-            emptyText="Klub Non-Akademik"
+            emptyText="Klub non-akademik."
           />
           <RelationGroupBlock
             title="Basecamp Latihan"
             icon={Building2}
             items={basecamp}
-            emptyText="Latihan Daring (Online)"
+            emptyText="Latihan daring."
           />
         </div>
       </div>
@@ -717,12 +710,12 @@ export function EditorialEcosystemSection({
     );
 
     return (
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         <RelationGroupBlock
           title={`Tim yang Dilatih (${teams.length}/5)`}
           icon={Users}
           items={teams}
-          emptyText="Belum terhubung dengan tim binaan aktif."
+          emptyText="Belum ada tim binaan."
           manageHref={manageHref}
           manageLabel="+ Hubungkan Tim"
           isOwner={isOwner}
@@ -732,7 +725,7 @@ export function EditorialEcosystemSection({
           title={`Pembinaan Sekolah / Kampus / Komunitas (${institutions.length}/3)`}
           icon={GraduationCap}
           items={institutions}
-          emptyText="Belum ada afiliasi pembinaan lembaga pendidikan atau komunitas."
+          emptyText="Belum ada afiliasi pembinaan."
           subtitleFn={() => "Pembina Resmi"}
         />
       </div>
@@ -748,30 +741,30 @@ export function EditorialEcosystemSection({
     const members = filterRelations("player", "anggota");
 
     return (
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         <RelationGroupBlock
           title={`Tim di Bawah Naungan (${teams.length})`}
           icon={Users}
           items={teams}
-          emptyText="Belum ada tim terdaftar di bawah naungan komunitas ini."
+          emptyText="Belum ada tim naungan."
           manageHref={manageHref}
           manageLabel="+ Kelola Naungan"
           isOwner={isOwner}
           subtitleFn={() => "Klub Naungan"}
         />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <RelationGroupBlock
             title={`Markas Venue (${markas.length}/3)`}
             icon={Building2}
             items={markas}
-            emptyText="Belum menentukan venue markas."
+            emptyText="Belum ada venue markas."
             subtitleFn={() => "Markas Komunitas"}
           />
           <RelationGroupBlock
             title={`Kemitraan Pendidikan (${partners.length}/5)`}
             icon={GraduationCap}
             items={partners}
-            emptyText="Belum ada kemitraan sekolah atau kampus aktif."
+            emptyText="Belum ada mitra pendidikan."
             subtitleFn={() => "Mitra Pendidikan"}
           />
         </div>
@@ -779,7 +772,7 @@ export function EditorialEcosystemSection({
           title={`Anggota Atlet Terhubung (${members.length})`}
           icon={Gamepad2}
           items={members.slice(0, 12)}
-          emptyText="Belum ada atlet yang bergabung ke komunitas ini."
+          emptyText="Belum ada anggota atlet."
           subtitleFn={() => "Anggota Komunitas"}
         />
       </div>
@@ -794,30 +787,30 @@ export function EditorialEcosystemSection({
     );
 
     return (
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         <RelationGroupBlock
           title={`Tim Residen / Basecamp (${basecamps.length})`}
           icon={Users}
           items={basecamps}
-          emptyText="Belum ada tim yang menetapkan venue ini sebagai basecamp."
+          emptyText="Belum ada tim basecamp."
           manageHref={manageHref}
           manageLabel="+ Kelola Kemitraan Venue"
           isOwner={isOwner}
           subtitleFn={() => "Tim Basecamp"}
         />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <RelationGroupBlock
             title={`Markas Komunitas (${communities.length})`}
             icon={Flame}
             items={communities}
-            emptyText="Belum ada komunitas yang bermarkas di venue ini."
+            emptyText="Belum ada komunitas residen."
             subtitleFn={() => "Komunitas Residen"}
           />
           <RelationGroupBlock
             title={`Mitra Latihan Sekolah & Kampus (${schools.length})`}
             icon={GraduationCap}
             items={schools}
-            emptyText="Belum ada jadwal latihan institusi pendidikan terdaftar."
+            emptyText="Belum ada jadwal latihan."
             subtitleFn={() => "Latihan Ekskul / UKM"}
           />
         </div>
@@ -827,12 +820,12 @@ export function EditorialEcosystemSection({
 
   if (profile.entityType === "organizer") {
     return (
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         <RelationGroupBlock
           title={`Jaringan Mitra Ekosistem (${allActive.length})`}
           icon={Users}
           items={allActive}
-          emptyText="Belum ada mitra venue, komunitas, atau lembaga yang tertaut dengan Event Organizer ini."
+          emptyText="Belum ada mitra terhubung."
           manageHref={manageHref}
           manageLabel="+ Kelola Mitra EO"
           isOwner={isOwner}
@@ -849,15 +842,17 @@ export function EditorialEcosystemSection({
   const studentMembers = filterRelations("player");
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       {isSchool && (
-        <div className="border-l-[3px] border-[#8A6208] pl-4 py-1 flex items-start gap-3">
+        <div className="border-l-[3px] border-[#8A6208] pl-3.5 py-1 flex items-start gap-2.5">
           <Lock className="w-4 h-4 text-[#8A6208] shrink-0 mt-0.5" aria-hidden="true" />
-          <p className="text-sm text-[#4E5260] leading-relaxed">
-            Perlindungan Data Pribadi (UU PDP No. 27/2022): Identitas pribadi siswa di bawah 18
-            tahun dilindungi dan hanya ditampilkan dalam bentuk agregat atau persetujuan wali.
-            Pelajar terdaftar:{" "}
-            <strong className="text-[#111216] font-mono">{studentMembers.length} Siswa</strong>.
+          <p className="text-xs sm:text-sm text-[#4E5260] leading-relaxed">
+            <strong className="text-[#111216]">Perlindungan Data Pelajar (UU PDP):</strong> Identitas
+            siswa &lt;18 tahun dilindungi dan hanya tampil agregat (
+            <strong className="text-[#111216] font-mono">
+              {studentMembers.length} Siswa Terdata
+            </strong>
+            ).
           </p>
         </div>
       )}
@@ -866,7 +861,7 @@ export function EditorialEcosystemSection({
         title={`Tim Perwakilan (${teams.length})`}
         icon={Gamepad2}
         items={teams}
-        emptyText="Belum ada tim kompetisi perwakilan terdaftar."
+        emptyText="Belum ada tim perwakilan."
         manageHref={manageHref}
         manageLabel="+ Kelola Afiliasi"
         isOwner={isOwner}
@@ -878,24 +873,24 @@ export function EditorialEcosystemSection({
           title={`Anggota Mahasiswa UKM (${studentMembers.length})`}
           icon={Users}
           items={studentMembers.slice(0, 12)}
-          emptyText="Belum ada mahasiswa terhubung ke UKM kampus ini."
+          emptyText="Belum ada anggota mahasiswa."
           subtitleFn={() => "Mahasiswa Anggota"}
         />
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <RelationGroupBlock
           title={`Pelatih & Pembina (${coaches.length})`}
           icon={Award}
           items={coaches}
-          emptyText="Belum ada pelatih atau pembina tertaut."
+          emptyText="Belum ada pembina tertaut."
           subtitleFn={() => "Pembina Resmi"}
         />
         <RelationGroupBlock
           title={`Venue Latihan Mitra (${venues.length})`}
           icon={Building2}
           items={venues}
-          emptyText="Latihan dilaksanakan di fasilitas internal institusi."
+          emptyText="Latihan di fasilitas internal."
           subtitleFn={() => "Tempat Latihan Rekanan"}
         />
       </div>
@@ -905,14 +900,14 @@ export function EditorialEcosystemSection({
 
 export function EditorialAchievementsList({
   achievements,
-  emptyLabel = "Belum ada prestasi tervalidasi yang tercatat.",
+  emptyLabel = "Belum ada prestasi tercatat.",
 }: {
   achievements: NonNullable<UnifiedProfileDetail["achievements"]>;
   emptyLabel?: string;
 }) {
   if (!achievements || achievements.length === 0) {
     return (
-      <div className="py-10 border-y border-[#111216]/14 text-sm text-[#4E5260]">
+      <div className="py-6 border-y border-[#111216]/14 text-sm text-[#4E5260]">
         {emptyLabel}
       </div>
     );

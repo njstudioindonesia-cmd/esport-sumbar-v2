@@ -268,23 +268,21 @@ export function DesktopExplore() {
       {/* ================================================================ */}
       {/* BAND 1: FULL-BLEED ARENA OBSIDIAN (#0B0C10) EDITORIAL MASTHEAD   */}
       {/* ================================================================ */}
-      <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10">
+      <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-5 pb-5 sm:pt-10 sm:pb-8">
         <EditorialBackdrop variant="topo" opacityClass="opacity-[0.20]" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-end">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-end">
             <div className="lg:col-span-8">
-              <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+              <h1 className="font-heading text-3xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 JELAJAH EKOSISTEM{" "}
                 <span className="text-[#D8A93A]">SUMATERA BARAT</span>
               </h1>
-              <p className="text-sm sm:text-base text-[#C4C8D4] max-w-2xl leading-relaxed mt-3 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                Direktori resmi 8 entitas esport lintas 19 kota dan kabupaten Sumatera Barat.
-                Telusuri kartu kolektor Marawa Monolith, status verifikasi Emas, serta afiliasi
-                roster aktif.
+              <p className="text-sm sm:text-base text-[#C4C8D4] max-w-2xl leading-relaxed mt-2 sm:mt-3 drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                Direktori resmi 8 entitas esport lintas 19 wilayah Sumatera Barat.
               </p>
             </div>
 
-            <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col xl:flex-row lg:items-end xl:items-center justify-between gap-5 pt-5 lg:pt-0 border-t lg:border-t-0 lg:border-l border-white/12 lg:pl-8">
+            <div className="lg:col-span-4 flex flex-col sm:flex-row lg:flex-col xl:flex-row lg:items-end xl:items-center justify-between gap-4 sm:gap-5 pt-4 lg:pt-0 border-t lg:border-t-0 lg:border-l border-white/12 lg:pl-8">
               <div className="flex items-center divide-x divide-white/12">
                 <div className="pr-5">
                   <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
@@ -357,8 +355,8 @@ export function DesktopExplore() {
           </div>
 
           {/* Inline Hairline Search + Filter Strip */}
-          <div className="py-5 flex flex-col gap-4">
-            <div className="flex flex-col lg:flex-row lg:items-center gap-4">
+          <div className="py-3.5 sm:py-5 flex flex-col gap-3 sm:gap-4">
+            <div className="flex flex-col lg:flex-row lg:items-center gap-3 sm:gap-4">
               {/* Hairline Inline Search Input */}
               <div className="flex-1 flex items-center gap-2.5 border-b-2 border-[#111216]/25 focus-within:border-[#D91147] pb-1.5 transition-colors">
                 <Search className="w-4 h-4 text-[#B80D3B] shrink-0" aria-hidden="true" />
@@ -403,7 +401,7 @@ export function DesktopExplore() {
                 <button
                   type="button"
                   onClick={() => setMobileFilterOpen(true)}
-                  className="btn-v5-outline-light text-xs py-2 px-3.5 min-h-[42px]"
+                  className="btn-v5-outline-light text-xs py-2 px-3.5 min-h-[44px]"
                 >
                   <Filter className="w-3.5 h-3.5 text-[#B80D3B]" aria-hidden="true" />
                   <span>Filter &amp; Urutkan</span>
@@ -559,17 +557,17 @@ export function DesktopExplore() {
       {/* ================================================================ */}
       {/* BAND 3: ARENA OBSIDIAN (#0B0C10) GALLERY OR BORDERLESS TABLE     */}
       {/* ================================================================ */}
-      <section className="w-full bg-[#0B0C10] text-[#F7F6F2] py-10 sm:py-14 pb-24 lg:pb-16 flex-1">
+      <section className="w-full bg-[#0B0C10] text-[#F7F6F2] py-6 sm:py-12 pb-10 lg:pb-16 flex-1">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {/* Open Result Header Hairline */}
-          <div className="flex flex-wrap items-baseline justify-between gap-3 pb-4 mb-8 border-b border-white/12">
+          {/* Open Result Header Hairline (Desktop only; mobile bar already shows count) */}
+          <div className="hidden lg:flex flex-wrap items-baseline justify-between gap-3 pb-4 mb-8 border-b border-white/12">
             <div className="flex items-baseline gap-3">
               <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase tracking-tight text-[#F7F6F2]">
                 {activeEntityLabel}
               </h2>
               <span className="font-mono text-xs text-[#A8ABB6]">
                 {isLoading
-                  ? "Memuat data profil..."
+                  ? "Memuat profil..."
                   : `${filteredCards.length} profil terdata`}
               </span>
             </div>
@@ -580,7 +578,7 @@ export function DesktopExplore() {
             <div className="flex flex-col gap-6" aria-live="polite">
               <div className="flex items-center gap-2.5 text-xs font-mono text-[#A8ABB6]">
                 <Loader2 className="w-4 h-4 animate-spin text-[#D8A93A]" aria-hidden="true" />
-                <span>Mengambil kartu Marawa Monolith dari direktori resmi...</span>
+                <span>Memuat profil...</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8 justify-items-center">
                 {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
@@ -589,7 +587,7 @@ export function DesktopExplore() {
                     className="w-[248px] aspect-[5/7] border border-white/10 bg-[#13151C] flex items-center justify-center"
                   >
                     <span className="font-mono text-[10px] uppercase tracking-widest text-[#8B8F9C]">
-                      Memuat...
+                      Memuat profil...
                     </span>
                   </div>
                 ))}
@@ -621,17 +619,17 @@ export function DesktopExplore() {
             </div>
           ) : filteredCards.length === 0 ? (
             /* 3. ACTIONABLE EMPTY STATE */
-            <div className="py-14 border-y border-white/12 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="py-10 sm:py-14 border-y border-white/12 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
               <div>
-                <h3 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#F7F6F2]">
+                <h3 className="font-heading text-xl sm:text-2xl font-black uppercase text-[#F7F6F2]">
                   {hasActiveFilters
-                    ? "Tidak Ada Profil yang Sesuai Filter"
-                    : "Belum Ada Profil di Direktori"}
+                    ? "Tidak ada profil yang sesuai filter."
+                    : "Belum ada profil terdaftar."}
                 </h3>
-                <p className="text-sm text-[#A8ABB6] mt-2 max-w-xl leading-relaxed">
+                <p className="text-sm text-[#A8ABB6] mt-1.5">
                   {hasActiveFilters
-                    ? "Coba ubah kata kunci pencarian atau atur ulang filter wilayah, divisi game, dan status verifikasi."
-                    : "Jadilah yang pertama menerbitkan kartu identitas Marawa Monolith resmi di ESPORT SUMBAR."}
+                    ? "Ubah kata kunci atau reset filter untuk melihat profil lain."
+                    : "Daftarkan profil untuk tampil di direktori resmi ESPORT SUMBAR."}
                 </p>
               </div>
               {hasActiveFilters && (
@@ -642,7 +640,7 @@ export function DesktopExplore() {
                     className="btn-v5-primary text-xs"
                   >
                     <RotateCcw className="w-4 h-4" aria-hidden="true" />
-                    <span>Reset Semua Filter</span>
+                    <span>Reset Filter</span>
                   </button>
                 </div>
               )}

@@ -456,10 +456,10 @@ export function NotificationPanel() {
             : "Pemberitahuan Akun"
         }
         aria-expanded={isOpen}
-        className={`relative w-10 h-10 sm:w-11 sm:h-11 rounded-lg border flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D8A93A] ${
+        className={`relative w-11 h-11 lg:w-10 lg:h-10 rounded-xl lg:rounded-lg border flex items-center justify-center transition-all active:scale-95 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#D8A93A] ${
           unreadCount > 0
             ? "bg-[#181B24] border-[#D91147]/55 text-[#F7F6F2] hover:border-[#D91147]"
-            : "bg-[#14161D] hover:bg-[#1C1F29] border-white/14 text-[#A8ABB6] hover:text-white"
+            : "bg-white/[0.04] hover:bg-white/[0.08] border-white/[0.1] text-[#A8ABB6] hover:text-white"
         }`}
       >
         <Bell className="w-4 h-4" aria-hidden="true" />
@@ -474,7 +474,7 @@ export function NotificationPanel() {
         <div
           role="dialog"
           aria-label="Daftar Notifikasi"
-          className="fixed sm:absolute right-3 sm:right-0 left-3 sm:left-auto top-[64px] sm:top-auto sm:mt-2 w-auto sm:w-[420px] rounded-xl bg-[#0B0C10] border border-white/14 shadow-2xl z-50 overflow-hidden flex flex-col max-h-[80vh] sm:max-h-[540px]"
+          className="fixed sm:absolute right-3 sm:right-0 left-3 sm:left-auto top-[56px] mt-[env(safe-area-inset-top)] sm:top-auto sm:mt-2 w-auto sm:w-[420px] rounded-xl bg-[#0B0C10] border border-white/14 shadow-2xl z-50 overflow-hidden flex flex-col max-h-[80vh] sm:max-h-[540px]"
         >
           {/* Header */}
           <div className="px-4 py-3.5 border-b border-white/12 bg-[#14161D] flex items-center justify-between gap-2">

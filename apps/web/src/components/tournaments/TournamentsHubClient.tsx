@@ -66,12 +66,14 @@ export function TournamentsHubClient({
   const [gameFilter, setGameFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [tierFilter, setTierFilter] = useState("all");
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
-  const hasActiveFilters =
-    search.trim() !== "" ||
-    gameFilter !== "all" ||
-    statusFilter !== "all" ||
-    tierFilter !== "all";
+  const activeSelectCount =
+    (gameFilter !== "all" ? 1 : 0) +
+    (statusFilter !== "all" ? 1 : 0) +
+    (tierFilter !== "all" ? 1 : 0);
+
+  const hasActiveFilters = search.trim() !== "" || activeSelectCount > 0;
 
   const handleResetFilters = () => {
     setSearch("");
@@ -110,23 +112,21 @@ export function TournamentsHubClient({
       {/* ================================================================ */}
       {/* BAND 1: FULL-BLEED ARENA OBSIDIAN (#0B0C10) EDITORIAL MASTHEAD   */}
       {/* ================================================================ */}
-      <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10 sm:pb-12">
+      <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-6 sm:py-10">
         <EditorialBackdrop variant="arena" opacityClass="opacity-[0.21]" />
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-5">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
             <div className="max-w-2xl">
-              <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+              <h1 className="font-heading text-3xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 TURNAMEN ESPORT &amp;{" "}
                 <span className="text-[#D8A93A]">ARENA RATING</span>
               </h1>
-              <p className="text-sm sm:text-base text-[#C4C8D4] mt-3 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                Ikuti turnamen Solo maupun Tim dari Event Organizer terdaftar se-Sumatera Barat.
-                Setiap pertandingan pada turnamen ber-rating otomatis menghitung Player, Tim, dan
-                Coach OVR Anda.
+              <p className="text-sm sm:text-base text-[#C4C8D4] mt-2 sm:mt-3 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                Kompetisi resmi Event Organizer Sumatera Barat terhubung rating ESBR V2.
               </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
               <Link
                 href={
                   hasOrganizerProfile
@@ -137,7 +137,7 @@ export function TournamentsHubClient({
               >
                 <PlusCircle className="w-4 h-4" aria-hidden="true" />
                 <span>
-                  {hasOrganizerProfile ? "Buat Turnamen Baru" : "Daftar Jadi EO & Buat Event"}
+                  {hasOrganizerProfile ? "Buat Turnamen" : "Daftar EO & Buat Event"}
                 </span>
               </Link>
               {hasOrganizerProfile && (
@@ -156,29 +156,29 @@ export function TournamentsHubClient({
           </div>
 
           {/* Open Divided Real Telemetry Strip */}
-          <div className="grid grid-cols-3 border-t border-white/12 pt-6 max-w-2xl">
+          <div className="grid grid-cols-3 border-t border-white/12 pt-4 sm:pt-5 max-w-2xl">
             <div className="pr-4">
-              <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+              <span className="font-heading text-2xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 {tournaments.length}
               </span>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4C8D4] mt-1.5 block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                Turnamen Terdata
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4C8D4] mt-1 block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                Turnamen
               </span>
             </div>
             <div className="px-4 border-l border-white/12">
-              <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#D8A93A] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+              <span className="font-heading text-2xl sm:text-4xl font-black tabular-nums leading-none text-[#D8A93A] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 {openCount}
               </span>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4C8D4] mt-1.5 block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                Pendaftaran Dibuka
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4C8D4] mt-1 block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                Dibuka
               </span>
             </div>
             <div className="pl-4 border-l border-white/12">
-              <span className="font-heading text-3xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+              <span className="font-heading text-2xl sm:text-4xl font-black tabular-nums leading-none text-[#F7F6F2] block drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
                 {ratedCount}
               </span>
-              <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4C8D4] mt-1.5 block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-                Ber-Rating ESBR
+              <span className="font-mono text-[10px] uppercase tracking-wider text-[#C4C8D4] mt-1 block drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+                Rated ESBR
               </span>
             </div>
           </div>
@@ -188,37 +188,64 @@ export function TournamentsHubClient({
       {/* ================================================================ */}
       {/* BAND 2: WARM EDITORIAL STONE (#F3F0E8) FILTERS & SCHEDULE ROWS   */}
       {/* ================================================================ */}
-      <section className="w-full bg-[#F3F0E8] text-[#111216] py-10 sm:py-14 pb-24 lg:pb-16 flex-1">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-8">
-          {/* Inline Hairline Filter Strip (Zero Nested Box) */}
-          <div className="flex flex-col lg:flex-row lg:items-center gap-4 pb-6 border-b border-[#111216]/14">
-            <div className="flex-1 flex items-center gap-2.5 border-b-2 border-[#111216]/25 focus-within:border-[#D91147] pb-1.5 transition-colors">
-              <Search className="w-4 h-4 text-[#B80D3B] shrink-0" aria-hidden="true" />
-              <label htmlFor="tournament-search" className="sr-only">
-                Cari turnamen, game, wilayah, atau Event Organizer
-              </label>
-              <input
-                id="tournament-search"
-                name="tournament_search"
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Cari judul turnamen, game, wilayah, atau Event Organizer..."
-                className="w-full bg-transparent py-1 text-sm text-[#111216] placeholder:text-[#4E5260] focus:outline-none"
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                  aria-label="Hapus pencarian turnamen"
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[#4E5260] hover:text-[#111216] cursor-pointer"
-                >
-                  <X className="w-4 h-4" aria-hidden="true" />
-                </button>
-              )}
+      <section className="w-full bg-[#F3F0E8] text-[#111216] py-6 sm:py-12 pb-10 lg:pb-16 flex-1">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col gap-6">
+          {/* Native-App Compact Filter Strip (1 row on mobile with collapsible selects; inline on md+) */}
+          <div className="flex flex-col lg:flex-row lg:items-center gap-3 pb-4 sm:pb-5 border-b border-[#111216]/14">
+            <div className="flex items-center gap-2.5 flex-1 min-w-0">
+              <div className="flex-1 min-w-0 flex items-center gap-2 border-b-2 border-[#111216]/25 focus-within:border-[#D91147] pb-1.5 transition-colors">
+                <Search className="w-4 h-4 text-[#B80D3B] shrink-0" aria-hidden="true" />
+                <label htmlFor="tournament-search" className="sr-only">
+                  Cari turnamen, game, wilayah, atau Event Organizer
+                </label>
+                <input
+                  id="tournament-search"
+                  name="tournament_search"
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Cari turnamen, game, wilayah, atau EO..."
+                  className="w-full min-w-0 bg-transparent py-1 text-sm text-[#111216] placeholder:text-[#4E5260] focus:outline-none"
+                />
+                {search && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    aria-label="Hapus pencarian turnamen"
+                    className="w-9 h-9 rounded-lg flex items-center justify-center text-[#4E5260] hover:text-[#111216] cursor-pointer shrink-0"
+                  >
+                    <X className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen((open) => !open)}
+                aria-expanded={mobileFilterOpen}
+                aria-controls="tournament-filter-controls"
+                className={`md:hidden min-h-[44px] px-3 rounded-lg border text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer ${
+                  mobileFilterOpen || activeSelectCount > 0
+                    ? "bg-[#111216] text-[#F7F6F2] border-[#111216]"
+                    : "bg-[#FAF9F5] text-[#111216] border-[#111216]/25"
+                }`}
+              >
+                <SlidersHorizontal className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Filter</span>
+                {activeSelectCount > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded bg-[#D91147] text-white font-mono text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                    {activeSelectCount}
+                  </span>
+                )}
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 lg:flex items-center gap-2.5 shrink-0">
+            <div
+              id="tournament-filter-controls"
+              className={`${
+                mobileFilterOpen ? "grid" : "hidden"
+              } grid-cols-2 gap-2 md:grid md:grid-cols-3 lg:flex lg:items-center md:gap-2.5 shrink-0`}
+            >
               <div>
                 <label htmlFor="tournament-game-filter" className="sr-only">
                   Filter Game
@@ -228,9 +255,9 @@ export function TournamentsHubClient({
                   value={gameFilter}
                   onChange={(e) => setGameFilter(e.target.value)}
                   aria-label="Filter Game"
-                  className="w-full lg:w-auto min-h-[42px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] focus:border-[#D91147]"
+                  className="w-full lg:w-auto min-h-[44px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] focus:border-[#D91147]"
                 >
-                  <option value="all">Semua Cabang Game</option>
+                  <option value="all">Semua Game</option>
                   {activeGames.map((g) => (
                     <option key={g.id} value={g.id}>
                       {g.name}
@@ -248,9 +275,9 @@ export function TournamentsHubClient({
                   value={tierFilter}
                   onChange={(e) => setTierFilter(e.target.value)}
                   aria-label="Filter Tier Rating"
-                  className="w-full lg:w-auto min-h-[42px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] focus:border-[#D91147]"
+                  className="w-full lg:w-auto min-h-[44px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] focus:border-[#D91147]"
                 >
-                  <option value="all">Semua Klasifikasi Tier</option>
+                  <option value="all">Semua Tier</option>
                   {Object.values(TOURNAMENT_TIER_CONFIG).map((spec) => (
                     <option key={spec.id} value={spec.id}>
                       {spec.shortLabel} ({spec.tierWeight}x)
@@ -259,7 +286,7 @@ export function TournamentsHubClient({
                 </select>
               </div>
 
-              <div>
+              <div className={hasActiveFilters ? "col-span-1" : "col-span-2 md:col-span-1"}>
                 <label htmlFor="tournament-status-filter" className="sr-only">
                   Filter Status Turnamen
                 </label>
@@ -268,7 +295,7 @@ export function TournamentsHubClient({
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
                   aria-label="Filter Status Turnamen"
-                  className="w-full lg:w-auto min-h-[42px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] focus:border-[#D91147]"
+                  className="w-full lg:w-auto min-h-[44px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 text-xs font-semibold text-[#111216] focus:border-[#D91147]"
                 >
                   <option value="all">Semua Status</option>
                   <option value="registration_open">Pendaftaran Dibuka</option>
@@ -281,7 +308,7 @@ export function TournamentsHubClient({
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="min-h-[42px] px-2.5 text-xs font-bold text-[#B80D3B] hover:text-[#111216] inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] px-3 rounded-lg border border-[#111216]/20 md:border-0 text-xs font-bold text-[#B80D3B] hover:text-[#111216] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Reset</span>
@@ -291,30 +318,52 @@ export function TournamentsHubClient({
           </div>
 
           {/* Schedule Count Header */}
-          <div className="flex flex-wrap items-baseline justify-between gap-2 -mt-2">
-            <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase tracking-tight text-[#111216]">
-              JADWAL &amp; SIRKUIT RESMI
+          <div className="flex flex-wrap items-baseline justify-between gap-2 -mt-1">
+            <h2 className="font-heading text-xl sm:text-3xl font-black uppercase tracking-tight text-[#111216]">
+              JADWAL SIRKUIT
             </h2>
-            <span className="font-mono text-xs text-[#4E5260]">
-              Menampilkan {filtered.length} dari {tournaments.length} turnamen
+            <span className="font-mono text-xs text-[#4E5260] tabular-nums">
+              {filtered.length} turnamen
             </span>
           </div>
 
           {/* FULL-WIDTH BORDERLESS HAIRLINE TOURNAMENT SCHEDULE ROWS */}
           {filtered.length === 0 ? (
-            <div className="py-14 border-y-2 border-[#111216]">
-              <div className="max-w-2xl">
-                <h3 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#111216]">
+            <div className="py-10 sm:py-12 border-y-2 border-[#111216] flex flex-col sm:flex-row sm:items-center justify-between gap-5">
+              <div>
+                <h3 className="font-heading text-xl sm:text-2xl font-black uppercase text-[#111216]">
                   {hasActiveFilters
-                    ? "Tidak Ada Turnamen yang Cocok"
-                    : "Belum Ada Turnamen Terbuka"}
+                    ? "Tidak ada turnamen yang sesuai filter."
+                    : "Belum ada turnamen tersedia."}
                 </h3>
-                <p className="text-sm text-[#4E5260] mt-2 leading-relaxed">
+                <p className="text-sm text-[#4E5260] mt-1.5">
                   {hasActiveFilters
-                    ? "Ubah pilihan game, tier, status, atau gunakan tombol Reset pada bilah filter di atas untuk menampilkan seluruh jadwal turnamen."
-                    : "Jadilah Event Organizer pertama yang membuka turnamen resmi di ESPORT SUMBAR melalui tombol utama di bagian atas halaman."}
+                    ? "Ubah pilihan filter atau tampilkan semua jadwal."
+                    : "Turnamen resmi Event Organizer Sumatera Barat akan tampil di sini."}
                 </p>
               </div>
+              {hasActiveFilters ? (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="btn-v5-primary text-xs shrink-0 w-fit"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Reset Filter</span>
+                </button>
+              ) : (
+                <Link
+                  href={
+                    hasOrganizerProfile
+                      ? "/me/organizer/tournaments/new"
+                      : "/onboarding?mode=org&type=organizer"
+                  }
+                  className="btn-v5-primary text-xs shrink-0 w-fit"
+                >
+                  <PlusCircle className="w-4 h-4" aria-hidden="true" />
+                  <span>{hasOrganizerProfile ? "Buat Turnamen" : "Daftar EO"}</span>
+                </Link>
+              )}
             </div>
           ) : (
             <RevealBlock>
@@ -332,12 +381,12 @@ export function TournamentsHubClient({
                   return (
                     <article
                       key={t.id}
-                      className="group py-6 px-2 -mx-2 hover:bg-[#111216]/[0.03] transition-colors grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start lg:items-center"
+                      className="group py-4 sm:py-5 px-2 -mx-2 hover:bg-[#111216]/[0.03] transition-colors grid grid-cols-1 lg:grid-cols-12 gap-3 lg:gap-6 items-start lg:items-center"
                     >
                       {/* Col 1-2: Editorial Index + Date (WIB) + Status */}
                       <div className="lg:col-span-2 flex flex-row lg:flex-col items-baseline lg:items-start justify-between lg:justify-start gap-2">
-                        <div className="flex items-baseline gap-2.5">
-                          <span className="font-mono text-sm font-bold text-[#B80D3B] tabular-nums">
+                        <div className="flex items-baseline gap-2">
+                          <span className="font-mono text-xs sm:text-sm font-bold text-[#B80D3B] tabular-nums">
                             {indexLabel}
                           </span>
                           <span className="inline-flex items-center gap-1 font-mono text-xs font-bold text-[#111216] whitespace-nowrap">
@@ -358,50 +407,50 @@ export function TournamentsHubClient({
                       </div>
 
                       {/* Col 3-7: Game, Tier, Title, Region, EO, Format */}
-                      <div className="lg:col-span-5 min-w-0 flex flex-col gap-1.5">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] uppercase">
+                      <div className="lg:col-span-5 min-w-0 flex flex-col gap-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] uppercase">
                           <span className="font-bold text-[#111216]">{t.gameShort}</span>
                           <span aria-hidden="true" className="text-[#111216]/30">
                             /
                           </span>
                           <span className="font-bold text-[#8A6208]">{tierSpec.shortLabel}</span>
-                          <span aria-hidden="true" className="text-[#111216]/30">
-                            /
-                          </span>
-                          {t.isRated ? (
-                            <span className="inline-flex items-center gap-1 font-bold text-[#0E5E3B]">
-                              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                              Rated {tierSpec.tierWeight}x
-                            </span>
-                          ) : (
-                            <span className="font-semibold text-[#4E5260]">Open Event</span>
+                          {t.isRated && (
+                            <>
+                              <span aria-hidden="true" className="text-[#111216]/30">
+                                /
+                              </span>
+                              <span className="inline-flex items-center gap-1 font-bold text-[#0E5E3B]">
+                                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                                Rated {tierSpec.tierWeight}x
+                              </span>
+                            </>
                           )}
                         </div>
 
                         <Link
                           href={`/tournaments/${t.slug}`}
-                          className="font-heading text-2xl sm:text-[26px] font-black uppercase tracking-tight leading-tight text-[#111216] group-hover:text-[#B80D3B] transition-colors"
+                          className="font-heading text-xl sm:text-[26px] font-black uppercase tracking-tight leading-tight text-[#111216] group-hover:text-[#B80D3B] transition-colors line-clamp-2"
                         >
                           {t.title}
                         </Link>
 
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#4E5260]">
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5 text-[#B80D3B]" aria-hidden="true" />
-                            <span>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#4E5260]">
+                          <span className="inline-flex items-center gap-1 min-w-0">
+                            <MapPin className="w-3.5 h-3.5 text-[#B80D3B] shrink-0" aria-hidden="true" />
+                            <span className="truncate">
                               {t.mode === "online" ? "Online" : t.venueName || t.regionName}
                             </span>
                           </span>
-                          <span className="inline-flex items-center gap-1">
+                          <span className="hidden sm:inline-flex items-center gap-1">
                             <SlidersHorizontal
-                              className="w-3.5 h-3.5 text-[#4E5260]"
+                              className="w-3.5 h-3.5 text-[#4E5260] shrink-0"
                               aria-hidden="true"
                             />
                             <span>
                               {FORMAT_LABELS[t.format] || t.format} ({t.seriesFormat.toUpperCase()})
                             </span>
                           </span>
-                          <span>
+                          <span className="truncate">
                             EO:{" "}
                             <strong className="font-bold text-[#111216]">
                               {t.organizer.displayName}
@@ -411,19 +460,19 @@ export function TournamentsHubClient({
                       </div>
 
                       {/* Col 8-10: Prize Pool & Slot Ratio */}
-                      <div className="lg:col-span-3 flex flex-row sm:flex-row lg:flex-col xl:flex-row items-center justify-between lg:items-start xl:items-center gap-4 lg:gap-2 xl:gap-5 w-full">
+                      <div className="lg:col-span-3 flex flex-row lg:flex-col xl:flex-row items-center justify-between lg:items-start xl:items-center gap-4 lg:gap-2 xl:gap-5 w-full">
                         <div>
                           <span className="font-mono text-[10px] uppercase tracking-wider text-[#4E5260] block">
                             Prize Pool
                           </span>
-                          <span className="font-heading text-xl font-black text-[#8A6208] tabular-nums block leading-tight">
+                          <span className="font-heading text-lg sm:text-xl font-black text-[#8A6208] tabular-nums block leading-tight">
                             {t.prizePoolIdr > 0
                               ? `Rp ${t.prizePoolIdr.toLocaleString("id-ID")}`
-                              : "Gratis / Trophy"}
+                              : "Trophy / Open"}
                           </span>
                         </div>
 
-                        <div className="min-w-[128px]">
+                        <div className="min-w-[116px]">
                           <div className="flex items-center justify-between gap-2 text-xs mb-1">
                             <span className="inline-flex items-center gap-1 text-[#4E5260]">
                               <Users className="w-3.5 h-3.5" aria-hidden="true" />

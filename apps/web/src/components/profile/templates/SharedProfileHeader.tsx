@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Share2,
   QrCode,
@@ -41,6 +41,18 @@ export function SharedProfileActions({ profile, isOwner = false }: SharedProfile
     text: string;
   } | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    if (!qrModalOpen && !reportModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setQrModalOpen(false);
+        setReportModalOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [qrModalOpen, reportModalOpen]);
 
   const profileUrl =
     typeof window !== "undefined"
@@ -91,25 +103,27 @@ export function SharedProfileActions({ profile, isOwner = false }: SharedProfile
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex items-center gap-2 shrink-0">
       <button
         type="button"
         onClick={handleShare}
-        className="min-h-[42px] px-3.5 py-2 rounded-lg bg-[#13151C] border border-white/14 hover:border-white/30 text-xs font-semibold text-[#F7F6F2] flex items-center gap-1.5 transition-colors cursor-pointer"
+        className="min-h-[44px] sm:min-h-[42px] px-3 sm:px-3.5 py-2 rounded-lg bg-[#13151C] border border-white/14 hover:border-white/30 text-xs font-semibold text-[#F7F6F2] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
         title="Bagikan Kartu"
       >
-        <Share2 className="w-3.5 h-3.5 text-[#D8A93A]" aria-hidden="true" />
+        <Share2 className="w-3.5 h-3.5 text-[#D8A93A] shrink-0" aria-hidden="true" />
         <span>Bagikan</span>
       </button>
 
       <button
         type="button"
         onClick={() => setQrModalOpen(true)}
-        className="min-h-[42px] px-3.5 py-2 rounded-lg bg-[#13151C] border border-white/14 hover:border-white/30 text-xs font-semibold text-[#F7F6F2] flex items-center gap-1.5 transition-colors cursor-pointer"
-        title="Tampilkan Kode QR"
+        className="min-h-[44px] sm:min-h-[42px] px-3 sm:px-3.5 py-2 rounded-lg bg-[#13151C] border border-white/14 hover:border-white/30 text-xs font-semibold text-[#F7F6F2] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+        title="Tampilkan Kode QR Verifikasi"
+        aria-label="QR Verifikasi"
       >
-        <QrCode className="w-3.5 h-3.5 text-[#D8A93A]" aria-hidden="true" />
-        <span>QR Verifikasi</span>
+        <QrCode className="w-3.5 h-3.5 text-[#D8A93A] shrink-0" aria-hidden="true" />
+        <span className="sm:hidden">QR</span>
+        <span className="hidden sm:inline">QR Verifikasi</span>
       </button>
 
       {!isOwner && (
@@ -119,10 +133,10 @@ export function SharedProfileActions({ profile, isOwner = false }: SharedProfile
             setReportFeedback(null);
             setReportModalOpen(true);
           }}
-          className="min-h-[42px] px-3.5 py-2 rounded-lg bg-[#13151C] border border-white/14 hover:border-[#FF6B63]/50 text-xs font-semibold text-[#A8ABB6] hover:text-[#FF6B63] flex items-center gap-1.5 transition-colors cursor-pointer"
+          className="min-h-[44px] sm:min-h-[42px] px-3 sm:px-3.5 py-2 rounded-lg bg-[#13151C] border border-white/14 hover:border-[#FF6B63]/50 text-xs font-semibold text-[#A8ABB6] hover:text-[#FF6B63] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
           title="Laporkan Profil"
         >
-          <Flag className="w-3.5 h-3.5" aria-hidden="true" />
+          <Flag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>Lapor</span>
         </button>
       )}
@@ -144,45 +158,47 @@ export function SharedProfileActions({ profile, isOwner = false }: SharedProfile
       {/* QR Code Modal */}
       {qrModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0C10]/85 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#0B0C10]/85 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
+          aria-label="Kode QR Verifikasi"
         >
-          <div className="relative w-full max-w-sm bg-[#13151C] border border-white/14 rounded-xl p-6 flex flex-col items-center text-center shadow-panel">
+          <div className="relative w-full max-w-sm bg-[#13151C] border-t sm:border border-white/14 rounded-t-2xl sm:rounded-xl p-5 sm:p-6 flex flex-col items-center text-center shadow-panel">
+            <div className="w-10 h-1 rounded-full bg-white/15 mb-3 sm:hidden" aria-hidden="true" />
             <button
               type="button"
               onClick={() => setQrModalOpen(false)}
               aria-label="Tutup modal QR"
-              className="absolute top-4 right-4 w-9 h-9 rounded-lg flex items-center justify-center text-[#A8ABB6] hover:text-[#F7F6F2] hover:bg-white/10 cursor-pointer"
+              className="absolute top-3.5 right-3.5 w-10 h-10 rounded-lg flex items-center justify-center text-[#A8ABB6] hover:text-[#F7F6F2] hover:bg-white/10 cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
 
-            <span className="text-xs font-mono text-[#D8A93A] uppercase tracking-wider mb-1">
-              Kartu Digital ESPORT SUMBAR
+            <span className="text-[11px] font-mono text-[#D8A93A] uppercase tracking-wider mb-1">
+              ESPORT ID
             </span>
             <h3 className="font-heading text-2xl font-black uppercase text-[#F7F6F2] mb-0.5">
               {profile.displayName}
             </h3>
-            <span className="text-xs font-mono text-[#A8ABB6] mb-4">{profile.esportId}</span>
+            <span className="text-xs font-mono text-[#A8ABB6] mb-3.5">{profile.esportId}</span>
 
-            <div className="p-4 rounded-xl bg-white shadow-xl mb-4">
-              <QRCodeSVG value={profileUrl} size={184} level="H" includeMargin={false} />
+            <div className="p-3.5 rounded-xl bg-white shadow-xl mb-3.5">
+              <QRCodeSVG value={profileUrl} size={176} level="H" includeMargin={false} />
             </div>
 
-            <p className="text-xs text-[#A8ABB6] mb-4">
-              Pindai QR ini untuk membuka verifikasi kartu secara langsung di portal ESPORT SUMBAR.
+            <p className="text-xs text-[#A8ABB6] mb-3.5">
+              Pindai untuk verifikasi profil resmi.
             </p>
 
             <button
               type="button"
               onClick={handleCopyLink}
-              className="btn-v5-outline-dark w-full min-h-[44px] text-xs"
+              className="btn-v5-outline-dark w-full !min-h-[44px] text-xs"
             >
               {copiedLink ? (
-                <Check className="w-4 h-4 text-[#2BB673]" />
+                <Check className="w-4 h-4 text-[#2BB673]" aria-hidden="true" />
               ) : (
-                <ExternalLink className="w-4 h-4" />
+                <ExternalLink className="w-4 h-4" aria-hidden="true" />
               )}
               <span>{copiedLink ? "Tautan Disalin" : "Salin Tautan Profil"}</span>
             </button>
@@ -193,18 +209,20 @@ export function SharedProfileActions({ profile, isOwner = false }: SharedProfile
       {/* Real Database Report Modal */}
       {reportModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#0B0C10]/85 backdrop-blur-sm"
+          className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#0B0C10]/85 backdrop-blur-sm"
           role="dialog"
           aria-modal="true"
+          aria-label="Laporkan Profil"
         >
-          <div className="relative w-full max-w-md bg-[#13151C] border border-white/14 rounded-xl p-6 flex flex-col text-left shadow-panel">
+          <div className="relative w-full max-w-md bg-[#13151C] border-t sm:border border-white/14 rounded-t-2xl sm:rounded-xl p-5 sm:p-6 flex flex-col text-left shadow-panel">
+            <div className="w-10 h-1 rounded-full bg-white/15 mx-auto mb-3 sm:hidden" aria-hidden="true" />
             <button
               type="button"
               onClick={() => setReportModalOpen(false)}
               aria-label="Tutup modal laporan"
-              className="absolute top-4 right-4 w-9 h-9 rounded-lg flex items-center justify-center text-[#A8ABB6] hover:text-[#F7F6F2] hover:bg-white/10 cursor-pointer"
+              className="absolute top-3.5 right-3.5 w-10 h-10 rounded-lg flex items-center justify-center text-[#A8ABB6] hover:text-[#F7F6F2] hover:bg-white/10 cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
 
             <div className="flex items-center gap-2 mb-1 text-[#FF6B63]">
@@ -213,36 +231,40 @@ export function SharedProfileActions({ profile, isOwner = false }: SharedProfile
                 Laporkan Profil
               </h3>
             </div>
-            <p className="text-xs text-[#A8ABB6] mb-4">
-              Laporan masuk langsung ke antrean moderasi Portal Admin ESPORT SUMBAR.
+            <p className="text-xs text-[#A8ABB6] mb-3.5">
+              Diteruskan langsung ke tim moderasi.
             </p>
 
             {reportFeedback && (
               <div
-                className={`mb-4 p-3.5 rounded-lg border text-xs flex items-start gap-2 ${
+                className={`mb-3.5 p-3 rounded-lg border text-xs flex items-start gap-2 ${
                   reportFeedback.type === "success"
                     ? "bg-[#2BB673]/10 border-[#2BB673]/30 text-[#2BB673]"
                     : "bg-[#D92D20]/10 border-[#D92D20]/40 text-[#FF6B63]"
                 }`}
               >
                 {reportFeedback.type === "success" ? (
-                  <Check className="w-4 h-4 shrink-0 mt-0.5" />
+                  <Check className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 ) : (
-                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 )}
                 <span>{reportFeedback.text}</span>
               </div>
             )}
 
-            <form onSubmit={handleReportSubmit} className="flex flex-col gap-3.5">
+            <form onSubmit={handleReportSubmit} className="flex flex-col gap-3">
               <div>
-                <label className="text-xs font-semibold text-[#F7F6F2] block mb-1.5">
+                <label
+                  htmlFor="profile-report-category"
+                  className="text-xs font-semibold text-[#F7F6F2] block mb-1.5"
+                >
                   Kategori Laporan
                 </label>
                 <select
+                  id="profile-report-category"
                   value={reportCategory}
                   onChange={(e) => setReportCategory(e.target.value)}
-                  className="w-full min-h-[44px] bg-[#0B0C10] border border-white/14 rounded-lg px-3 text-xs text-[#F7F6F2] outline-none focus:border-[#D91147]"
+                  className="w-full min-h-[44px] bg-[#0B0C10] border border-white/14 rounded-lg px-3 text-xs text-[#F7F6F2] focus:border-[#D91147] focus-visible:outline-none focus:ring-2 focus:ring-[#D91147]/35"
                 >
                   <option value="data_palsu">Informasi atau Prestasi Palsu</option>
                   <option value="foto_tidak_pantas">Foto Profil Tidak Pantas</option>
@@ -253,35 +275,39 @@ export function SharedProfileActions({ profile, isOwner = false }: SharedProfile
               </div>
 
               <div>
-                <label className="text-xs font-semibold text-[#F7F6F2] block mb-1.5">
-                  Keterangan Tambahan
+                <label
+                  htmlFor="profile-report-details"
+                  className="text-xs font-semibold text-[#F7F6F2] block mb-1.5"
+                >
+                  Keterangan
                 </label>
                 <textarea
+                  id="profile-report-details"
                   rows={3}
                   value={reportDetails}
                   onChange={(e) => setReportDetails(e.target.value)}
-                  placeholder="Jelaskan bukti atau alasan pelaporan secara jelas (minimal 10 karakter)..."
+                  placeholder="Tulis alasan pelaporan (min. 10 karakter)..."
                   required
                   minLength={10}
-                  className="w-full bg-[#0B0C10] border border-white/14 rounded-lg p-3 text-xs text-[#F7F6F2] placeholder:text-[#8B8F9C] outline-none focus:border-[#D91147] resize-none"
+                  className="w-full bg-[#0B0C10] border border-white/14 rounded-lg p-3 text-xs text-[#F7F6F2] placeholder:text-[#8B8F9C] focus:border-[#D91147] focus-visible:outline-none focus:ring-2 focus:ring-[#D91147]/35 resize-none"
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 pt-2">
+              <div className="flex items-center justify-end gap-2 pt-1.5">
                 <button
                   type="button"
                   onClick={() => setReportModalOpen(false)}
                   disabled={reportSubmitting}
-                  className="min-h-[42px] px-4 py-2 rounded-lg text-xs font-semibold text-[#A8ABB6] hover:text-[#F7F6F2] bg-[#0B0C10] border border-white/14 cursor-pointer"
+                  className="min-h-[44px] px-4 py-2 rounded-lg text-xs font-semibold text-[#A8ABB6] hover:text-[#F7F6F2] bg-[#0B0C10] border border-white/14 cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
                   disabled={reportSubmitting}
-                  className="btn-v5-primary min-h-[42px] px-5 text-xs disabled:opacity-50"
+                  className="btn-v5-primary !min-h-[44px] !px-5 text-xs disabled:opacity-50"
                 >
-                  {reportSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  {reportSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
                   <span>Kirim Laporan</span>
                 </button>
               </div>

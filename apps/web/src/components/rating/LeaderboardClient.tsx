@@ -101,7 +101,6 @@ export function LeaderboardClient({
   }, [rawList, activeGames, gameFilter, regionFilter, search]);
 
   const top3 = filtered.slice(0, 3);
-  const podiumEntries = top3.length >= 3 ? [top3[1], top3[0], top3[2]] : top3;
 
   const entryToCardProps = (entry: LeaderboardEntry) => {
     const validSpecialType = isValidSpecialCardType(entry.specialCardType)
@@ -169,29 +168,26 @@ export function LeaderboardClient({
       {/* ================================================================ */}
       {/* BAND 1: FULL-BLEED ARENA OBSIDIAN (#0B0C10) EDITORIAL MASTHEAD   */}
       {/* ================================================================ */}
-      <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 pt-10 sm:pt-14 pb-10 sm:pb-12">
+      <section className="relative overflow-hidden w-full bg-[#0B0C10] text-[#F7F6F2] border-b border-white/12 py-6 sm:py-10">
         <EditorialBackdrop variant="arena" opacityClass="opacity-[0.20]" />
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row lg:items-end justify-between gap-6">
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row lg:items-end justify-between gap-5">
           <div className="max-w-2xl">
-            <h1 className="font-heading text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
+            <h1 className="font-heading text-3xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight leading-[0.95] text-[#F7F6F2] drop-shadow-[0_2px_6px_rgba(0,0,0,0.8)]">
               PERINGKAT &amp; <span className="text-[#D8A93A]">OVR RATING</span> SUMBAR
             </h1>
-            <p className="text-sm sm:text-base text-[#C4C8D4] mt-3 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
-              Papan peringkat resmi Atlet, Tim, Pelatih, dan Event Organizer berbasis formula 4
-              pilar ESBR V2 (Mechanic 40%, Performance 30%, Macro 20%, Mentality 10%). Rating
-              berkembang seimbang dari performa event tanpa drop karena 1 game atau selisih rating
-              pemain lain.
+            <p className="text-sm sm:text-base text-[#C4C8D4] mt-2 sm:mt-3 leading-relaxed drop-shadow-[0_1px_2px_rgba(0,0,0,0.85)]">
+              Peringkat resmi Atlet, Tim, Pelatih, dan EO berbasis ESBR V2.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 shrink-0">
             <Link href="/tournaments" className="btn-v5-primary text-xs sm:text-sm">
               <Trophy className="w-4 h-4" aria-hidden="true" />
-              <span>Ikuti Turnamen Rated</span>
+              <span>Turnamen Rated</span>
             </Link>
             <Link href="/rating-rules" className="btn-v5-outline-dark text-xs sm:text-sm">
               <BookOpen className="w-4 h-4 text-[#D8A93A]" aria-hidden="true" />
-              <span>Baca Formula &amp; Ketentuan</span>
+              <span>Aturan ESBR V2</span>
             </Link>
           </div>
         </div>
@@ -206,7 +202,7 @@ export function LeaderboardClient({
           <div
             role="tablist"
             aria-label="Kategori papan peringkat ESBR"
-            className="flex items-center gap-6 sm:gap-8 overflow-x-auto scrollbar-none border-b border-[#111216]/14"
+            className="flex items-center gap-5 sm:gap-8 overflow-x-auto scrollbar-none border-b border-[#111216]/14"
           >
             {entityTabs.map((tab) => {
               const isActive = activeTab === tab.id;
@@ -217,7 +213,7 @@ export function LeaderboardClient({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setActiveTab(tab.id)}
-                  className={`relative min-h-[52px] py-3.5 text-xs sm:text-sm whitespace-nowrap transition-colors cursor-pointer flex items-center gap-2 ${
+                  className={`relative min-h-[48px] sm:min-h-[52px] py-3 text-xs sm:text-sm whitespace-nowrap transition-colors cursor-pointer flex items-center gap-1.5 sm:gap-2 ${
                     isActive
                       ? "text-[#111216] font-extrabold"
                       : "text-[#4E5260] hover:text-[#111216] font-semibold"
@@ -244,9 +240,9 @@ export function LeaderboardClient({
             })}
           </div>
 
-          {/* Clean Hairline Search / Game / Region Filter Strip */}
-          <div className="py-5 grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-            <div className="md:col-span-6 flex items-center gap-2.5 border-b-2 border-[#111216]/25 focus-within:border-[#D91147] pb-1.5 transition-colors">
+          {/* Clean Hairline Search / Side-by-Side Game & Region Filters on Mobile */}
+          <div className="py-3.5 sm:py-5 flex flex-col md:grid md:grid-cols-12 gap-2.5 sm:gap-4 md:items-center">
+            <div className="md:col-span-6 flex items-center gap-2 border-b-2 border-[#111216]/25 focus-within:border-[#D91147] pb-1.5 transition-colors">
               <Search className="w-4 h-4 text-[#B80D3B] shrink-0" aria-hidden="true" />
               <label htmlFor="leaderboard-search" className="sr-only">
                 Cari nama, IGN, atau tim
@@ -258,74 +254,87 @@ export function LeaderboardClient({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Cari nama, IGN, atau tim..."
-                className="w-full bg-transparent py-1 text-sm text-[#111216] placeholder:text-[#4E5260] focus:outline-none"
+                className="w-full min-w-0 bg-transparent py-1 text-sm text-[#111216] placeholder:text-[#4E5260] focus:outline-none"
               />
               {search && (
                 <button
                   type="button"
                   onClick={() => setSearch("")}
                   aria-label="Hapus kata kunci pencarian"
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-[#4E5260] hover:text-[#111216] cursor-pointer"
+                  className="w-9 h-9 rounded-lg flex items-center justify-center text-[#4E5260] hover:text-[#111216] cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               )}
-            </div>
-
-            <div className="md:col-span-3">
-              <label htmlFor="leaderboard-game" className="sr-only">
-                Filter Game
-              </label>
-              <select
-                id="leaderboard-game"
-                name="leaderboard_game"
-                value={gameFilter}
-                onChange={(e) => setGameFilter(e.target.value)}
-                aria-label="Filter Game"
-                className="w-full min-h-[42px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216]"
-              >
-                <option value="all">Semua Cabang Game</option>
-                {activeGames.map((g) => (
-                  <option key={g.id} value={g.name}>
-                    {g.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="md:col-span-3 flex items-center gap-2">
-              <div className="flex-1">
-                <label htmlFor="leaderboard-region" className="sr-only">
-                  Filter Wilayah
-                </label>
-                <select
-                  id="leaderboard-region"
-                  name="leaderboard_region"
-                  value={regionFilter}
-                  onChange={(e) => setRegionFilter(e.target.value)}
-                  aria-label="Filter Wilayah"
-                  className="w-full min-h-[42px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216]"
-                >
-                  <option value="all">Semua 19 Kab/Kota</option>
-                  {REGIONS_DETAIL.map((r) => (
-                    <option key={r.code} value={r.code}>
-                      {r.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
               {hasActiveFilters && filtered.length > 0 && (
                 <button
                   type="button"
                   onClick={handleResetFilters}
                   aria-label="Reset filter peringkat"
-                  className="min-h-[42px] px-2.5 text-xs font-bold text-[#B80D3B] hover:text-[#111216] inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  className="md:hidden min-h-[36px] px-2 text-xs font-bold text-[#B80D3B] hover:text-[#111216] inline-flex items-center gap-1 shrink-0 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Reset</span>
                 </button>
               )}
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 md:contents">
+              <div className="md:col-span-3 min-w-0">
+                <label htmlFor="leaderboard-game" className="sr-only">
+                  Filter Game
+                </label>
+                <select
+                  id="leaderboard-game"
+                  name="leaderboard_game"
+                  value={gameFilter}
+                  onChange={(e) => setGameFilter(e.target.value)}
+                  aria-label="Filter Game"
+                  className="w-full min-h-[44px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216]"
+                >
+                  <option value="all">Semua Game</option>
+                  {activeGames.map((g) => (
+                    <option key={g.id} value={g.name}>
+                      {g.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="md:col-span-3 flex items-center gap-2 min-w-0">
+                <div className="flex-1 min-w-0">
+                  <label htmlFor="leaderboard-region" className="sr-only">
+                    Filter Wilayah
+                  </label>
+                  <select
+                    id="leaderboard-region"
+                    name="leaderboard_region"
+                    value={regionFilter}
+                    onChange={(e) => setRegionFilter(e.target.value)}
+                    aria-label="Filter Wilayah"
+                    className="w-full min-h-[44px] px-3 rounded-lg bg-[#FAF9F5] border border-[#111216]/25 focus:border-[#D91147] text-xs font-semibold text-[#111216]"
+                  >
+                    <option value="all">Semua Wilayah</option>
+                    {REGIONS_DETAIL.map((r) => (
+                      <option key={r.code} value={r.code}>
+                        {r.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {hasActiveFilters && filtered.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    aria-label="Reset filter peringkat"
+                    className="hidden md:inline-flex min-h-[44px] px-2.5 text-xs font-bold text-[#B80D3B] hover:text-[#111216] items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Reset</span>
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -335,19 +344,19 @@ export function LeaderboardClient({
       {/* EMPTY STATE OR PODIUM (OBSIDIAN) + STANDINGS TABLE (GRAPHITE)    */}
       {/* ================================================================ */}
       {filtered.length === 0 ? (
-        <section className="w-full bg-[#0B0C10] text-[#F7F6F2] py-16 pb-24 lg:pb-20 flex-1">
+        <section className="w-full bg-[#0B0C10] text-[#F7F6F2] py-10 sm:py-14 pb-10 lg:pb-16 flex-1">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="py-12 border-y border-white/12 flex flex-col sm:flex-row sm:items-center justify-between gap-6">
+            <div className="py-10 border-y border-white/12 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
               <div>
-                <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#F7F6F2]">
+                <h2 className="font-heading text-xl sm:text-2xl font-black uppercase text-[#F7F6F2]">
                   {hasActiveFilters
-                    ? "Tidak Ada Peringkat Sesuai Filter"
-                    : `Belum Ada Profil ${activeCategoryLabel} di Klasemen`}
+                    ? "Tidak ada peringkat sesuai filter."
+                    : `Belum ada ${activeCategoryLabel.toLowerCase()} di klasemen.`}
                 </h2>
-                <p className="text-sm text-[#A8ABB6] max-w-xl mt-2 leading-relaxed">
+                <p className="text-sm text-[#A8ABB6] mt-1.5">
                   {hasActiveFilters
-                    ? "Atur ulang filter cabang game, wilayah, atau kata kunci untuk menampilkan klasemen lengkap."
-                    : "Daftarkan kartu identitas Marawa Monolith dan ikuti turnamen ber-rating ESBR untuk mulai tercatat di puncak klasemen Sumatera Barat."}
+                    ? "Ubah atau reset filter untuk melihat klasemen."
+                    : "Ikuti turnamen ber-rating ESBR V2 untuk mulai tercatat di klasemen."}
                 </p>
               </div>
               {hasActiveFilters && (
@@ -366,12 +375,12 @@ export function LeaderboardClient({
         </section>
       ) : (
         <>
-          {/* BAND 3: ARENA OBSIDIAN (#0B0C10) SYMMETRICAL TOP PODIUM */}
-          <section className="w-full bg-[#0B0C10] text-[#F7F6F2] py-12 sm:py-16 border-b border-white/12">
+          {/* BAND 3: ARENA OBSIDIAN (#0B0C10) MOBILE CAROUSEL + DESKTOP PODIUM */}
+          <section className="w-full bg-[#0B0C10] text-[#F7F6F2] py-8 sm:py-14 border-b border-white/12">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <div className="flex flex-wrap items-baseline justify-between gap-3 pb-4 mb-10 border-b border-white/12">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 pb-3 sm:pb-4 mb-6 sm:mb-10 border-b border-white/12">
                 <div>
-                  <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
+                  <span className="font-mono text-[11px] sm:text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
                     Podium Utama ESBR V2
                   </span>
                   <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#F7F6F2] mt-0.5">
@@ -379,13 +388,13 @@ export function LeaderboardClient({
                   </h2>
                 </div>
                 <span className="font-mono text-xs text-[#A8ABB6]">
-                  Klik kartu untuk membalik dan memeriksa QR verifikasi
+                  Ketuk kartu · QR
                 </span>
               </div>
 
               <RevealBlock>
-                <div className="flex flex-wrap justify-center items-end gap-10 lg:gap-12 pt-2">
-                  {podiumEntries.map((entry) => {
+                <div className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-2 -mx-4 px-4 scrollbar-none md:mx-0 md:px-0 md:grid md:grid-cols-3 md:items-end md:justify-items-center md:gap-8 lg:gap-10 pt-2">
+                  {top3.map((entry) => {
                     if (!entry) return null;
                     const isFirst = entry.rank === 1;
                     const props = entryToCardProps(entry);
@@ -395,19 +404,25 @@ export function LeaderboardClient({
                         : entry.rank === 2
                         ? "text-[#E2E8F0] border-white/25"
                         : "text-[#E5AA80] border-[#E5AA80]/40";
+                    const desktopOrderClass =
+                      top3.length >= 3
+                        ? entry.rank === 1
+                          ? "md:order-2 md:-translate-y-4"
+                          : entry.rank === 2
+                          ? "md:order-1"
+                          : "md:order-3"
+                        : "";
 
                     return (
                       <div
                         key={entry.profileId}
-                        className={`flex flex-col items-center gap-4 ${
-                          isFirst
-                            ? "w-[292px] max-w-full md:-translate-y-4"
-                            : "w-[248px] max-w-full"
-                        }`}
+                        className={`snap-center shrink-0 flex flex-col items-center gap-3.5 ${
+                          isFirst ? "w-[292px]" : "w-[248px]"
+                        } ${desktopOrderClass}`}
                       >
                         {/* Clean Hairline Podium Rank Header (Zero Nested Box) */}
                         <div
-                          className={`w-full pb-2.5 border-b flex items-center justify-between gap-2 ${rankToneClass}`}
+                          className={`w-full pb-2 border-b flex items-center justify-between gap-2 ${rankToneClass}`}
                         >
                           <span className="inline-flex items-center gap-1.5 font-heading text-xl font-black uppercase tracking-tight">
                             {isFirst && (
@@ -430,9 +445,9 @@ export function LeaderboardClient({
                         {/* Clean Borderless Profile Link */}
                         <Link
                           href={`/${entry.entityType}/${entry.slug}`}
-                          className="w-full py-2.5 border-b border-white/15 hover:border-[#D8A93A] text-xs font-bold text-[#F7F6F2] hover:text-[#D8A93A] flex items-center justify-between transition-colors min-h-[42px]"
+                          className="w-full py-2 border-b border-white/15 hover:border-[#D8A93A] text-xs font-bold text-[#F7F6F2] hover:text-[#D8A93A] flex items-center justify-between transition-colors min-h-[44px]"
                         >
-                          <span className="truncate">Buka Profil &amp; Riwayat Match</span>
+                          <span className="truncate">Buka Profil &amp; Match</span>
                           <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         </Link>
                       </div>
@@ -443,24 +458,113 @@ export function LeaderboardClient({
             </div>
           </section>
 
-          {/* BAND 4: GRAPHITE OBSIDIAN (#13151C) BORDERLESS HAIRLINE STANDINGS TABLE */}
-          <section className="w-full bg-[#13151C] text-[#F7F6F2] py-12 sm:py-16 pb-24 lg:pb-16 flex-1">
+          {/* BAND 4: GRAPHITE OBSIDIAN (#13151C) MOBILE APP RANK LIST + DESKTOP TABLE */}
+          <section className="w-full bg-[#13151C] text-[#F7F6F2] py-8 sm:py-14 pb-10 lg:pb-16 flex-1">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-4 border-b border-white/14">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-1.5 pb-4 border-b border-white/14">
                 <div>
-                  <span className="font-mono text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
-                    Klasemen Resmi
+                  <span className="font-mono text-[11px] sm:text-xs font-bold uppercase tracking-widest text-[#D8A93A]">
+                    Klasemen ESBR V2
                   </span>
                   <h2 className="font-heading text-2xl sm:text-3xl font-black uppercase text-[#F7F6F2] mt-0.5">
-                    TABEL KLASEMEN LENGKAP ({filtered.length})
+                    KLASEMEN LENGKAP ({filtered.length})
                   </h2>
                 </div>
                 <span className="font-mono text-xs text-[#A8ABB6]">
-                  Diurutkan berdasarkan OVR &amp; ESBR Points
+                  Urutan OVR &amp; ESBR Points
                 </span>
               </div>
 
-              <div className="overflow-x-auto border-b border-white/12">
+              {/* Native-App Mobile Rank List (< md, zero sideways scroll) */}
+              <div className="md:hidden divide-y divide-white/10 border-b border-white/12">
+                {filtered.map((item) => {
+                  const displayLabel = item.ign || item.displayName;
+                  const initials = displayLabel.slice(0, 2).toUpperCase();
+                  const specialMeta = item.specialCardType
+                    ? getSpecialCardMeta(item.specialCardType)
+                    : null;
+
+                  return (
+                    <Link
+                      key={item.profileId}
+                      href={`/${item.entityType}/${item.slug}`}
+                      className="py-3 min-h-[64px] flex items-center gap-3 active:bg-white/[0.05] hover:bg-white/[0.03] transition-colors"
+                    >
+                      <span
+                        className={`w-8 shrink-0 font-heading font-black text-base tabular-nums ${
+                          item.rank === 1
+                            ? "text-[#D8A93A]"
+                            : item.rank === 2
+                            ? "text-[#E2E8F0]"
+                            : item.rank === 3
+                            ? "text-[#E5AA80]"
+                            : "text-[#A8ABB6] font-mono text-xs font-bold"
+                        }`}
+                      >
+                        #{String(item.rank).padStart(2, "0")}
+                      </span>
+
+                      <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#0B0C10] border border-white/15 shrink-0 flex items-center justify-center">
+                        {item.avatarUrl ? (
+                          /* eslint-disable-next-line @next/next/no-img-element */
+                          <img
+                            src={item.avatarUrl}
+                            alt={displayLabel}
+                            width={40}
+                            height={40}
+                            className="w-full h-full object-cover object-top"
+                          />
+                        ) : (
+                          <span className="font-heading text-xs font-black text-[#D8A93A]">
+                            {initials}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-heading text-base font-extrabold uppercase text-[#F7F6F2] truncate">
+                            {displayLabel}
+                          </span>
+                          {item.verificationStatus === "verified" && (
+                            <ShieldCheck
+                              className="w-3.5 h-3.5 text-[#D8A93A] shrink-0"
+                              aria-label="Terverifikasi Emas"
+                            />
+                          )}
+                          {specialMeta && (
+                            <span
+                              className="inline-flex items-center px-1.5 py-[1px] rounded font-mono text-[9px] font-extrabold uppercase border shrink-0"
+                              style={{
+                                borderColor: `${specialMeta.primaryAccent}85`,
+                                color: specialMeta.primaryAccent,
+                                backgroundColor: `${specialMeta.primaryAccent}1A`,
+                              }}
+                            >
+                              {specialMeta.shortLabel}
+                            </span>
+                          )}
+                        </div>
+                        <span className="font-mono text-[11px] text-[#A8ABB6] block truncate">
+                          {item.mainGameShort || item.gameName} · {item.regionName}
+                        </span>
+                      </div>
+
+                      <div className="shrink-0 flex flex-col items-end gap-0.5">
+                        <span className="px-2.5 py-1 rounded-md bg-[#D8A93A]/14 border border-[#D8A93A]/45 font-heading text-lg font-black text-[#D8A93A] tabular-nums leading-none">
+                          {item.ovr}
+                        </span>
+                        <span className="font-mono text-[10px] text-[#A8ABB6] tabular-nums">
+                          {item.esbrPoints} pts
+                        </span>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Editorial Table (md+) */}
+              <div className="hidden md:block overflow-x-auto border-b border-white/12">
                 <table className="w-full text-left border-collapse min-w-[700px]">
                   <thead>
                     <tr className="border-b border-white/16 text-[11px] font-mono uppercase tracking-wider text-[#A8ABB6]">

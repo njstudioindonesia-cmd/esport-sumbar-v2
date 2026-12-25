@@ -186,6 +186,14 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  a,
+  button,
+  [role="button"],
+  [role="tab"],
+  [role="switch"] {
+    -webkit-tap-highlight-color: transparent;
+  }
+
   a[href],
   button:not(:disabled),
   summary,
@@ -197,6 +205,7 @@
   [role="tab"]:not([aria-disabled="true"]),
   [role="switch"]:not([aria-disabled="true"]) {
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
   }
 
   button:disabled,

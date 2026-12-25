@@ -179,7 +179,7 @@ export default function RootLayout({
           dangerouslySetInnerHTML={{ __html: structuredDataJsonLd }}
         />
       </head>
-      <body className="min-h-screen bg-[#060814] text-white font-sans antialiased selection:bg-[#D91147]/35 selection:text-white relative">
+      <body className="min-h-screen bg-[#0B0C10] text-white font-sans antialiased selection:bg-[#D91147]/35 selection:text-white relative">
         <StagingDemoBanner />
         {children}
       </body>

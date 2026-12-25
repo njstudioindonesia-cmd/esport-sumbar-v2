@@ -40,7 +40,7 @@ export default async function ExplorePage() {
   return (
     <div className="min-h-screen bg-[#0B0C10] text-[#F7F6F2] flex flex-col font-sans overflow-x-clip selection:bg-[#D91147]/30 selection:text-white">
       <Navbar />
-      <main className="flex-1 w-full pb-16 lg:pb-0">
+      <main className="flex-1 w-full">
         <div className="w-full bg-[#0B0C10] border-b border-white/10">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-4">
             <AdBannerSlot
@@ -54,8 +54,8 @@ export default async function ExplorePage() {
         </div>
         <Suspense
           fallback={
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 text-center text-sm font-mono text-[#A8ABB6]">
-              Memuat direktori ekosistem Sumatera Barat...
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 text-center text-sm font-mono text-[#A8ABB6]">
+              Memuat profil...
             </div>
           }
         >
